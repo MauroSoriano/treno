@@ -1,0 +1,524 @@
+# Plan de desarrollo — Treno (Android → iOS)
+
+**Versión:** 0.2 · **Fecha:** 14 dic 2026
+**Referencia visual:** app de fitness del teléfono de Jason en *GTA VI* (short de The Gametrix).
+**Plataforma inicial:** Android. **Fase posterior:** iOS.
+**Repositorio:** https://github.com/MauroSoriano/treno
+
+---
+
+## Decisiones aprobadas
+
+| Tema | Decisión |
+|---|---|
+| Nombre | **Treno** |
+| Unidades | El usuario elige **kg o lb**. Si un ejercicio solo tiene una unidad disponible, se **convierte** a la elegida |
+| Idioma | **Solo español** |
+| Nutrición | **Post-MVP**: registro por foto con análisis, por descripción escrita y recetario personalizado |
+| Objetivo semanal | **4 días por defecto**, editable; los descansos no rompen la racha; se pueden registrar **eventos inesperados** |
+| Datos | Todo **local**; backup del **código** en GitHub. Los datos del usuario se exportan manualmente |
+| Cuenta en la nube | **No** en el MVP |
+
+---
+
+## 1. Visión y objetivo
+
+### 1.1 Qué es
+
+**Treno** es una app de entrenamiento personal con la estética oscura y los anillos de nivel de la referencia, pero pensada para uso real en el gimnasio: **planificar la semana, elegir ejercicios y máquinas, y registrar peso, series y repeticiones**.
+
+### 1.2 Qué no es
+
+- No es un juego ni tiene mecánicas de castigo.
+- **No pierdes progreso** por no entrenar ni por saltarte una sesión.
+- **No hay "ventana de entrenamiento" obligatoria**; como mucho, un recordatorio opcional.
+- En el MVP no es una red social ni un entrenador con IA.
+
+### 1.3 Usuario objetivo
+
+Persona que va al gimnasio 3–5 días por semana, quiere seguir un plan propio y ver progreso real, y valora una app rápida, bonita y sin fricción.
+
+### 1.4 Objetivos medibles del MVP
+
+| Objetivo | Métrica |
+|---|---|
+| Registrar una serie | ≤ 3 toques / ≤ 10 s |
+| Planificar una semana | ≤ 2 min |
+| Activación | 3 sesiones registradas en la primera semana |
+| Rendimiento | Arranque < 2 s; 60 fps en listas |
+| Privacidad | 100 % offline, sin cuenta obligatoria |
+
+---
+
+## 2. Principios de producto
+
+1. **Estética de videojuego, utilidad de gimnasio.** La referencia marca el tono; la prioridad es registrar rápido.
+2. **Refuerzo positivo.** Niveles, XP y rachas solo suman. Nunca se resta progreso.
+3. **Todo a 2 toques.** Registrar peso, reps y completar debe ser immediate.
+4. **Offline-first.** Room como fuente de verdad; sin red para funcionar.
+5. **Datos del usuario, del usuario.** Exportación siempre disponible; sin lock-in.
+
+---
+
+## 3. Sistema visual
+
+### 3.1 Lectura de la referencia
+
+- Fondo casi negro con tarjetas elevadas y bordes finos.
+- Tres pilares con anillo de progreso: **Fuerza** (rosa/magenta), **Cardio** (turquesa) y **Enfoque** (violeta).
+- Nivel tipo **2/4** y anillo que representa el avance al siguiente nivel.
+- La tarjeta activa se resalta con un borde blanco.
+- Tipografía grotesca, números grandes y etiquetas pequeñas en mayúsculas.
+- Estado del personaje ("Hungry") y estadísticas corporales/nutrición.
+
+### 3.2 Adaptación a uso real
+
+| Referencia GTA VI | Nuestra app |
+|---|---|
+| Strength / Cardio / Focus | **Fuerza / Cardio / Enfoque** |
+| Level 2/4 | **Nivel 2/4** según XP acumulada |
+| Workout window | "Hoy · Pecho y tríceps" + recordatorio opcional, **sin penalización** |
+| Hungry | Estado de readiness: **Listo / En racha / Recuperando** |
+| Lose your gains | **Eliminado.** El progreso nunca baja |
+| Estadísticas de nutrición | **Fase posterior**: foto, texto y recetario |
+| Avatar de Jason | Avatar del usuario |
+
+### 3.3 Paleta
+
+| Token | Hex | Uso |
+|---|---|---|
+| `bg` | `#09090C` | Fondo |
+| `surface` | `#121216` | Tarjetas |
+| `surfaceRaised` | `#17171C` | Tarjetas activas / inputs |
+| `border` | `rgba(255,255,255,.08)` | Bordes |
+| `borderActive` | `rgba(255,255,255,.8)` | Tarjeta destacada |
+| `text` | `#F3F0EA` | Texto principal |
+| `textMuted` | `#8C8C96` | Texto secundario |
+| `strength` | `#FFC3D6 → #EE5A8C` | Fuerza |
+| `cardio` | `#BFFFF2 → #2AD5B6` | Cardio |
+| `focus` | `#D8C9FF → #8F6BF2` | Enfoque |
+| `amber` | `#F0B35A` | Avisos / readiness |
+| `success` | `#4ADE80` | Progreso positivo |
+
+Tema oscuro por defecto. Tema claro en el roadmap, no en el MVP.
+
+### 3.4 Tipografía
+
+- **Títulos y números:** Inter Tight o Space Grotesk, 600–800, tracking negativo.
+- **Etiquetas:** 10–11 px, mayúsculas, tracking `0.12em`, color muted.
+- **Números de series y pesos:** tabulares para que no bailen al editar.
+
+### 3.5 Espaciado y radios
+
+- Escala: 4 / 8 / 12 / 16 / 24 dp.
+- Radios: 14 dp (chips), 18 dp (tarjetas), 999 (pills).
+- Área táctil mínima: 48 dp.
+- Contraste mínimo AA en texto y controles.
+
+### 3.6 Componentes base (design system)
+
+`LevelRing`, `PillarCard`, `StatusPill`, `DayChip`, `SessionRow`, `SetRow`, `WeightStepper`, `UnitToggle`, `RestTimer`, `VolumeBarChart`, `Sparkline`, `BottomNav`, `PrimaryButton`, `EmptyState`.
+
+Todos se construyen en la Fase 0 y se documentan en una pantalla **Galería de componentes**.
+
+---
+
+## 4. Funcionalidades del MVP
+
+### Prioridad (MoSCoW)
+
+| Prioridad | Funciones |
+|---|---|
+| **Must** | Onboarding/perfil, inicio, planificador semanal, tipos de entrenamiento, biblioteca de ejercicios/equipos, plantillas, sesión en vivo con series, historial, progreso, ajustes/unidades, backup |
+| **Should** | Niveles/XP y anillos, métricas corporales, recordatorios, PRs, racha, eventos |
+| **Could** | Fotos de progreso, calculadora de discos, Health Connect, widgets |
+| **Won't (MVP)** | Nutrición (foto, texto, recetario), cuentas en la nube, social, IA, iOS |
+
+### 4.1 Onboarding y perfil
+
+- Nombre, avatar, sexo, fecha de nacimiento, altura, peso, objetivo (ganar músculo / perder grasa / mantener), experiencia y **objetivo semanal (4 por defecto, editable)**.
+- Selección de unidades **kg / lb**.
+- 3 pasos, todo editable después.
+- **Aceptación:** onboarding < 90 s; cambiar unidades actualiza toda la app; los datos persisten tras reiniciar.
+
+### 4.2 Inicio (dashboard)
+
+- Saludo, estado de readiness y avatar.
+- Tres tarjetas de pilar con anillo, nivel y progreso.
+- Tarjeta del entrenamiento de hoy.
+- Racha semanal, sesiones completadas y volumen.
+- **Objetivo semanal** (4/4 por defecto) y próximo entrenamiento.
+- **Aceptación:** al terminar una sesión, el inicio se actualiza sin recargar.
+
+### 4.3 Pilares, XP y niveles
+
+- **Fuerza:** XP por volumen levantado.
+- **Cardio:** XP por minutos.
+- **Enfoque:** XP por minutos de movilidad/estiramiento.
+- Anillo = progreso dentro del nivel actual; nivel 1–4 (extensible).
+- Sin decay: editar o borrar una sesión recalcula, pero nunca "castiga".
+- **Aceptación:** fórmulas cubiertas por tests; niveles correctos tras editar/borrar sesiones.
+
+### 4.4 Calendario semanal
+
+- Vista de semana lunes–domingo, navegación entre semanas.
+- Asignar a cada día: tipo de entrenamiento, plantilla o descanso.
+- **Eventos inesperados** con rango de fechas y motivo; protegen la racha y no cuentan como sesión.
+- Objetivo semanal configurable (**4 por defecto**).
+- "Hoy" resaltado; copiar semana anterior; duplicar día.
+- **Aceptación:** planificar una semana en < 2 min; descansos y eventos no rompen la racha; los cambios se reflejan en Inicio.
+
+### 4.5 Tipos de entrenamiento
+
+Tipos por defecto: **Pecho, Espalda, Piernas, Hombros, Brazos, Core, Cuerpo completo, Cardio, Movilidad**. Cada uno con color e icono.
+
+Un día de entrenamiento = tipo + lista ordenada de ejercicios.
+
+### 4.6 Biblioteca de ejercicios y equipamiento
+
+- Campos: nombre, grupo muscular, músculos secundarios, equipo/máquina, **unidades de peso disponibles (kg, lb o ambas)**, notas, imagen (opcional).
+- Equipos: barra, mancuernas, máquina, polea, Smith, prensa, peso corporal, kettlebell, banda, cinta, bici, remo, elíptica, TRX.
+- Seed inicial de **60–100 ejercicios**; el usuario puede crear los suyos.
+- Buscar y filtrar por tipo y equipo.
+- **Aceptación:** crear un ejercicio en < 15 s; búsqueda y filtros funcionan offline.
+
+### 4.7 Plantillas de entrenamiento
+
+- Nombre, tipo y lista ordenada de ejercicios con objetivo de series, reps y descanso.
+- Empezar sesión desde plantilla; la sesión guarda una **copia** para que editar la plantilla no altere el historial.
+- **Aceptación:** iniciar desde plantilla precarga ejercicios y objetivos.
+
+### 4.8 Sesión en vivo y registro de series
+
+- Iniciar desde el plan o "entrenamiento rápido".
+- Lista de ejercicios; cada serie: **peso, unidad, reps, completada, RIR opcional**.
+- Añadir/quitar/reordenar series; marcar calentamiento.
+- Temporizador de descanso por ejercicio (60–180 s), con +15 s y saltar.
+- Notas por ejercicio y por sesión.
+- Estado sobrevive si se cierra la app; se puede reanudar.
+- **Aceptación:** registrar una serie en ≤ 3 toques; timer exacto; reanudar sin perder datos.
+
+### 4.9 Historial y progreso
+
+- Historial de sesiones por fecha y tipo.
+- Por ejercicio: último peso/reps, mejor serie, **1RM estimado** y PR.
+- Gráficos: volumen semanal, volumen por grupo muscular, peso corporal, medidas.
+- Rachas y resumen semanal.
+- **Aceptación:** gráficos con 1 año de datos en < 1 s; datos coherentes tras editar.
+
+### 4.10 Métricas corporales
+
+- Peso, grasa corporal % y medidas (cintura, pecho, brazo) opcionales.
+- Historial y gráfico de peso corporal.
+- Health Connect (peso/pasos) en fase posterior.
+- **Aceptación:** entrada manual en < 10 s; gráfico coherente tras editar.
+
+**Nutrición (post-MVP, fuera del MVP):**
+
+- Registro por **foto** con análisis de alimentos y estimación de calorías.
+- Registro por **descripción escrita** ("arroz con pollo y ensalada").
+- **Recetario personalizado**: ingredientes, porciones y calorías por receta; la app usa las recetas del usuario para calcular.
+- Balance calórico y macros; objetivo según TDEE.
+- Requiere cámara, backend/IA y permisos; se planifica para la versión 1.1.
+
+### 4.11 Recordatorios
+
+- Recordatorio por día a la hora elegida (opcional).
+- Aviso de fin de descanso dentro de la sesión.
+- Resumen semanal.
+- **Aceptación:** respeta No Molestar; se reprograma tras reinicio; flujo de permisos Android 13+.
+
+### 4.12 Ajustes, unidades y backup
+
+- kg/lb, objetivo semanal, inicio de semana, idioma español, notificaciones.
+- Exportar/importar JSON + CSV; backup automático local diario.
+- Borrar todos los datos.
+- **Aceptación:** backup restaurado íntegro; exportación legible.
+
+### 4.13 Fuera del MVP
+
+Nutrición (foto, texto y recetario), cuentas y sincronización en la nube, social, planes con IA, base de datos de alimentos con código de barras, apps nativas para wearables, widgets, tema claro, iOS.
+
+---
+
+## 5. Reglas de negocio
+
+### 5.1 Unidades
+
+- El usuario elige **kg o lb** en ajustes.
+- Se guarda siempre el **peso canónico en kg** (Double).
+- Cada ejercicio declara sus **unidades disponibles**: `KG`, `LB` o `AMBAS` (por ejemplo, una máquina con pila en libras).
+- Si el ejercicio solo admite una unidad distinta a la elegida, Treno **convierte automáticamente** y muestra el valor en la unidad elegida; conserva el valor original para auditoría.
+- Conversión: `1 kg = 2.2046226218 lb`; el redondeo se aplica solo al mostrar (1 decimal).
+- Steppers: ±2.5 kg / ±5 lb.
+
+### 5.2 Volumen
+
+`volumen = Σ(peso_kg × reps)` de series de trabajo (excluye calentamiento).
+
+### 5.3 1RM estimado (Epley)
+
+`e1RM = peso × (1 + reps / 30)`, solo para reps ≤ 12 (mostrar aviso fuera de rango).
+
+### 5.4 XP y niveles
+
+| Pilar | XP | Nivel 1 | Nivel 2 | Nivel 3 | Nivel 4 |
+|---|---|---|---|---|---|
+| Fuerza | 1 XP / 100 kg de volumen | 0 | 1.500 | 4.000 | 8.000 |
+| Cardio | 2 XP / minuto | 0 | 900 | 2.400 | 4.800 |
+| Enfoque | 4 XP / minuto | 0 | 600 | 1.600 | 3.200 |
+
+Con ~100 XP de fuerza, 60 XP de cardio (30 min) o 40 XP de enfoque (10 min) por sesión, se llega al nivel 2 en ~15 sesiones. **Nunca se resta XP.**
+
+### 5.5 Readiness (heurística, sin wearables)
+
+- **Recuperando:** mismo grupo muscular entrenado en las últimas 48 h o > 5 sesiones en 7 días.
+- **En racha:** ≥ 3 sesiones completadas esta semana.
+- **Listo:** resto de casos.
+
+### 5.6 Racha y objetivo semanal
+
+- Objetivo por defecto: **4 sesiones por semana**, configurable por el usuario.
+- La semana va de **lunes a domingo**.
+- Los **días de descanso planificados** son neutros: no cuentan como sesión y **no rompen la racha**.
+- Los **eventos inesperados** (viaje, enfermedad, trabajo) se registran con un rango de fechas y protegen esos días: no cuentan como sesión ni rompen la racha.
+- Una semana **suma racha** si las sesiones completadas alcanzan el objetivo ajustado por días protegidos.
+- Una semana **rompe la racha** solo si queda por debajo del objetivo sin días protegidos que lo justifiquen.
+- Los eventos no otorgan XP ni cuentan como entrenamiento.
+- La racha se muestra como "3 semanas".
+
+### 5.7 Redondeo
+
+Pesos con 1 decimal; volumen agregado sin decimales; porcentajes enteros.
+
+---
+
+## 6. Modelo de datos
+
+| Entidad | Campos clave |
+|---|---|
+| `UserProfile` | id, nombre, avatar, fecha nac., sexo, alturaCm, objetivo, experiencia, **objetivoSemanal (4 por defecto)**, unidad |
+| `Equipment` | id, nombre, categoría |
+| `Exercise` | id, nombre, grupo muscular, secundarios, equipmentId, **unidadesDisponibles (KG/LB/AMBAS)**, notas, esCustom |
+| `WorkoutType` | id, nombre, color, icono |
+| `WorkoutTemplate` | id, nombre, typeId, notas, duración estimada |
+| `TemplateExercise` | id, templateId, exerciseId, orden, series objetivo, reps min/max, descanso |
+| `PlannedWorkout` | id, fecha, typeId, templateId?, estado (planificado/completado/descanso) |
+| `CalendarEvent` | id, inicio, fin, motivo, protegeRacha |
+| `WorkoutSession` | id, plannedWorkoutId?, typeId, inicio, fin, notas, esfuerzo percibido |
+| `SessionExercise` | id, sessionId, exerciseId, orden, notas |
+| `SetEntry` | id, sessionExerciseId, nº serie, pesoKg, unidadIntroducida, reps, rir?, calentamiento, completada |
+| `BodyMetric` | id, fecha, pesoKg, grasa %, medidas |
+| `PillarProgress` | pilar, xp total (derivado o cacheado) |
+
+Relaciones principales: plantilla → ejercicios; plan semanal → plantilla/tipo; sesión → ejercicios → series; ejercicio → equipo; eventos → rango de fechas protegido. La nutrición no forma parte del modelo del MVP.
+
+---
+
+## 7. Arquitectura Android
+
+### 7.1 Stack
+
+| Área | Elección |
+|---|---|
+| Lenguaje | Kotlin 2.x |
+| UI | Jetpack Compose + Material 3 con tema propio |
+| Idioma | Español; strings centralizados para facilitar i18n futura |
+| Arquitectura | MVVM + Clean Architecture, offline-first |
+| Persistencia | Room + DataStore |
+| DI | Hilt |
+| Navegación | Navigation Compose (type-safe) |
+| Async | Coroutines + Flow |
+| Recordatorios | WorkManager + AlarmManager |
+| Gráficos | Vico |
+| Imágenes | Coil 3 |
+| Fechas | kotlinx-datetime |
+| Tests | JUnit, Turbine, Room in-memory, Compose UI, Roborazzi |
+| Build | Gradle Kotlin DSL + version catalog |
+
+### 7.2 Módulos
+
+```
+:app
+ ├─ :feature:home
+ ├─ :feature:planner
+ ├─ :feature:workout
+ ├─ :feature:library
+ ├─ :feature:progress
+ ├─ :feature:profile
+ ├─ :core:designsystem
+ ├─ :core:domain        (Kotlin puro, reutilizable en iOS)
+ ├─ :core:data          (Room, repositorios)
+ └─ :core:common
+```
+
+Regla de dependencias: `feature → domain + designsystem`; `data → domain`; `app` cablea todo. **`core:domain` sin dependencias de Android** para poder compartirlo con iOS vía KMP.
+
+### 7.3 Capas
+
+`Compose UI → ViewModel (estado UI) → UseCase → Repository (interfaz) → Room/DataStore/Health Connect`.
+
+Room es la única fuente de verdad; la UI observa `Flow`.
+
+### 7.4 Notificaciones
+
+WorkManager para recordatorios periódicos y `AlarmManager` exacto para la hora elegida. Reagendar al reiniciar y tras cambios de zona horaria.
+
+### 7.5 Salud
+
+Health Connect en fase "Could": leer pasos, peso y calorías activas; nunca escribir sin permiso explícito.
+
+### 7.6 Rendimiento
+
+Baseline Profile, listas con `LazyColumn` y keys estables, gráficos con agregación por semana/mes, imágenes con Coil.
+
+---
+
+## 8. Pantallas y navegación
+
+**Bottom nav:** Inicio · Plan · **Entrenar (FAB)** · Progreso · Perfil.
+
+| Pantalla | Contenido |
+|---|---|
+| Onboarding | 3 pasos: identidad, objetivo, unidades |
+| Inicio | Pilares, hoy, racha, balance |
+| Plan semanal | Calendario + días |
+| Día / plantilla | Ejercicios, objetivos, editar |
+| Selector de ejercicio | Buscar/filtrar por tipo y equipo |
+| Biblioteca | Lista + filtros + crear |
+| Detalle de ejercicio | Historial, PR, equipo |
+| Sesión en vivo | Series, timer, notas |
+| Resumen de sesión | Volumen, PRs, XP ganada |
+| Progreso | Gráficos, PRs, peso |
+| Historial | Sesiones anteriores |
+| Perfil / cuerpo | Datos y medidas |
+| Eventos | Rango de fechas, motivo, protección de racha |
+| Nutrición (post-MVP) | Foto, descripción escrita, recetario |
+| Ajustes | Unidades, objetivo semanal, notificaciones, backup |
+
+---
+
+## 9. Plan por fases
+
+Duración estimada para **1 desarrollador a tiempo parcial**; ajustable.
+
+| Fase | Duración | Entregable | Criterio de aceptación |
+|---|---|---|---|
+| **0. Fundaciones** | 1 sem | Proyecto, CI, tema, design system, navegación, galería de componentes | Build verde; galería con todos los componentes; contraste AA |
+| **1. Perfil y onboarding** | 1 sem | Onboarding, perfil, unidades, persistencia | Onboarding < 90 s; kg/lb global; datos persisten |
+| **2. Biblioteca** | 1.5 sem | Ejercicios, equipos, seed, búsqueda, ejercicios propios | Buscar/filtrar offline; crear en < 15 s |
+| **3. Planificador** | 2 sem | Calendario semanal, tipos, plantillas, copiar semana, eventos | Planificar semana < 2 min; descansos y eventos no rompen racha |
+| **4. Sesión en vivo** | 2.5 sem | Registro de series, timer, reanudar, resumen | Serie en ≤ 3 toques; estado sobrevive al cierre |
+| **5. Inicio y progreso** | 1.5 sem | XP/niveles, anillos, racha, PRs, gráficos, métricas | Niveles recalculan; gráficos < 1 s |
+| **6. Recordatorios y backup** | 1 sem | Recordatorios, ajustes, export/import | Backup restaurado; notificación puntual |
+| **7. Beta y Play Store** | 1.5 sem | QA, ficha, privacidad, testing interno, lanzamiento | 0 crashes bloqueantes; aprobación de Play |
+
+**Total MVP:** ~11 semanas + 15 % de buffer ≈ **12.5 semanas**.
+
+**Hitos:**
+- **Semana 6:** demo interna (planificar + entrenar + registrar).
+- **Semana 8–9:** MVP usable para uso propio.
+- **Semana 10:** beta cerrada.
+- **Semana 11–12:** Play Store.
+
+---
+
+## 10. Estrategia iOS
+
+1. Mantener `core:domain` en Kotlin puro desde el día 1.
+2. Tras el lanzamiento Android, hacer un **spike de KMP** (1 semana).
+3. Opciones:
+   - **A (recomendada):** KMP para dominio/datos + **SwiftUI** nativo para UI. Mejor sensación nativa y HealthKit directo.
+   - **B:** Compose Multiplatform para compartir también UI. Más rápido, menos nativo.
+   - **C:** reescritura nativa completa. Más coste.
+4. Estimar **6–8 semanas** para iOS con la opción A.
+
+---
+
+## 11. Calidad y pruebas
+
+- **Unitarias:** conversión kg/lb (incluidos ejercicios con una sola unidad disponible), volumen, 1RM, XP/niveles, rachas con descansos y eventos.
+- **Room:** DAO y migraciones con base de datos en memoria.
+- **UI Compose:** onboarding, crear plantilla, registrar serie, finalizar sesión.
+- **Screenshot tests:** design system y 6 pantallas clave.
+- **Manual:** Android 10/13/15, pantallas pequeñas/grandes, modo oscuro del sistema.
+- **Accesibilidad:** TalkBack, targets 48 dp, contraste, tamaños de fuente.
+- **Rendimiento:** arranque, scroll y gráficos con datos de 1 año.
+
+**Definition of Done por feature:** código + tests + strings + estados vacíos/error + accesibilidad + revisión visual.
+
+---
+
+## 12. CI/CD y distribución
+
+- GitHub Actions: ktlint/detekt, tests unitarios, `assembleDebug`.
+- Releases firmadas manuales al principio.
+- Play Console: testing interno → cerrado → producción.
+- Política de privacidad y declaración de datos (offline, sin cuentas).
+- Versionado semántico y changelog.
+
+### 12.1 Repositorio y backup
+
+- Código fuente: **https://github.com/MauroSoriano/treno** (rama `main`).
+- Desarrollo **local**; el backup del código se hace con `push` al repositorio.
+- Los **datos del usuario no se suben** a GitHub: se exportan a JSON/CSV desde Ajustes y se guardan localmente.
+- `.gitignore` para `local.properties`, `build/`, `.gradle/`, `*.iml` y keystores.
+- Backup local automático diario de la base de datos + export manual.
+
+---
+
+## 13. Riesgos
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| Scope creep | Alto | MoSCoW + fases cerradas; parking lot para ideas |
+| Datos de ejercicios pobres | Medio | Seed curado y editable por el usuario |
+| Recordatorios poco fiables (OEM) | Medio | WorkManager + guía de batería; test en fabricantes |
+| Bugs de unidades | Alto | kg canónico + tests de conversión |
+| Pérdida de datos | Alto | Backup automático + export manual |
+| Gráficos lentos | Medio | Agregación y paginación |
+| Exceso de pulido visual | Medio | Design system primero; timebox por pantalla |
+
+---
+
+## 14. Roadmap post-MVP
+
+- **v1.1 — Nutrición:** registro por **foto** con análisis, registro por **descripción escrita**, **recetario personalizado** con calorías por receta, balance calórico y macros. Además: widgets y calculadora de discos.
+- **v1.2:** iOS, Health Connect (pasos/peso), fotos de progreso.
+- **v1.3:** sincronización opcional en la nube, planes con IA, retos sociales, Wear OS.
+
+---
+
+## 15. Decisiones resueltas y supuestos
+
+| Tema | Resolución |
+|---|---|
+| Nombre | **Treno** |
+| Unidad | El usuario la elige en onboarding y puede cambiarla; si el ejercicio solo tiene una, se convierte |
+| Idioma | Español |
+| Nutrición | v1.1 (foto, texto, recetario), fuera del MVP |
+| Objetivo semanal | 4 por defecto, editable |
+| Semana | Lunes a domingo |
+| Racha | Semanal; descansos y eventos no la rompen; los niveles nunca bajan |
+| Eventos | No cuentan como sesión ni dan XP; pueden cubrir varios días |
+| Backup | GitHub = código fuente; los datos del usuario se exportan localmente |
+| Cuenta cloud | No en el MVP |
+| Backup en GitHub | **Solo código** (confirmado). La base de datos y los datos del usuario quedan locales; se exportan manualmente desde Ajustes |
+
+**Nota:** para pruebas en Android no hace falta Play Store: la app se instala por USB/ADB o APK de debug. La base de datos local (Room) funciona en el teléfono desde la primera instalación.
+
+---
+
+## 16. Próximos pasos
+
+1. Plan aprobado (v0.2).
+2. **Preparar el entorno**: instalar **Git** y **Android Studio** (incluye JDK y Android SDK). En esta máquina no están instalados ni en el `PATH`.
+3. Crear el proyecto Android en el repo `MauroSoriano/treno` (rama `main`) con Gradle Wrapper.
+4. Fase 0: scaffold, CI, tema, design system y galería de componentes.
+5. Seed inicial de 60 ejercicios y arranque de la Fase 1 (perfil y onboarding).
+
+**Comprobación rápida del entorno:** `git --version`, `java -version`, `adb --version`. Si falla alguno, instalar Android Studio y Git antes de la Fase 0.
+
+---
+
+*Documento vivo: se actualiza al cerrar cada fase.*
