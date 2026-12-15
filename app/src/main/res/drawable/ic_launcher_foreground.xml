@@ -3,7 +3,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- T mayúscula, cursiva, perfil ancho, centrada -->
     <path
         android:fillColor="#8F6BF2"
-        android:pathData="M24,33 L86,33 L81,48 L62,48 L56,76 L41,76 L47,48 L19,48 Z" />
+        android:pathData="M28.5,36 L80.5,36 L79.5,42 L58.5,42 L53.5,72 L47.5,72 L52.5,42 L27.5,42 Z" />
 </vector>
