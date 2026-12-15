@@ -17,5 +17,6 @@
 !debug.keystore
 
 # Build outputs
+/app/build/
 app/release/
 app/debug/
