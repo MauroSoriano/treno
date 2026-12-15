@@ -4,9 +4,9 @@
     android:viewportWidth="288"
     android:viewportHeight="288">
 
-    <!-- "T" de Treno: enfoque (morado/rosado), cursiva y ancha -->
+    <!-- "T" de Treno: acento verde -->
     <path
-        android:fillColor="#8F6BF2"
+        android:fillColor="#B7E07A"
         android:pathData="M60,123 L104,123 L103,129 L86,129 L82,163 L76,163 L80,129 L59,129 Z" />
 
     <!-- "reno" en blanco, grueso no cursiva, alineado -->

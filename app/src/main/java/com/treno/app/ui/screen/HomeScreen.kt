@@ -36,15 +36,15 @@ import androidx.compose.ui.unit.sp
 import com.treno.app.ui.components.PillarCard
 import com.treno.app.ui.components.PillarUi
 import com.treno.app.ui.theme.Amber
+import com.treno.app.ui.theme.BrandGreen
+import com.treno.app.ui.theme.BrandGreenSoft
+import com.treno.app.ui.theme.BrandGreenTrack
 import com.treno.app.ui.theme.CardioEnd
 import com.treno.app.ui.theme.CardioStart
 import com.treno.app.ui.theme.CardioTrack
 import com.treno.app.ui.theme.FocusEnd
 import com.treno.app.ui.theme.FocusStart
 import com.treno.app.ui.theme.FocusTrack
-import com.treno.app.ui.theme.StrengthEnd
-import com.treno.app.ui.theme.StrengthStart
-import com.treno.app.ui.theme.StrengthTrack
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
@@ -54,7 +54,7 @@ import com.treno.app.ui.theme.TrenoText
 @Composable
 fun HomeScreen(modifier: Modifier = Modifier) {
     val pillars = listOf(
-        PillarUi("Fuerza", 4, 0.72f, "1.440 / 2.000 XP", StrengthStart, StrengthEnd, StrengthTrack, active = true),
+        PillarUi("Fuerza", 4, 0.72f, "1.440 / 2.000 XP", BrandGreenSoft, BrandGreen, BrandGreenTrack, active = true),
         PillarUi("Cardio", 2, 0.45f, "540 / 1.200 XP", CardioStart, CardioEnd, CardioTrack),
         PillarUi("Enfoque", 3, 0.61f, "980 / 1.600 XP", FocusStart, FocusEnd, FocusTrack),
     )
@@ -76,13 +76,13 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(4.dp))
                 Text("Mauro", color = TrenoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text("Listo para entrenar", color = StrengthStart, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("Listo para entrenar", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
             Box(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(StrengthEnd, FocusEnd))),
+                    .background(Brush.linearGradient(listOf(BrandGreen, CardioEnd))),
                 contentAlignment = Alignment.Center
             ) {
                 Text("M", color = Color.White, fontWeight = FontWeight.Bold)
@@ -119,10 +119,10 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(StrengthEnd.copy(alpha = 0.15f)),
+                            .background(BrandGreen.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = StrengthStart)
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = BrandGreen)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -130,13 +130,13 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.horizontalGradient(listOf(StrengthEnd, Color(0xFFD94F7D))))
+                        .background(Brush.horizontalGradient(listOf(BrandGreen, Color(0xFF8FCF52))))
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Empezar entrenamiento", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White)
+                    Text("Empezar entrenamiento", color = Color(0xFF182108), fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color(0xFF182108))
                 }
             }
         }

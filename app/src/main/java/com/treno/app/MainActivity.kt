@@ -35,7 +35,7 @@ import androidx.navigation.compose.rememberNavController
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.HomeScreen
 import com.treno.app.ui.screen.PlaceholderScreen
-import com.treno.app.ui.theme.StrengthEnd
+import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
@@ -88,13 +88,13 @@ fun TrenoApp() {
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .background(StrengthEnd, CircleShape),
+                                        .background(BrandGreen, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = destination.label,
-                                        tint = Color.White,
+                                        tint = Color(0xFF182108),
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }

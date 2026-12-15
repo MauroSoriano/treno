@@ -11,10 +11,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val TrenoColorScheme = darkColorScheme(
-    primary = StrengthEnd,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF4A1E31),
-    onPrimaryContainer = StrengthStart,
+    primary = BrandGreen,
+    onPrimary = Color(0xFF182108),
+    primaryContainer = Color(0xFF2C3A18),
+    onPrimaryContainer = BrandGreenSoft,
     secondary = CardioEnd,
     onSecondary = Color(0xFF00201A),
     secondaryContainer = Color(0xFF0D3A32),

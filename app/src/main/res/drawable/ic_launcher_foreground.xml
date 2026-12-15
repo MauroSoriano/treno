@@ -3,8 +3,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- T mayúscula, cursiva, perfil ancho, centrada -->
+    <!-- Círculo -->
     <path
-        android:fillColor="#8F6BF2"
-        android:pathData="M28.5,36 L80.5,36 L79.5,42 L58.5,42 L53.5,72 L47.5,72 L52.5,42 L27.5,42 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#B7E07A"
+        android:strokeWidth="3.2"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z" />
+    <!-- T mayúscula cursiva, centrada -->
+    <path
+        android:fillColor="#B7E07A"
+        android:pathData="M39,43 L71,43 L70.1,48 L57.5,48 L53.8,68 L48.2,68 L51.9,48 L38,48 Z" />
 </vector>

@@ -15,6 +15,11 @@ val TrenoText = Color(0xFFF2F2F4)
 val TrenoMuted = Color(0xFF8A8A93)
 val TrenoFaint = Color(0xFF5A5A62)
 
+// Brand / énfasis
+val BrandGreen = Color(0xFFB7E07A)
+val BrandGreenSoft = Color(0xFFD9F2A3)
+val BrandGreenTrack = Color(0x33B7E07A)
+
 // Pillars
 val StrengthStart = Color(0xFFFFC3D6)
 val StrengthEnd = Color(0xFFEE5A8C)
