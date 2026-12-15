@@ -3,6 +3,7 @@ package com.treno.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,15 +73,12 @@ fun PillarCard(pillar: PillarUi, modifier: Modifier = Modifier) {
                     strokeWidth = 5.dp,
                 )
                 if (pillar.active) {
-                    Text(
-                        text = "ACTIVO",
-                        color = TrenoMuted,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
+                    Box(
                         modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(top = 2.dp, end = 2.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(pillar.endColor)
                     )
                 }
             }
