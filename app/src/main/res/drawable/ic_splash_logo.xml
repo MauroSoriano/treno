@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <!-- "T" de Treno: enfoque (morado/rosado) -->
+    <path
+        android:fillColor="#8F6BF2"
+        android:pathData="M64,118 L156,118 L151,136 L117,136 L109,170 L91,170 L99,136 L59,136 Z" />
+
+    <!-- "reno" en blanco, fuente gruesa no cursiva -->
+    <path
+        android:fillColor="#F2F2F4"
+        android:pathData="M124,136 L138,136 L136,144 L140,144 C144,138 149,135 155,135 C157,135 159,135 161,136 L158,151 C156,150 154,150 151,150 C145,150 140,154 139,160 L137,170 L123,170 Z" />
+    <path
+        android:fillColor="#F2F2F4"
+        android:pathData="M174,135 C185,135 192,141 192,152 C192,155 191,158 190,160 L167,160 C168,165 171,167 177,167 C182,167 186,166 190,164 L192,174 C187,177 181,178 175,178 C161,178 152,170 152,157 C152,144 161,135 174,135 Z M174,146 C170,146 167,148 166,153 L180,153 C180,149 178,146 174,146 Z" />
+    <path
+        android:fillColor="#F2F2F4"
+        android:pathData="M199,136 L213,136 L212,142 L215,142 C219,137 224,135 230,135 C239,135 244,140 244,150 C244,152 244,154 243,156 L240,170 L226,170 L229,156 C229,155 229,154 229,153 C229,149 227,147 223,147 C219,147 215,150 214,156 L211,170 L197,170 Z" />
+    <path
+        android:fillColor="#F2F2F4"
+        android:pathData="M266,135 C278,135 287,143 287,156 C287,171 277,179 264,179 C251,179 242,171 242,158 C242,143 252,135 266,135 Z M265,147 C259,147 255,152 255,159 C255,165 258,168 264,168 C270,168 274,163 274,156 C274,150 271,147 265,147 Z" />
+</vector>
