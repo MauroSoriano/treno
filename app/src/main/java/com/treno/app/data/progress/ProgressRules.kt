@@ -8,6 +8,7 @@ import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.kgTo
 import com.treno.app.data.plan.weekMonday
+import com.treno.app.data.session.estimatedOneRmKg
 import com.treno.app.data.session.isTimeBased
 import java.time.Instant
 import java.time.LocalDate
@@ -294,6 +295,123 @@ fun greetingForHour(hour: Int): String = when (hour) {
 /** Series de una sesión agrupadas por orden de ejercicio, admitiendo snapshots ausentes. */
 fun setsByExerciseOrder(sets: List<SetEntryEntity>): Map<Int, List<SetEntryEntity>> =
     sets.groupBy { it.orden }.mapValues { (_, lista) -> lista.sortedBy { it.numeroSerie } }
+
+/** Volumen acumulado (kg) de las sesiones indicadas (normalmente todas las terminadas). */
+fun totalVolumeKg(sets: List<SetEntryEntity>, sessionIds: Set<Long>? = null): Double =
+    sets.filter { it.completada && !it.calentamiento && (sessionIds == null || it.sessionId in sessionIds) }
+        .sumOf { (it.pesoKg ?: 0.0) * (it.reps ?: 0).toDouble() }
+
+/** Volumen de una semana concreta (lunes = epochDay) y nº de sesiones terminadas de esa semana. */
+data class WeekVolume(
+    val mondayEpochDay: Long,
+    val volumeKg: Double,
+    val sessionsCount: Int,
+)
+
+/**
+ * Serie de las últimas [weeks] semanas (de la más antigua a la más reciente, incluida la
+ * semana en curso) con volumen y sesiones terminadas de cada una. Las semanas sin datos
+ * aparecen con 0 para que la gráfica mantenga el eje temporal.
+ */
+fun weeklyVolumeSeries(
+    sessions: List<SessionEntity>,
+    sets: List<SetEntryEntity>,
+    todayEpochDay: Long,
+    weeks: Int = 8,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<WeekVolume> {
+    val n = weeks.coerceAtLeast(1)
+    val lunesActual = weekMonday(todayEpochDay)
+    return (n - 1 downTo 0).map { atras ->
+        val lunes = lunesActual - 7L * atras
+        val domingo = lunes + 6
+        val sesionesSemana = sessions.filter {
+            it.finMillis != null && epochDayOfMillis(it.inicioMillis, zone) in lunes..domingo
+        }
+        WeekVolume(
+            mondayEpochDay = lunes,
+            volumeKg = weekVolumeKg(sets, sessions, lunes, zone),
+            sessionsCount = sesionesSemana.size,
+        )
+    }
+}
+
+/**
+ * Récords y progreso por ejercicio a partir de las series de trabajo de sesiones terminadas.
+ * Agrupa por nombre (snapshot), así que sigue funcionando aunque el ejercicio se borre de
+ * la biblioteca. Para ejercicios de tiempo (cardio/movilidad) el récord es el máximo de
+ * minutos; para el resto, la mejor serie por peso y el 1RM estimado (Epley, reps ≤ 12).
+ */
+data class ExerciseRecord(
+    val nombre: String,
+    val tipo: WorkoutType,
+    val equipo: String,
+    val timeBased: Boolean,
+    val sessionsCount: Int,
+    val totalSets: Int,
+    val totalVolumeKg: Double,
+    val bestWeightSet: SetEntryEntity?,
+    val bestE1RmKg: Double?,
+    val bestE1RmSet: SetEntryEntity?,
+    val bestRepsSet: SetEntryEntity?,
+    val bestMinutes: Int?,
+    val lastMillis: Long,
+)
+
+fun exerciseRecords(
+    sets: List<SetEntryEntity>,
+    sessionExercises: List<SessionExerciseEntity>,
+    sessions: List<SessionEntity>,
+): List<ExerciseRecord> {
+    val sesionesTerminadas = sessions.filter { it.finMillis != null }.associateBy { it.id }
+    if (sesionesTerminadas.isEmpty()) return emptyList()
+    val ejercicioPorClave = sessionExercises.associateBy { it.sessionId to it.orden }
+
+    val trabajo = sets.filter { set ->
+        set.completada &&
+            !set.calentamiento &&
+            set.sessionId in sesionesTerminadas &&
+            (set.reps ?: 0) > 0
+    }
+    if (trabajo.isEmpty()) return emptyList()
+
+    return trabajo.groupBy { it.nombreEjercicio }
+        .map { (nombre, lista) ->
+            val primera = lista.first()
+            val snapshot = ejercicioPorClave[primera.sessionId to primera.orden]
+            val tipo = snapshot?.tipo ?: sesionesTerminadas[primera.sessionId]?.tipo ?: WorkoutType.CUERPO_COMPLETO
+            val timeBased = tipo.isTimeBased()
+            val equipo = snapshot?.equipo?.label ?: primera.equipo.label
+            val conPeso = lista.filter { (it.pesoKg ?: 0.0) > 0.0 }
+            val bestWeight = if (timeBased) null else conPeso.maxWithOrNull(
+                compareBy<SetEntryEntity> { it.pesoKg ?: 0.0 }.thenBy { it.reps ?: 0 }
+            )
+            val mejoresE1rm = if (timeBased) {
+                emptyList()
+            } else {
+                conPeso.mapNotNull { set ->
+                    estimatedOneRmKg(set.pesoKg, set.reps)?.let { set to it }
+                }
+            }
+            val bestE1rm = mejoresE1rm.maxByOrNull { it.second }
+            ExerciseRecord(
+                nombre = nombre,
+                tipo = tipo,
+                equipo = equipo,
+                timeBased = timeBased,
+                sessionsCount = lista.map { it.sessionId }.distinct().size,
+                totalSets = lista.size,
+                totalVolumeKg = if (timeBased) 0.0 else lista.sumOf { (it.pesoKg ?: 0.0) * (it.reps ?: 0).toDouble() },
+                bestWeightSet = bestWeight,
+                bestE1RmKg = bestE1rm?.second,
+                bestE1RmSet = bestE1rm?.first,
+                bestRepsSet = if (timeBased) null else lista.maxByOrNull { it.reps ?: 0 },
+                bestMinutes = if (timeBased) lista.maxOfOrNull { it.reps ?: 0 } else null,
+                lastMillis = lista.maxOf { sesionesTerminadas[it.sessionId]?.inicioMillis ?: 0L },
+            )
+        }
+        .sortedWith(compareByDescending<ExerciseRecord> { it.lastMillis }.thenBy { it.nombre })
+}
 
 fun isTimeBasedExercise(sessionExercise: SessionExerciseEntity?): Boolean =
     sessionExercise?.tipo?.isTimeBased() ?: false

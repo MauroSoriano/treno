@@ -57,8 +57,8 @@ import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
 import com.treno.app.ui.screen.PlanScreen
-import com.treno.app.ui.screen.PlaceholderScreen
 import com.treno.app.ui.screen.ProfileScreen
+import com.treno.app.ui.screen.ProgressScreen
 import com.treno.app.ui.screen.TrainScreen
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.TrenoBg
@@ -348,7 +348,13 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                 )
             }
             composable(TrenoDestination.Progreso.route) {
-                PlaceholderScreen("Progreso", "Aquí verás tus niveles, racha, récords y métricas corporales.")
+                ProgressScreen(
+                    sessions = sessions,
+                    sessionExercises = allSessionExercises,
+                    allSets = allSets,
+                    rachaSemanas = rachaSemanas,
+                    weightUnit = profile?.weightUnit ?: WeightUnit.KG,
+                )
             }
             composable(TrenoDestination.Perfil.route) {
                 ProfileScreen(

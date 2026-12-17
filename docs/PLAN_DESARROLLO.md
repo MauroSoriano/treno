@@ -205,10 +205,10 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 ### 4.9 Historial y progreso
 
-- Historial de sesiones por fecha y tipo.
-- Por ejercicio: último peso/reps, mejor serie, **1RM estimado** y PR.
-- Gráficos: volumen semanal, volumen por grupo muscular, peso corporal, medidas.
-- Rachas y resumen semanal.
+- Pantalla **Progreso** real: resumen (sesiones totales, volumen total, racha), gráfica de **volumen de las últimas 8 semanas** (barras por semana, tocables para ver el detalle), **récords por ejercicio** y **historial completo de sesiones** con ficha de detalle.
+- Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en cardio/movilidad; al tocarlo se abre su historial sesión a sesión.
+- Solo cuentan sesiones terminadas y series de trabajo (calentamientos fuera).
+- Pendiente para más adelante: gráficos por grupo muscular, peso corporal, medidas y repeticiones por sesión.
 - **Aceptación:** gráficos con 1 año de datos en < 1 s; datos coherentes tras editar.
 
 ### 4.10 Métricas corporales

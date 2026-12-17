@@ -9,6 +9,7 @@ import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.progress.PillarXp
 import com.treno.app.data.progress.epochDayOfMillis
+import com.treno.app.data.progress.exerciseRecords
 import com.treno.app.data.progress.formatShortDate
 import com.treno.app.data.progress.formatTime
 import com.treno.app.data.progress.greetingForHour
@@ -16,9 +17,11 @@ import com.treno.app.data.progress.pillarLevel
 import com.treno.app.data.progress.pillarXpForSets
 import com.treno.app.data.progress.recentDateLabel
 import com.treno.app.data.progress.recentSessions
+import com.treno.app.data.progress.totalVolumeKg
 import com.treno.app.data.progress.volumeStatParts
 import com.treno.app.data.progress.weekVolumeKg
 import com.treno.app.data.progress.weeklyStreak
+import com.treno.app.data.progress.weeklyVolumeSeries
 import com.treno.app.data.progress.xpForWorkingSet
 import java.time.LocalDate
 import java.time.LocalTime
@@ -326,6 +329,159 @@ class ProgressRulesTest {
     @Test
     fun pillarXpCeroSinSeries() {
         assertEquals(PillarXp.Zero, pillarXpForSets(emptyList()))
+    }
+
+    // ---- Progreso: serie semanal ----
+
+    @Test
+    fun serieSemanalCubreLasUltimasOchoSemanasConCeros() {
+        val hoy = LocalDate.parse("2026-12-17") // jueves; lunes de su semana = 14 dic
+        val sesiones = listOf(
+            session(1, fecha = "2026-12-15"),
+            session(2, fecha = "2026-12-17"),
+            session(3, fecha = "2026-12-03"), // 2 semanas atrás
+            session(4, fecha = "2026-12-17", terminada = false), // activa: no
+        )
+        val sets = listOf(
+            set(1, sessionId = 1, pesoKg = 50.0, reps = 10), // 500
+            set(2, sessionId = 2, pesoKg = 40.0, reps = 10), // 400
+            set(3, sessionId = 3, pesoKg = 100.0, reps = 10), // 1000
+            set(4, sessionId = 4, pesoKg = 200.0, reps = 10), // activa: no
+        )
+        val serie = weeklyVolumeSeries(sesiones, sets, hoy.toEpochDay(), weeks = 8, zone = utc)
+        assertEquals(8, serie.size)
+        // De la más antigua a la más reciente
+        assertTrue(serie.zipWithNext().all { (a, b) -> a.mondayEpochDay < b.mondayEpochDay })
+        val actual = serie.last()
+        assertEquals(LocalDate.parse("2026-12-14").toEpochDay(), actual.mondayEpochDay)
+        assertEquals(900.0, actual.volumeKg, 0.0001)
+        assertEquals(2, actual.sessionsCount)
+        // Semana del 30 nov: 1000 kg y 1 sesión
+        val haceDos = serie.first { it.mondayEpochDay == LocalDate.parse("2026-11-30").toEpochDay() }
+        assertEquals(1_000.0, haceDos.volumeKg, 0.0001)
+        assertEquals(1, haceDos.sessionsCount)
+        // Semanas vacías presentes con 0
+        assertEquals(6, serie.count { it.volumeKg == 0.0 && it.sessionsCount == 0 })
+    }
+
+    // ---- Progreso: récords por ejercicio ----
+
+    @Test
+    fun recordsPorEjercicioCalculanMejorSerieY1Rm() {
+        val sesiones = listOf(
+            session(1, fecha = "2026-12-10", tipo = WorkoutType.PECHO),
+            session(2, fecha = "2026-12-15", tipo = WorkoutType.PECHO),
+            session(3, fecha = "2026-12-17", tipo = WorkoutType.PECHO, terminada = false),
+        )
+        val sets = listOf(
+            // Press banca: 80×10 (e1RM 106,67) y 100×5 (e1RM 116,67) y 90×10 (e1RM 120)
+            set(1, sessionId = 1, orden = 0, pesoKg = 80.0, reps = 10).copy(nombreEjercicio = "Press banca"),
+            set(2, sessionId = 1, orden = 0, pesoKg = 60.0, reps = 10, calentamiento = true).copy(nombreEjercicio = "Press banca"),
+            set(3, sessionId = 2, orden = 0, pesoKg = 100.0, reps = 5).copy(nombreEjercicio = "Press banca"),
+            set(4, sessionId = 2, orden = 0, pesoKg = 90.0, reps = 10).copy(nombreEjercicio = "Press banca"),
+            // Sesión activa: no cuenta
+            set(5, sessionId = 3, orden = 0, pesoKg = 200.0, reps = 5).copy(nombreEjercicio = "Press banca"),
+            // Flexiones a peso corporal
+            set(6, sessionId = 1, orden = 1, pesoKg = null, reps = 12).copy(nombreEjercicio = "Flexiones"),
+            set(7, sessionId = 2, orden = 1, pesoKg = null, reps = 18).copy(nombreEjercicio = "Flexiones"),
+            // Cinta: 20 y 30 minutos
+            set(8, sessionId = 1, orden = 2, pesoKg = null, reps = 20).copy(nombreEjercicio = "Cinta de correr"),
+            set(9, sessionId = 2, orden = 2, pesoKg = null, reps = 30).copy(nombreEjercicio = "Cinta de correr"),
+        )
+        val ejercicios = listOf(
+            sessionExercise(1, 0, WorkoutType.PECHO),
+            sessionExercise(1, 1, WorkoutType.PECHO),
+            sessionExercise(1, 2, WorkoutType.CARDIO),
+            sessionExercise(2, 0, WorkoutType.PECHO),
+            sessionExercise(2, 1, WorkoutType.PECHO),
+            sessionExercise(2, 2, WorkoutType.CARDIO),
+            sessionExercise(3, 0, WorkoutType.PECHO),
+        )
+        val records = exerciseRecords(sets, ejercicios, sesiones).associateBy { it.nombre }
+        assertEquals(setOf("Press banca", "Flexiones", "Cinta de correr"), records.keys)
+
+        val banca = records.getValue("Press banca")
+        assertEquals(false, banca.timeBased)
+        assertEquals(100.0, banca.bestWeightSet!!.pesoKg!!, 0.0001)
+        assertEquals(5, banca.bestWeightSet!!.reps)
+        // 90×10 da mejor 1RM estimado (120) que 100×5 (116,67)
+        assertEquals(120.0, banca.bestE1RmKg!!, 0.01)
+        assertEquals(90.0, banca.bestE1RmSet!!.pesoKg!!, 0.0001)
+        assertEquals(10, banca.bestRepsSet!!.reps)
+        assertEquals(2, banca.sessionsCount)
+        assertEquals(3, banca.totalSets) // el calentamiento y la sesión activa no cuentan
+        assertEquals(800.0 + 500.0 + 900.0, banca.totalVolumeKg, 0.0001)
+        assertEquals(millisOf("2026-12-15") + 10 * 60 * 60 * 1000, banca.lastMillis)
+
+        val flexiones = records.getValue("Flexiones")
+        assertEquals(null, flexiones.bestWeightSet)
+        assertEquals(null, flexiones.bestE1RmKg)
+        assertEquals(18, flexiones.bestRepsSet!!.reps)
+        assertEquals(2, flexiones.sessionsCount)
+
+        val cinta = records.getValue("Cinta de correr")
+        assertTrue(cinta.timeBased)
+        assertEquals(30, cinta.bestMinutes)
+        assertEquals(null, cinta.bestWeightSet)
+        assertEquals(0.0, cinta.totalVolumeKg, 0.0001)
+    }
+
+    @Test
+    fun recordsSeparadosPorNombreYCalentamientoNoCuenta() {
+        val sesiones = listOf(
+            session(1, fecha = "2026-12-10", tipo = WorkoutType.PECHO),
+            session(2, fecha = "2026-12-15", tipo = WorkoutType.CARDIO),
+        )
+        val sets = listOf(
+            set(1, sessionId = 1, orden = 0, pesoKg = 80.0, reps = 10).copy(nombreEjercicio = "Press banca"),
+            set(2, sessionId = 1, orden = 0, pesoKg = 60.0, reps = 10, calentamiento = true).copy(nombreEjercicio = "Press banca"),
+            set(3, sessionId = 1, orden = 1, pesoKg = null, reps = 12).copy(nombreEjercicio = "Flexiones"),
+            set(4, sessionId = 2, orden = 0, pesoKg = null, reps = 25).copy(nombreEjercicio = "Cinta de correr"),
+            set(5, sessionId = 2, orden = 0, pesoKg = null, reps = 10).copy(nombreEjercicio = "Cinta de correr"),
+        )
+        val ejercicios = listOf(
+            sessionExercise(1, 0, WorkoutType.PECHO).copy(equipo = Equipment.BARRA),
+            sessionExercise(1, 1, WorkoutType.PECHO).copy(equipo = Equipment.PESO_CORPORAL),
+            sessionExercise(2, 0, WorkoutType.CARDIO).copy(equipo = Equipment.CINTA),
+        )
+        val records = exerciseRecords(sets, ejercicios, sesiones).associateBy { it.nombre }
+
+        val press = records.getValue("Press banca")
+        assertEquals(1, press.totalSets) // el calentamiento no cuenta
+        assertEquals(80.0, press.bestWeightSet!!.pesoKg!!, 0.0001)
+        assertEquals(106.67, press.bestE1RmKg!!, 0.05)
+        assertEquals(800.0, press.totalVolumeKg, 0.0001)
+        assertEquals("Barra", press.equipo)
+
+        val flex = records.getValue("Flexiones")
+        assertEquals(null, flex.bestWeightSet)
+        assertEquals(null, flex.bestE1RmKg)
+        assertEquals(12, flex.bestRepsSet!!.reps)
+        assertEquals(false, flex.timeBased)
+        assertEquals("Peso corporal", flex.equipo)
+
+        val cinta = records.getValue("Cinta de correr")
+        assertTrue(cinta.timeBased)
+        assertEquals(25, cinta.bestMinutes)
+        assertEquals(null, cinta.bestWeightSet)
+        assertEquals(0.0, cinta.totalVolumeKg, 0.0001)
+    }
+
+    @Test
+    fun recordsIgnoranSesionesSinTerminarYVolumenTotal() {
+        val sesiones = listOf(
+            session(1, fecha = "2026-12-10"),
+            session(2, fecha = "2026-12-17", terminada = false),
+        )
+        val sets = listOf(
+            set(1, sessionId = 1, pesoKg = 50.0, reps = 10),
+            set(2, sessionId = 2, pesoKg = 100.0, reps = 10),
+        )
+        assertEquals(500.0, totalVolumeKg(sets, setOf(1L)), 0.0001)
+        assertEquals(1_500.0, totalVolumeKg(sets), 0.0001)
+        assertTrue(exerciseRecords(sets, emptyList(), listOf(sesiones[1])).isEmpty())
+        assertEquals(1, exerciseRecords(sets, emptyList(), sesiones).size)
+        assertTrue(exerciseRecords(emptyList(), emptyList(), emptyList()).isEmpty())
     }
 
     @Test
