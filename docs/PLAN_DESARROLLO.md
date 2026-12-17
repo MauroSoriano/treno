@@ -189,7 +189,7 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 - Nombre, tipo y lista ordenada de ejercicios con objetivo de series, reps y descanso.
 - Empezar sesión desde plantilla; la sesión guarda una **copia** para que editar la plantilla no altere el historial.
 - Al pulsar "Empezar entrenamiento" se elige entre **plantilla recomendada** o **ejercicios personalizados**.
-- La plantilla recomendada usa los ejercicios habituales del tipo con un **máximo de 6 ejercicios** (sesión estándar de 1–2 h); si el día combina varios tipos, el cupo se reparte entre ellos (p. ej. Pecho + Brazos → 3 y 3).
+- La plantilla recomendada usa los ejercicios habituales de los tipos del día y sugiere **hasta 6 ejercicios** (sesión estándar de 1–2 h), en el orden de los tipos del día. No es un límite: durante la sesión el usuario puede añadir todos los ejercicios que necesite.
 - En personalizados se puede guardar la selección como **plantilla del día de la semana** (p. ej. todos los jueves): se propone en futuras sesiones de ese día hasta quitarla.
 - **Aceptación:** iniciar desde plantilla precarga ejercicios y objetivos.
 

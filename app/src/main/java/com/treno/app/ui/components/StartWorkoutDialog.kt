@@ -139,8 +139,8 @@ fun StartWorkoutDialog(
                     title = "Plantilla recomendada",
                     subtitle = when (recomendados.size) {
                         0 -> "No hay ejercicios recomendados; elige los tuyos."
-                        1 -> "1 ejercicio recomendado para ${request.tipos.displayLabel()}"
-                        else -> "${recomendados.size} ejercicios recomendados para ${request.tipos.displayLabel()}"
+                        1 -> "1 ejercicio recomendado para ${request.tipos.displayLabel()} · podrás añadir más en la sesión"
+                        else -> "${recomendados.size} ejercicios recomendados para ${request.tipos.displayLabel()} · podrás añadir más en la sesión"
                     },
                     icon = Icons.Rounded.Recommend,
                     onClick = { onConfirm(null, null) },

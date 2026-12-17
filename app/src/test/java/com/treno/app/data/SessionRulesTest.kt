@@ -105,13 +105,13 @@ class SessionRulesTest {
     }
 
     @Test
-    fun recomendadosRepartenElCupoEntreVariosTipos() {
+    fun recomendadosSiguenElOrdenDeLosTiposYLuegoElPrimeroLlenaElMaximo() {
         val pecho = (1L..8L).map { id -> ex(id, "Pecho $id", WorkoutType.PECHO, orden = id.toInt()) }
         val brazos = (11L..18L).map { id -> ex(id, "Brazos ${id - 10}", WorkoutType.BRAZOS, orden = id.toInt()) }
         val library = brazos + pecho
         val seleccion = pecho.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.PECHO, e.id, i) } +
             brazos.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.BRAZOS, e.id, i) }
-        // El orden de entrada es Brazos + Pecho, pero la salida sigue el orden canónico (Pecho primero)
+        // Sin reparto por cupos: primero Pecho (en orden canónico) hasta 6
         val resultado = planSessionExercises(
             library,
             seleccion,
@@ -119,18 +119,21 @@ class SessionRulesTest {
         )
         assertEquals(6, resultado.size)
         assertEquals(
-            listOf("Pecho 1", "Pecho 2", "Pecho 3", "Brazos 1", "Brazos 2", "Brazos 3"),
+            listOf("Pecho 1", "Pecho 2", "Pecho 3", "Pecho 4", "Pecho 5", "Pecho 6"),
             resultado.map { it.nombre },
         )
-        // Tres tipos: 2 cada uno
-        val core = (21L..24L).map { id -> ex(id, "Core ${id - 20}", WorkoutType.CORE, orden = id.toInt()) }
-        val tres = planSessionExercises(
-            library + core,
-            seleccion + core.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.CORE, e.id, i) },
-            listOf(WorkoutType.PECHO, WorkoutType.BRAZOS, WorkoutType.CORE),
+        // Si un tipo tiene menos de 6, el siguiente completa la recomendación
+        val pocosPecho = pecho.take(2)
+        val mixto = planSessionExercises(
+            pocosPecho + brazos,
+            pocosPecho.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.PECHO, e.id, i) } +
+                brazos.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.BRAZOS, e.id, i) },
+            listOf(WorkoutType.PECHO, WorkoutType.BRAZOS),
         )
-        assertEquals(6, tres.size)
-        assertEquals(listOf(2, 2, 2), tres.groupBy { it.tipo }.values.map { it.size })
+        assertEquals(
+            listOf("Pecho 1", "Pecho 2", "Brazos 1", "Brazos 2", "Brazos 3", "Brazos 4"),
+            mixto.map { it.nombre },
+        )
     }
 
     @Test

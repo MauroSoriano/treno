@@ -10,16 +10,18 @@ import com.treno.app.data.model.kgTo
 import java.util.Locale
 import kotlin.math.ceil
 
-/** Tope de la plantilla recomendada: una sesión estándar de 1–2 h, no una lista interminable. */
+/**
+ * Cuántos ejercicios se recomiendan por defecto (una sesión estándar de 1–2 h).
+ * Es solo una sugerencia: durante la sesión el usuario puede añadir todos los que quiera.
+ */
 const val MAX_RECOMMENDED_SESSION_EXERCISES = 6
 
 /**
  * Ejercicios recomendados con los que arranca una sesión para los [tipos] indicados:
  * primero los habituales elegidos en Ejercicios, en su orden; si un tipo no tiene
  * ninguno, se usan los de la biblioteca de ese tipo. Sin duplicados entre tipos y
- * como máximo [max] ejercicios (6 por defecto). Si el día combina varios tipos, el
- * cupo se reparte por turnos entre ellos (p. ej. Pecho + Brazos → 3 y 3), y el
- * resultado queda agrupado por tipo en el orden canónico.
+ * como máximo [max] ejercicios (6 por defecto, en el orden de los tipos del día).
+ * No es un límite de la sesión: después se pueden añadir más ejercicios.
  */
 fun planSessionExercises(
     exercises: List<ExerciseEntity>,
@@ -30,38 +32,24 @@ fun planSessionExercises(
     val porId = exercises.associateBy { it.id }
     val limite = max.coerceAtLeast(0)
     if (limite == 0) return emptyList()
-    val candidatosPorTipo = tipos
-        .filter { it != WorkoutType.DESCANSO }
-        .distinct()
-        .map { tipo ->
-            val habituales = typeExercises
+    val resultado = LinkedHashMap<Long, ExerciseEntity>()
+    for (tipo in tipos.filter { it != WorkoutType.DESCANSO }) {
+        if (resultado.size >= limite) break
+        val habituales = typeExercises
+            .filter { it.tipo == tipo }
+            .sortedBy { it.orden }
+            .mapNotNull { porId[it.exerciseId] }
+        val lista = habituales.ifEmpty {
+            exercises
                 .filter { it.tipo == tipo }
-                .sortedBy { it.orden }
-                .mapNotNull { porId[it.exerciseId] }
-            habituales.ifEmpty {
-                exercises
-                    .filter { it.tipo == tipo }
-                    .sortedWith(compareBy({ it.orden }, { it.nombre }))
-            }
+                .sortedWith(compareBy({ it.orden }, { it.nombre }))
         }
-
-    // Reparte el cupo por turnos entre tipos (sin duplicados) y luego agrupa por tipo.
-    val elegidosPorTipo = List(candidatosPorTipo.size) { LinkedHashMap<Long, ExerciseEntity>() }
-    val yaElegidos = HashSet<Long>()
-    var turno = 0
-    var total = 0
-    while (total < limite && candidatosPorTipo.any { turno < it.size }) {
-        for ((indice, lista) in candidatosPorTipo.withIndex()) {
-            if (total >= limite) break
-            val ejercicio = lista.getOrNull(turno) ?: continue
-            if (yaElegidos.add(ejercicio.id)) {
-                elegidosPorTipo[indice][ejercicio.id] = ejercicio
-                total++
-            }
+        for (ejercicio in lista) {
+            if (resultado.size >= limite) break
+            resultado.putIfAbsent(ejercicio.id, ejercicio)
         }
-        turno++
     }
-    return elegidosPorTipo.flatMap { it.values.toList() }
+    return resultado.values.toList()
 }
 
 /** Cardio y movilidad se registran por minutos; el resto, por peso y repeticiones. */
