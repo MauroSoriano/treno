@@ -232,8 +232,10 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 - **Evolución corporal**: cada guardado de datos corporales registra/actualiza la medición de hoy en `body_entries`; en Progreso se muestran chips por métrica (peso, grasa, músculo, cintura, pecho, brazo, cadera, cuello), gráfica de líneas con último valor y cambio desde la primera medición, y la lista de mediciones (seis por defecto, con “Ver todas las mediciones” / “Ver menos”). Cada medición se puede **editar o eliminar** desde su propia ficha (no altera el perfil actual).
 - Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en cardio/movilidad; al tocarlo se abre su historial sesión a sesión.
 - **Sesiones pasadas editables**: en la ficha de una sesión terminada (desde Inicio, Progreso o Entrenar) se puede tocar una serie para corregir peso, reps/minutos o calentamiento, eliminarla o **borrar la sesión completa** con confirmación. La XP, los récords, el volumen y la racha se recalculan solos.
+- **Volumen por grupo muscular**: barras horizontales por tipo de entrenamiento con el volumen acumulado y nº de series de trabajo de todas las sesiones terminadas (sin calentamientos).
+- **Series y reps por sesión**: gráfica de barras de las últimas 10 sesiones terminadas con series de trabajo y reps totales, destacando la última; muestra la última sesión y la media por sesión.
+- **Aviso de nuevo récord (PR)**: al finalizar una sesión se comparan las series de trabajo con las sesiones terminadas anteriores; si se supera el mejor peso de un ejercicio (o los minutos en cardio/movilidad) se envía una notificación local «¡Nuevo récord en Treno!» con hasta 3 récords. La primera vez que se hace un ejercicio no se considera nuevo récord.
 - Solo cuentan sesiones terminadas y series de trabajo (calentamientos fuera).
-- Pendiente para más adelante: gráficos por grupo muscular, peso corporal y medidas a lo largo del tiempo.
 - **Aceptación:** gráficos con 1 año de datos en < 1 s; datos coherentes tras editar.
 
 ### 4.10 Métricas corporales
