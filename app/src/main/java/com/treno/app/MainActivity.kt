@@ -45,6 +45,7 @@ import androidx.navigation.compose.rememberNavController
 import com.treno.app.ui.TrenoViewModel
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.HomeScreen
+import com.treno.app.ui.screen.PlanScreen
 import com.treno.app.ui.screen.PlaceholderScreen
 import com.treno.app.ui.screen.ProfileScreen
 import com.treno.app.ui.theme.BrandGreen
@@ -56,6 +57,8 @@ import com.treno.app.ui.theme.TrenoTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -109,6 +112,12 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     }
     val weekEnd = weekStart + 7L * 24 * 60 * 60 * 1000
     val sesionesSemana = sessions.count { it.inicioMillis in weekStart until weekEnd }
+    val hoy = remember { LocalDate.now() }
+    val esLocale = remember { Locale.forLanguageTag("es-ES") }
+    val planHoy by remember(hoy.toEpochDay()) {
+        viewModel.planWeek(hoy.toEpochDay(), hoy.toEpochDay())
+    }.collectAsState(initial = emptyList())
+    val tipoHoy = planHoy.firstOrNull()?.tipo
 
     Scaffold(
         containerColor = TrenoBg,
@@ -176,10 +185,21 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     unidad = profile?.weightUnit?.label ?: "kg",
                     objetivoSemanal = profile?.weeklyGoal ?: 4,
                     sesionesSemana = sesionesSemana,
+                    tipoHoy = tipoHoy,
+                    diaSemanaHoy = hoy.dayOfWeek
+                        .getDisplayName(TextStyle.FULL, esLocale)
+                        .uppercase(esLocale),
                 )
             }
             composable(TrenoDestination.Plan.route) {
-                PlaceholderScreen("Plan", "Aquí irá el calendario semanal, los tipos de entrenamiento y tus plantillas.")
+                PlanScreen(
+                    planWeek = viewModel::planWeek,
+                    events = viewModel::events,
+                    onSetDay = { fecha, tipo -> viewModel.setPlanDay(fecha, tipo) },
+                    onClearDay = { fecha -> viewModel.clearPlanDay(fecha) },
+                    onAddEvent = { inicio, fin, motivo -> viewModel.addEvent(inicio, fin, motivo) },
+                    onDeleteEvent = { id -> viewModel.deleteEvent(id) },
+                )
             }
             composable(TrenoDestination.Entrenar.route) {
                 PlaceholderScreen("Entrenar", "Aquí podrás iniciar una sesión, registrar series y ver el resumen.")

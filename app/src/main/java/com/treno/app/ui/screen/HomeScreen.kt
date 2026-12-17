@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.treno.app.data.model.WorkoutType
 import com.treno.app.ui.components.PillarCard
 import com.treno.app.ui.components.PillarUi
 import com.treno.app.ui.theme.Amber
@@ -57,6 +58,8 @@ fun HomeScreen(
     unidad: String = "kg",
     objetivoSemanal: Int = 4,
     sesionesSemana: Int = 0,
+    tipoHoy: WorkoutType? = null,
+    diaSemanaHoy: String = "",
 ) {
     val pillars = listOf(
         PillarUi("Fuerza", 4, 0.72f, "1.440 / 2.000 XP", BrandGreenSoft, BrandGreen, BrandGreenTrack, active = true),
@@ -114,11 +117,30 @@ fun HomeScreen(
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
-                        Text("HOY · JUEVES", color = TrenoMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+                        Text(
+                            text = if (diaSemanaHoy.isBlank()) "HOY" else "HOY · $diaSemanaHoy",
+                            color = TrenoMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.4.sp,
+                        )
                         Spacer(Modifier.height(6.dp))
-                        Text("Pecho y tríceps", color = TrenoText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = tipoHoy?.label ?: "Sin planificar",
+                            color = TrenoText,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                         Spacer(Modifier.height(4.dp))
-                        Text("6 ejercicios · ~55 min", color = TrenoMuted, fontSize = 13.sp)
+                        Text(
+                            text = when (tipoHoy) {
+                                null -> "Toca Plan para asignar tu entrenamiento"
+                                WorkoutType.DESCANSO -> "Descanso planificado · la racha sigue"
+                                else -> "Entrenamiento planificado para hoy"
+                            },
+                            color = TrenoMuted,
+                            fontSize = 13.sp,
+                        )
                     }
                     Box(
                         modifier = Modifier
