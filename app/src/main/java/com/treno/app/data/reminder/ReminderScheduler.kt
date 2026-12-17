@@ -40,9 +40,11 @@ object ReminderScheduler {
     const val CHANNEL_DAILY = "recordatorio_diario"
     const val CHANNEL_REST = "descanso_terminado"
     const val CHANNEL_WEEKLY = "resumen_semanal"
+    const val CHANNEL_PRS = "records"
     const val DAILY_NOTIFICATION_ID = 2001
     const val REST_NOTIFICATION_ID = 2002
     const val WEEKLY_NOTIFICATION_ID = 2003
+    const val PR_NOTIFICATION_ID = 2004
 
     /** Sincroniza preferencias del recordatorio con la alarma programada. */
     fun sync(context: Context, activo: Boolean, hora: Int, minuto: Int) {
@@ -172,9 +174,37 @@ object ReminderScheduler {
         ).apply {
             description = "Resumen opcional de tu semana (domingos por la tarde)."
         }
+        val records = NotificationChannel(
+            CHANNEL_PRS,
+            "Nuevos récords",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "Aviso al terminar una sesión cuando superas un récord."
+        }
         manager.createNotificationChannel(diario)
         manager.createNotificationChannel(descanso)
         manager.createNotificationChannel(semanal)
+        manager.createNotificationChannel(records)
+    }
+
+    /** Notificación de nuevo récord al finalizar una sesión. */
+    fun showPrNotification(context: Context, texto: String) {
+        ensureChannels(context)
+        if (!canNotify(context)) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_PRS)
+            .setSmallIcon(R.drawable.ic_stat_treno)
+            .setContentTitle("¡Nuevo récord en Treno!")
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(openAppIntent(context))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(PR_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Sin permiso de notificaciones no se muestra.
+        }
     }
 
     private fun openAppIntent(context: Context): PendingIntent {

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.treno.app.TrenoApplication
 import com.treno.app.data.backup.BackupCodec
 import com.treno.app.data.reminder.ReminderScheduler
+import com.treno.app.data.session.formatWeight
 import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.ExerciseEntity
@@ -249,8 +250,6 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         alturaCm: Int?,
         edad: Int?,
         sexo: Sexo?,
-        grasaCorporalPct: Double?,
-        masaMuscularKg: Double?,
         cuelloCm: Double? = null,
         cinturaCm: Double? = null,
         caderaCm: Double? = null,
@@ -259,10 +258,41 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             repository.setBodyData(
-                pesoKg, alturaCm, edad, sexo, grasaCorporalPct, masaMuscularKg,
+                pesoKg, alturaCm, edad, sexo,
                 cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm,
             )
         }
+    }
+
+    fun saveManualComposition(grasaPct: Double?, masaMuscularKg: Double?) {
+        viewModelScope.launch { repository.setManualComposition(grasaPct, masaMuscularKg) }
+    }
+
+    fun clearManualComposition() {
+        viewModelScope.launch { repository.clearManualComposition() }
+    }
+
+    fun updateBodyEntry(
+        id: Long,
+        pesoKg: Double?,
+        grasaPct: Double?,
+        masaMuscularKg: Double?,
+        cuelloCm: Double?,
+        cinturaCm: Double?,
+        caderaCm: Double?,
+        pechoCm: Double?,
+        brazoCm: Double?,
+    ) {
+        viewModelScope.launch {
+            repository.updateBodyEntry(
+                id, pesoKg, grasaPct, masaMuscularKg,
+                cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm,
+            )
+        }
+    }
+
+    fun deleteBodyEntry(id: Long) {
+        viewModelScope.launch { repository.deleteBodyEntry(id) }
     }
 
     fun planWeek(desde: Long, hasta: Long) = repository.planWeek(desde, hasta)
@@ -383,7 +413,27 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun finishSession(sessionId: Long, notas: String = "") {
-        viewModelScope.launch { repository.finishSession(sessionId, notas) }
+        viewModelScope.launch {
+            repository.finishSession(sessionId, notas)
+            // Aviso de nuevos récords conseguidos en esta sesión (si hay permiso de notificaciones).
+            runCatching {
+                val prs = repository.newPrsForSession(sessionId)
+                if (prs.isNotEmpty()) {
+                    val unidad = repository.currentProfile()?.weightUnit ?: WeightUnit.KG
+                    val texto = prs.take(3).joinToString(" · ") { pr ->
+                        when {
+                            pr.minutos != null -> "${pr.nombre}: ${pr.minutos} min"
+                            pr.pesoKg != null -> {
+                                val reps = pr.reps?.let { " × $it reps" }.orEmpty()
+                                "${pr.nombre}: ${formatWeight(pr.pesoKg, unidad)} ${unidad.label}$reps"
+                            }
+                            else -> pr.nombre
+                        }
+                    }
+                    ReminderScheduler.showPrNotification(app, texto)
+                }
+            }
+        }
     }
 
     fun discardSession(sessionId: Long) {

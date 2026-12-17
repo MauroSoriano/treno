@@ -23,11 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -36,6 +39,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +60,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,7 +75,9 @@ import com.treno.app.data.plan.weekMonday
 import com.treno.app.data.progress.BodyMetric
 import com.treno.app.data.progress.BodyPoint
 import com.treno.app.data.progress.ExerciseRecord
+import com.treno.app.data.progress.MuscleGroupVolume
 import com.treno.app.data.progress.PESO_REFERENCIA_KG
+import com.treno.app.data.progress.SessionEffort
 import com.treno.app.data.progress.WeekActivity
 import com.treno.app.data.progress.WeeklyRecommendation
 import com.treno.app.data.progress.WeeklySummary
@@ -85,10 +92,13 @@ import com.treno.app.data.progress.bmrMifflin
 import com.treno.app.data.progress.estimatedMaintenanceKcal
 import com.treno.app.data.progress.exerciseRecords
 import com.treno.app.data.progress.formatInteger
+import com.treno.app.data.progress.parseDecimalInput
 import com.treno.app.data.progress.formatOneDecimal
 import com.treno.app.data.progress.formatShortDate
 import com.treno.app.data.progress.formatTime
 import com.treno.app.data.progress.recentDateLabel
+import com.treno.app.data.progress.sessionEffortSeries
+import com.treno.app.data.progress.volumeByWorkoutType
 import com.treno.app.data.progress.weekVolumeKg
 import com.treno.app.data.progress.weeklyActivitySeries
 import com.treno.app.data.progress.weeklyRecommendations
@@ -96,13 +106,16 @@ import com.treno.app.data.progress.weeklySummaryFor
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.formatWeight
+import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.sessionVolumeKg
+import com.treno.app.data.session.weightInputValue
 import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
 import com.treno.app.ui.components.SessionDetailDialog
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.CardioEnd
+import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.FocusEnd
 import com.treno.app.ui.theme.Good
 import com.treno.app.ui.theme.TrenoBg
@@ -131,6 +144,9 @@ fun ProgressScreen(
     onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
     onDeleteSet: (Long) -> Unit = {},
     onDeleteSession: (Long) -> Unit = {},
+    onUpdateBodyEntry: (Long, Double?, Double?, Double?, Double?, Double?, Double?, Double?, Double?) -> Unit =
+        { _, _, _, _, _, _, _, _, _ -> },
+    onDeleteBodyEntry: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
@@ -176,6 +192,16 @@ fun ProgressScreen(
     val metricasDisponibles = remember(bodyEntries) { availableBodyMetrics(bodyEntries) }
     var metricaElegida by remember { mutableStateOf<BodyMetric?>(null) }
     val metricaCorporal = metricaElegida?.takeIf { it in metricasDisponibles } ?: metricasDisponibles.firstOrNull()
+    var mostrarTodasMediciones by remember { mutableStateOf(false) }
+    var editarMedicion by remember { mutableStateOf<BodyEntryEntity?>(null) }
+    val medicionesOrdenadas = remember(bodyEntries) { bodyEntries.sortedByDescending { it.fecha } }
+    val medicionesVisibles = if (mostrarTodasMediciones) medicionesOrdenadas else medicionesOrdenadas.take(6)
+    val volumenPorTipo = remember(allSets, sessionExercises, sessions) {
+        volumeByWorkoutType(allSets, sessionExercises, sessions)
+    }
+    val esfuerzoSesiones = remember(allSets, sessions, hoyEpochDay) {
+        sessionEffortSeries(allSets, sessions, limit = 10)
+    }
 
     LazyColumn(
         modifier = modifier
@@ -281,14 +307,71 @@ fun ProgressScreen(
         } else {
             item {
                 BodyEvolutionCard(
-                    entries = bodyEntries,
+                    entries = medicionesVisibles,
                     metricas = metricasDisponibles,
                     metrica = metricaCorporal,
                     weightUnit = weightUnit,
                     hoyEpochDay = hoyEpochDay,
                     esLocale = esLocale,
                     onSelectMetric = { metricaElegida = it },
+                    onEditEntry = { editarMedicion = it },
                 )
+            }
+            if (medicionesOrdenadas.size > 6) {
+                item {
+                    RecordsToggleButton(
+                        expanded = mostrarTodasMediciones,
+                        label = if (mostrarTodasMediciones) {
+                            "Ver menos"
+                        } else {
+                            "Ver todas las mediciones (${medicionesOrdenadas.size})"
+                        },
+                        onClick = { mostrarTodasMediciones = !mostrarTodasMediciones },
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionHeader(
+                icon = Icons.Rounded.FitnessCenter,
+                title = "VOLUMEN POR GRUPO MUSCULAR",
+                trailing = if (volumenPorTipo.isEmpty()) "" else "Todo el historial",
+            )
+        }
+        if (volumenPorTipo.isEmpty()) {
+            item {
+                EmptyProgressCard(
+                    title = "Sin volumen por tipo todavía",
+                    message = "Termina sesiones con series de trabajo y aquí verás cuánto volumen dedicas a cada grupo muscular.",
+                )
+            }
+        } else {
+            item {
+                MuscleVolumeCard(
+                    volumenes = volumenPorTipo,
+                    weightUnit = weightUnit,
+                )
+            }
+        }
+
+        item {
+            SectionHeader(
+                icon = Icons.Rounded.TrendingUp,
+                title = "SERIES Y REPS POR SESIÓN",
+                trailing = if (esfuerzoSesiones.isEmpty()) "" else "Últimas ${esfuerzoSesiones.size}",
+            )
+        }
+        if (esfuerzoSesiones.isEmpty()) {
+            item {
+                EmptyProgressCard(
+                    title = "Sin sesiones todavía",
+                    message = "Cuando termines sesiones verás aquí tus series y repeticiones por sesión.",
+                )
+            }
+        } else {
+            item {
+                SessionEffortCard(esfuerzos = esfuerzoSesiones)
             }
         }
 
@@ -411,6 +494,26 @@ fun ProgressScreen(
             hoyEpochDay = hoyEpochDay,
             esLocale = esLocale,
             onDismiss = { detalleRecord = null },
+        )
+    }
+
+    editarMedicion?.let { entry ->
+        BodyEntryEditDialog(
+            entry = entry,
+            weightUnit = weightUnit,
+            esLocale = esLocale,
+            onSave = { pesoKg, grasaPct, musculoKg, cuello, cintura, cadera, pecho, brazo ->
+                onUpdateBodyEntry(
+                    entry.id, pesoKg, grasaPct, musculoKg,
+                    cuello, cintura, cadera, pecho, brazo,
+                )
+                editarMedicion = null
+            },
+            onDelete = {
+                onDeleteBodyEntry(entry.id)
+                editarMedicion = null
+            },
+            onDismiss = { editarMedicion = null },
         )
     }
 }
@@ -1412,6 +1515,7 @@ private fun BodyEvolutionCard(
     hoyEpochDay: Long,
     esLocale: Locale,
     onSelectMetric: (BodyMetric) -> Unit,
+    onEditEntry: (BodyEntryEntity) -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
     Surface(
@@ -1552,15 +1656,15 @@ private fun BodyEvolutionCard(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "ÚLTIMAS MEDICIONES",
+                "MEDICIONES · TOCA PARA EDITAR O BORRAR",
                 color = TrenoMuted,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.4.sp,
+                letterSpacing = 1.2.sp,
             )
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.sortedByDescending { it.fecha }.take(6).forEach { entry ->
+                entries.sortedByDescending { it.fecha }.forEach { entry ->
                     val rowShape = RoundedCornerShape(12.dp)
                     Column(
                         modifier = Modifier
@@ -1568,6 +1672,7 @@ private fun BodyEvolutionCard(
                             .clip(rowShape)
                             .background(TrenoSurface2)
                             .border(1.dp, TrenoBorder, rowShape)
+                            .clickable { onEditEntry(entry) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         val fechaTexto = when (entry.fecha) {
@@ -1575,12 +1680,21 @@ private fun BodyEvolutionCard(
                             hoyEpochDay - 1 -> "Ayer"
                             else -> formatShortDate(LocalDate.ofEpochDay(entry.fecha), esLocale)
                         }
-                        Text(
-                            fechaTexto,
-                            color = TrenoText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                fechaTexto,
+                                color = TrenoText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = "Editar medición",
+                                tint = TrenoMuted,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             bodyEntrySummary(entry, weightUnit),
@@ -1589,13 +1703,6 @@ private fun BodyEvolutionCard(
                             lineHeight = 15.sp,
                         )
                     }
-                }
-                if (entries.size > 6) {
-                    Text(
-                        "+${entries.size - 6} mediciones anteriores",
-                        color = TrenoMuted,
-                        fontSize = 10.sp,
-                    )
                 }
             }
         }
@@ -1676,4 +1783,322 @@ private fun BodyLineChart(
             drawCircle(color = lineColor, radius = 3.5.dp.toPx(), center = o)
         }
     }
+}
+
+@Composable
+private fun MuscleVolumeCard(volumenes: List<MuscleGroupVolume>, weightUnit: WeightUnit) {
+    val shape = RoundedCornerShape(18.dp)
+    val maxVolumen = remember(volumenes) { volumenes.maxOfOrNull { it.volumeKg } ?: 0.0 }
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "VOLUMEN POR TIPO DE ENTRENAMIENTO",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Solo series de trabajo de sesiones terminadas (sin calentamientos).",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                volumenes.forEach { volumen ->
+                    val color = workoutColor(volumen.tipo)
+                    val fraccion = if (maxVolumen <= 0.0) {
+                        0f
+                    } else {
+                        (volumen.volumeKg / maxVolumen).toFloat().coerceIn(0f, 1f)
+                    }
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(color),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                volumen.tipo.label,
+                                color = TrenoText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "${formatVolume(volumen.volumeKg, weightUnit)} ${weightUnit.label}",
+                                    color = TrenoText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    if (volumen.sets == 1) "1 serie" else "${volumen.sets} series",
+                                    color = TrenoMuted,
+                                    fontSize = 9.sp,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(TrenoSurface3),
+                        ) {
+                            if (fraccion > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraccion)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(color),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionEffortCard(esfuerzos: List<SessionEffort>) {
+    val shape = RoundedCornerShape(18.dp)
+    val maxSeries = remember(esfuerzos) { esfuerzos.maxOfOrNull { it.series } ?: 0 }
+    val mediaSeries = remember(esfuerzos) {
+        if (esfuerzos.isEmpty()) 0.0 else esfuerzos.sumOf { it.series }.toDouble() / esfuerzos.size
+    }
+    val mediaReps = remember(esfuerzos) {
+        if (esfuerzos.isEmpty()) 0.0 else esfuerzos.sumOf { it.reps }.toDouble() / esfuerzos.size
+    }
+    val ultima = esfuerzos.lastOrNull()
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "SERIES Y REPS POR SESIÓN",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("${esfuerzos.size} sesiones", color = TrenoMuted, fontSize = 10.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            if (ultima != null) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${ultima.series}", color = TrenoText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (ultima.series == 1) "serie" else "series",
+                        color = TrenoMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("${ultima.reps}", color = TrenoText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(4.dp))
+                    Text("reps", color = TrenoMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text("Última sesión", color = TrenoMuted, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                esfuerzos.forEachIndexed { index, esfuerzo ->
+                    val fraccion = if (maxSeries <= 0) 0f else esfuerzo.series.toFloat() / maxSeries
+                    val esUltima = index == esfuerzos.lastIndex
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.Bottom,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            if (esfuerzo.series > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .fillMaxHeight(fraccion.coerceAtLeast(0.08f))
+                                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                        .background(if (esUltima) BrandGreen else BrandGreen.copy(alpha = 0.32f)),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(TrenoSurface3),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        val fecha = LocalDate.ofEpochDay(esfuerzo.fecha)
+                        Text(
+                            text = String.format(Locale.ROOT, "%d/%d", fecha.dayOfMonth, fecha.monthValue),
+                            color = if (esUltima) TrenoText else TrenoMuted,
+                            fontSize = 8.sp,
+                            fontWeight = if (esUltima) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Media: ${metricNumber(mediaSeries)} series · ${metricNumber(mediaReps)} reps por sesión. Solo series de trabajo.",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BodyEntryEditDialog(
+    entry: BodyEntryEntity,
+    weightUnit: WeightUnit,
+    esLocale: Locale,
+    onSave: (Double?, Double?, Double?, Double?, Double?, Double?, Double?, Double?) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val fechaTxt = formatShortDate(LocalDate.ofEpochDay(entry.fecha), esLocale)
+    var peso by remember { mutableStateOf(entry.pesoKg?.let { weightInputValue(it, weightUnit) }.orEmpty()) }
+    var grasa by remember { mutableStateOf(entry.grasaCorporalPct?.let { formatOneDecimal(it) }.orEmpty()) }
+    var musculo by remember { mutableStateOf(entry.masaMuscularKg?.let { weightInputValue(it, weightUnit) }.orEmpty()) }
+    var cuello by remember { mutableStateOf(entry.cuelloCm?.let { formatOneDecimal(it) }.orEmpty()) }
+    var cintura by remember { mutableStateOf(entry.cinturaCm?.let { formatOneDecimal(it) }.orEmpty()) }
+    var cadera by remember { mutableStateOf(entry.caderaCm?.let { formatOneDecimal(it) }.orEmpty()) }
+    var pecho by remember { mutableStateOf(entry.pechoCm?.let { formatOneDecimal(it) }.orEmpty()) }
+    var brazo by remember { mutableStateOf(entry.brazoCm?.let { formatOneDecimal(it) }.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TrenoSurface,
+        title = {
+            Column {
+                Text("Editar medición", color = TrenoText, fontWeight = FontWeight.Bold)
+                Text(fechaTxt, color = TrenoMuted, fontSize = 12.sp)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    "Cambia los valores de ese día o elimínalo del historial. No modifica tu perfil actual.",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BodyEditField("Peso (${weightUnit.label})", peso, { peso = it }, Modifier.weight(1f))
+                    BodyEditField("Grasa (%)", grasa, { grasa = it }, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BodyEditField("Músculo (${weightUnit.label})", musculo, { musculo = it }, Modifier.weight(1f))
+                    BodyEditField("Cuello (cm)", cuello, { cuello = it }, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BodyEditField("Cintura (cm)", cintura, { cintura = it }, Modifier.weight(1f))
+                    BodyEditField("Cadera (cm)", cadera, { cadera = it }, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BodyEditField("Pecho (cm)", pecho, { pecho = it }, Modifier.weight(1f))
+                    BodyEditField("Brazo (cm)", brazo, { brazo = it }, Modifier.weight(1f))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(
+                        parseWeightInput(peso, weightUnit),
+                        parseDecimalInput(grasa),
+                        parseWeightInput(musculo, weightUnit),
+                        parseDecimalInput(cuello),
+                        parseDecimalInput(cintura),
+                        parseDecimalInput(cadera),
+                        parseDecimalInput(pecho),
+                        parseDecimalInput(brazo),
+                    )
+                },
+            ) {
+                Text("Guardar", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) {
+                    Text("Eliminar", color = Danger, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar", color = TrenoMuted)
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun BodyEditField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { texto ->
+            onChange(texto.filter { it.isDigit() || it == ',' || it == '.' })
+        },
+        label = { Text(label, fontSize = 11.sp) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = androidx.compose.ui.text.TextStyle(color = TrenoText, fontSize = 13.sp),
+        modifier = modifier,
+    )
 }

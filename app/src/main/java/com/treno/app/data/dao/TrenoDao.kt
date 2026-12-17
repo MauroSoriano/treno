@@ -46,6 +46,9 @@ interface TrenoDao {
     @Query("SELECT * FROM body_entries WHERE fecha = :fecha LIMIT 1")
     suspend fun bodyEntryFor(fecha: Long): BodyEntryEntity?
 
+    @Query("SELECT * FROM body_entries WHERE id = :id LIMIT 1")
+    suspend fun bodyEntry(id: Long): BodyEntryEntity?
+
     @Upsert
     suspend fun upsertBodyEntry(entry: BodyEntryEntity): Long
 

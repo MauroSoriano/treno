@@ -63,6 +63,7 @@ class BackupTest {
             caderaCm = 95.0,
             pechoCm = 102.0,
             brazoCm = 35.5,
+            composicionManual = true,
         ),
         exercises = listOf(
             ExerciseEntity(

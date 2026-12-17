@@ -48,6 +48,9 @@ data class ProfileEntity(
     val caderaCm: Double? = null,
     val pechoCm: Double? = null,
     val brazoCm: Double? = null,
+    /** true si el usuario fijó grasa/músculo a mano (no se recalculan con las fórmulas). */
+    @ColumnInfo(defaultValue = "0")
+    val composicionManual: Boolean = false,
 )
 
 /**

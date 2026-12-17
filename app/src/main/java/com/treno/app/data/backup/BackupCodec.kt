@@ -130,6 +130,7 @@ object BackupCodec {
         putNullable("caderaCm", p.caderaCm)
         putNullable("pechoCm", p.pechoCm)
         putNullable("brazoCm", p.brazoCm)
+        put("composicionManual", p.composicionManual)
     }
 
     private fun encodeExercise(e: ExerciseEntity) = JSONObject().apply {
@@ -320,6 +321,7 @@ object BackupCodec {
         caderaCm = o.nullableDouble("caderaCm"),
         pechoCm = o.nullableDouble("pechoCm"),
         brazoCm = o.nullableDouble("brazoCm"),
+        composicionManual = o.optBoolean("composicionManual", false),
     )
 
     private fun decodeExercise(o: JSONObject) = ExerciseEntity(

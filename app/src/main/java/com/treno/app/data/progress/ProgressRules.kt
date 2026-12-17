@@ -415,3 +415,138 @@ fun exerciseRecords(
 
 fun isTimeBasedExercise(sessionExercise: SessionExerciseEntity?): Boolean =
     sessionExercise?.tipo?.isTimeBased() ?: false
+
+// ---- Extras de progreso: volumen por grupo muscular, esfuerzo por sesión y nuevos récords ----
+
+/** Volumen de trabajo acumulado por tipo de entrenamiento. */
+data class MuscleGroupVolume(
+    val tipo: WorkoutType,
+    val volumeKg: Double,
+    val sets: Int,
+)
+
+/**
+ * Volumen (kg) y nº de series de trabajo acumulados por tipo de entrenamiento a partir de
+ * las sesiones terminadas. Usa la copia del ejercicio en la sesión; si falta, el tipo de la
+ * sesión. Ordenado de mayor a menor volumen; excluye calentamientos y descansos.
+ */
+fun volumeByWorkoutType(
+    sets: List<SetEntryEntity>,
+    sessionExercises: List<SessionExerciseEntity>,
+    sessions: List<SessionEntity>,
+): List<MuscleGroupVolume> {
+    val terminadas = sessions.filter { it.finMillis != null }.associateBy { it.id }
+    if (terminadas.isEmpty()) return emptyList()
+    val tipoPorEjercicio = sessionExercises.associate { (it.sessionId to it.orden) to it.tipo }
+    val acumulado = mutableMapOf<WorkoutType, Pair<Double, Int>>()
+    sets.forEach { set ->
+        if (!set.completada || set.calentamiento) return@forEach
+        val sesion = terminadas[set.sessionId] ?: return@forEach
+        val tipo = tipoPorEjercicio[set.sessionId to set.orden] ?: sesion.tipo
+        if (tipo == WorkoutType.DESCANSO) return@forEach
+        val volumen = (set.pesoKg ?: 0.0) * (set.reps ?: 0).toDouble()
+        val actual = acumulado[tipo] ?: (0.0 to 0)
+        acumulado[tipo] = (actual.first + volumen) to (actual.second + 1)
+    }
+    return acumulado
+        .map { (tipo, valor) -> MuscleGroupVolume(tipo, valor.first, valor.second) }
+        .sortedWith(
+            compareByDescending<MuscleGroupVolume> { it.volumeKg }
+                .thenByDescending { it.sets }
+                .thenBy { it.tipo.ordinal }
+        )
+}
+
+/** Esfuerzo de una sesión terminada: series de trabajo, repeticiones totales y volumen. */
+data class SessionEffort(
+    val sessionId: Long,
+    val fecha: Long, // epochDay local
+    val series: Int,
+    val reps: Int,
+    val volumeKg: Double,
+)
+
+/**
+ * Serie de esfuerzo por sesión de las últimas [limit] sesiones terminadas (de la más antigua
+ * a la más reciente): series de trabajo (sin calentamientos), repeticiones sumadas y volumen.
+ */
+fun sessionEffortSeries(
+    sets: List<SetEntryEntity>,
+    sessions: List<SessionEntity>,
+    limit: Int = 10,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<SessionEffort> {
+    val terminadas = sessions.filter { it.finMillis != null }
+        .sortedBy { it.inicioMillis }
+        .takeLast(limit.coerceAtLeast(1))
+    return terminadas.map { sesion ->
+        val suyas = sets.filter { it.sessionId == sesion.id && it.completada && !it.calentamiento }
+        SessionEffort(
+            sessionId = sesion.id,
+            fecha = epochDayOfMillis(sesion.inicioMillis, zone),
+            series = suyas.size,
+            reps = suyas.sumOf { it.reps ?: 0 },
+            volumeKg = suyas.sumOf { (it.pesoKg ?: 0.0) * (it.reps ?: 0).toDouble() },
+        )
+    }
+}
+
+/** Récord nuevo conseguido en una sesión (para el aviso al finalizar). */
+data class NewPr(
+    val nombre: String,
+    val pesoKg: Double? = null,
+    val reps: Int? = null,
+    val minutos: Int? = null,
+)
+
+/**
+ * Récords superados en [sessionId] frente a sesiones terminadas anteriores: mejor peso en
+ * ejercicios de fuerza (mismo o mayor peso no cuenta como récord) y más minutos en
+ * cardio/movilidad. La primera vez que se hace un ejercicio no se considera "nuevo" récord.
+ */
+fun newPrsForSession(
+    sets: List<SetEntryEntity>,
+    sessionExercises: List<SessionExerciseEntity>,
+    sessions: List<SessionEntity>,
+    sessionId: Long,
+): List<NewPr> {
+    val terminadas = sessions.filter { it.finMillis != null }.associateBy { it.id }
+    val actual = terminadas[sessionId] ?: return emptyList()
+    val tipoPorEjercicio = sessionExercises.associate { (it.sessionId to it.orden) to it.tipo }
+    fun tipoDe(set: SetEntryEntity): WorkoutType =
+        tipoPorEjercicio[set.sessionId to set.orden] ?: terminadas[set.sessionId]?.tipo ?: actual.tipo
+
+    val trabajo = sets.filter { it.completada && !it.calentamiento && (it.reps ?: 0) > 0 }
+    val deAhora = trabajo.filter { it.sessionId == sessionId }
+    if (deAhora.isEmpty()) return emptyList()
+    val anteriores = trabajo.filter { it.sessionId != sessionId && it.sessionId in terminadas }
+
+    val prs = mutableListOf<NewPr>()
+    deAhora.groupBy { it.nombreEjercicio }.forEach { (nombre, lista) ->
+        val tipo = tipoDe(lista.first())
+        val previos = anteriores.filter { it.nombreEjercicio == nombre }
+        if (previos.isEmpty()) return@forEach
+        if (tipo.isTimeBased()) {
+            val maxAhora = lista.maxOf { it.reps ?: 0 }
+            val maxAntes = previos.maxOf { it.reps ?: 0 }
+            if (maxAhora > maxAntes) prs += NewPr(nombre = nombre, minutos = maxAhora)
+        } else {
+            val conPesoAhora = lista.filter { (it.pesoKg ?: 0.0) > 0.0 }
+            val conPesoAntes = previos.filter { (it.pesoKg ?: 0.0) > 0.0 }
+            if (conPesoAhora.isNotEmpty() && conPesoAntes.isNotEmpty()) {
+                val mejorAhora = conPesoAhora.maxWithOrNull(
+                    compareBy<SetEntryEntity> { it.pesoKg ?: 0.0 }.thenBy { it.reps ?: 0 }
+                )
+                val mejorAntes = conPesoAntes.maxOf { it.pesoKg ?: 0.0 }
+                if (mejorAhora != null && (mejorAhora.pesoKg ?: 0.0) > mejorAntes) {
+                    prs += NewPr(
+                        nombre = nombre,
+                        pesoKg = mejorAhora.pesoKg,
+                        reps = mejorAhora.reps,
+                    )
+                }
+            }
+        }
+    }
+    return prs.sortedBy { it.nombre }
+}

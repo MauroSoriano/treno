@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +68,7 @@ import com.treno.app.data.reminder.shiftReminderHour
 import com.treno.app.data.reminder.shiftReminderMinute
 import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.weightInputValue
+import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.TrenoBg
@@ -89,14 +91,14 @@ fun ProfileScreen(
         alturaCm: Int?,
         edad: Int?,
         sexo: Sexo?,
-        grasaPct: Double?,
-        masaMuscularKg: Double?,
         cuelloCm: Double?,
         cinturaCm: Double?,
         caderaCm: Double?,
         pechoCm: Double?,
         brazoCm: Double?,
-    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onSaveManualComposition: (grasaPct: Double?, masaMuscularKg: Double?) -> Unit = { _, _ -> },
+    onClearManualComposition: () -> Unit = {},
     onSaveName: (String) -> Unit = {},
     onChangeReminder: (activo: Boolean, hora: Int, minuto: Int) -> Unit = { _, _, _ -> },
     onChangeRestAlert: (Boolean) -> Unit = {},
@@ -362,6 +364,8 @@ fun ProfileScreen(
             profile = profile,
             unidad = unidad,
             onSaveBody = onSaveBody,
+            onSaveManualComposition = onSaveManualComposition,
+            onClearManualComposition = onClearManualComposition,
         )
 
         Spacer(Modifier.height(14.dp))
@@ -575,7 +579,9 @@ private fun SettingAction(
 private fun BodyDataSection(
     profile: ProfileEntity?,
     unidad: WeightUnit,
-    onSaveBody: (Double?, Int?, Int?, Sexo?, Double?, Double?, Double?, Double?, Double?, Double?, Double?) -> Unit,
+    onSaveBody: (Double?, Int?, Int?, Sexo?, Double?, Double?, Double?, Double?, Double?) -> Unit,
+    onSaveManualComposition: (Double?, Double?) -> Unit,
+    onClearManualComposition: () -> Unit,
 ) {
     // Los campos se reinician cuando cambia lo guardado (tras guardar) o la unidad elegida.
     var peso by remember(profile?.pesoKg, unidad) {
@@ -588,12 +594,6 @@ private fun BodyDataSection(
         mutableStateOf(profile?.edad?.toString().orEmpty())
     }
     var sexo by remember(profile?.sexo) { mutableStateOf(profile?.sexo) }
-    var grasa by remember(profile?.grasaCorporalPct) {
-        mutableStateOf(profile?.grasaCorporalPct?.let { formatOneDecimal(it) }.orEmpty())
-    }
-    var musculo by remember(profile?.masaMuscularKg, unidad) {
-        mutableStateOf(profile?.masaMuscularKg?.let { weightInputValue(it, unidad) }.orEmpty())
-    }
     var cuello by remember(profile?.cuelloCm) {
         mutableStateOf(profile?.cuelloCm?.let { formatOneDecimal(it) }.orEmpty())
     }
@@ -610,15 +610,21 @@ private fun BodyDataSection(
         mutableStateOf(profile?.brazoCm?.let { formatOneDecimal(it) }.orEmpty())
     }
     var guardado by remember { mutableStateOf(false) }
-    var notaCalculo by remember { mutableStateOf<String?>(null) }
+    var editandoManual by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val manual = profile?.composicionManual == true
 
     fun editar(cambio: () -> Unit) {
         guardado = false
         cambio()
     }
 
-    fun calcular() = estimateBodyComposition(
+    val soloDecimales: (String) -> String = { valor ->
+        valor.filter { it.isDigit() || it == ',' || it == '.' }
+    }
+
+    // La estimación se recalcula en vivo con lo que hay escrito en el formulario.
+    val estimacion = estimateBodyComposition(
         pesoKg = parseWeightInput(peso, unidad),
         alturaCm = parseIntInput(altura),
         edad = parseIntInput(edad),
@@ -627,14 +633,12 @@ private fun BodyDataSection(
         cinturaCm = parseDecimalInput(cintura),
         caderaCm = parseDecimalInput(cadera),
     )
-
-    val soloDecimales: (String) -> String = { valor ->
-        valor.filter { it.isDigit() || it == ',' || it == '.' }
-    }
+    val grasaMostrada = if (manual) profile?.grasaCorporalPct else estimacion.grasaPct
+    val musculoMostrado = if (manual) profile?.masaMuscularKg else estimacion.masaMuscularKg
 
     Section("Datos corporales") {
         Text(
-            "Opcionales. Se usan en Progreso para calorías, IMC, recomendaciones y tu evolución corporal. Al guardar se registra tu medición de hoy en el historial.",
+            "Opcionales. Rellena peso, altura, edad, sexo y tus medidas: la grasa y la masa muscular se calculan solas. Al guardar se registra tu medición de hoy en el historial.",
             color = TrenoMuted,
             fontSize = 12.sp,
             lineHeight = 17.sp,
@@ -667,25 +671,6 @@ private fun BodyDataSection(
                 label = { Text("Edad") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = grasa,
-                onValueChange = { value -> editar { grasa = soloDecimales(value) } },
-                label = { Text("Grasa (%)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = musculo,
-                onValueChange = { value -> editar { musculo = soloDecimales(value) } },
-                label = { Text("Músculo (${unidad.label})") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
@@ -762,46 +747,104 @@ private fun BodyDataSection(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        val calcShape = RoundedCornerShape(14.dp)
-        Row(
+
+        // Tarjeta viva: grasa y músculo calculados con las medidas (o fijados a mano).
+        Spacer(Modifier.height(12.dp))
+        val cardShape = RoundedCornerShape(16.dp)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(calcShape)
-                .background(TrenoSurface2)
-                .border(1.dp, TrenoBorder, calcShape)
-                .clickable {
-                    val est = calcular()
-                    if (est.grasaPct != null && est.masaMuscularKg != null) {
-                        grasa = formatOneDecimal(est.grasaPct)
-                        musculo = weightInputValue(est.masaMuscularKg, unidad)
-                        notaCalculo = "Estimado con ${est.metodo}: ${formatOneDecimal(est.grasaPct)} % de grasa y " +
-                            "${weightInputValue(est.masaMuscularKg, unidad)} ${unidad.label} de masa muscular. " +
-                            "Puedes ajustar los valores a mano."
-                        guardado = false
-                    } else {
-                        notaCalculo = "Para calcularlo añade peso, altura, edad y sexo, o cintura y cuello " +
-                            "(y cadera si eres mujer)."
+                .clip(cardShape)
+                .background(BrandGreen.copy(alpha = 0.07f))
+                .border(1.dp, BrandGreen.copy(alpha = if (manual) 0.5f else 0.22f), cardShape)
+                .padding(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "GRASA Y MÚSCULO",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (manual) {
+                    val pill = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(pill)
+                            .background(Amber.copy(alpha = 0.16f))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            "Ajustado a mano",
+                            color = Amber,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Calcular grasa y músculo", color = BrandGreen, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompositionStat(
+                    label = "GRASA CORPORAL",
+                    value = grasaMostrada?.let { "${formatOneDecimal(it)} %" } ?: "—",
+                    modifier = Modifier.weight(1f),
+                )
+                CompositionStat(
+                    label = "MASA MUSCULAR",
+                    value = musculoMostrado?.let { "${weightInputValue(it, unidad)} ${unidad.label}" } ?: "—",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = when {
+                    manual -> "Valores fijados a mano. Se conservarán al guardar tus medidas; pulsa «Volver a estimar» para calcularlos otra vez."
+                    grasaMostrada != null && musculoMostrado != null ->
+                        "Estimado con ${estimacion.metodo}. Se actualiza al cambiar peso, altura, edad, sexo o medidas."
+                    else -> "Añade peso, altura, edad y sexo (Deurenberg) o cintura, cuello y altura (US Navy; cadera también en mujeres) para calcularlos."
+                },
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val editShape = RoundedCornerShape(12.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(editShape)
+                        .background(TrenoSurface2)
+                        .border(1.dp, TrenoBorder, editShape)
+                        .clickable { editandoManual = true }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Editar grasa y músculo a mano",
+                        color = TrenoText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (manual) {
+                    TextButton(
+                        onClick = onClearManualComposition,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text("Volver a estimar", color = BrandGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
-        if (notaCalculo != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(notaCalculo!!, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Fórmulas orientativas: US Navy con cintura, cuello y cadera (o Deurenberg con IMC, edad y sexo). " +
-                "La masa muscular se estima como masa libre de grasa × 0,52. No sustituyen una medición profesional.",
-            color = TrenoMuted,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-        )
+
         Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier
@@ -810,22 +853,11 @@ private fun BodyDataSection(
                 .background(BrandGreen)
                 .clickable {
                     focus.clearFocus()
-                    // Si grasa o músculo están vacíos, se completan con la estimación antes de guardar.
-                    val est = calcular()
-                    if (grasa.isBlank() && est.grasaPct != null) grasa = formatOneDecimal(est.grasaPct)
-                    if (musculo.isBlank()) {
-                        val g = parseDecimalInput(grasa) ?: est.grasaPct
-                        estimateMuscleKg(parseWeightInput(peso, unidad), g)?.let { m ->
-                            musculo = weightInputValue(m, unidad)
-                        }
-                    }
                     onSaveBody(
                         parseWeightInput(peso, unidad),
                         parseIntInput(altura),
                         parseIntInput(edad),
                         sexo,
-                        parseDecimalInput(grasa),
-                        parseWeightInput(musculo, unidad),
                         parseDecimalInput(cuello),
                         parseDecimalInput(cintura),
                         parseDecimalInput(cadera),
@@ -861,6 +893,132 @@ private fun BodyDataSection(
             lineHeight = 14.sp,
         )
     }
+
+    if (editandoManual) {
+        ManualCompositionDialog(
+            grasaActual = grasaMostrada,
+            musculoActualKg = musculoMostrado,
+            unidad = unidad,
+            onSave = { grasaPct, musculoKg ->
+                onSaveManualComposition(grasaPct, musculoKg)
+                editandoManual = false
+                guardado = false
+            },
+            onDismiss = { editandoManual = false },
+        )
+    }
+}
+
+@Composable
+private fun CompositionStat(label: String, value: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(TrenoSurface2)
+            .border(1.dp, TrenoBorder, shape)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Text(
+            label,
+            color = TrenoMuted,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            value,
+            color = TrenoText,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Popup para fijar grasa y masa muscular a mano en lugar de la estimación. */
+@Composable
+private fun ManualCompositionDialog(
+    grasaActual: Double?,
+    musculoActualKg: Double?,
+    unidad: WeightUnit,
+    onSave: (Double?, Double?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var grasaTxt by remember {
+        mutableStateOf(grasaActual?.let { formatOneDecimal(it) }.orEmpty())
+    }
+    var musculoTxt by remember {
+        mutableStateOf(musculoActualKg?.let { weightInputValue(it, unidad) }.orEmpty())
+    }
+    val grasa = parseDecimalInput(grasaTxt)
+    val musculoKg = parseWeightInput(musculoTxt, unidad)
+    val grasaInvalida = grasaTxt.isNotBlank() && (grasa == null || grasa !in 2.0..70.0)
+    val musculoInvalido = musculoTxt.isNotBlank() && (musculoKg == null || musculoKg !in 5.0..200.0)
+    val valido = !grasaInvalida && !musculoInvalido && (grasa != null || musculoKg != null)
+    val soloDecimales: (String) -> String = { valor ->
+        valor.filter { it.isDigit() || it == ',' || it == '.' }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TrenoSurface,
+        title = { Text("Grasa y músculo a mano", color = TrenoText, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text(
+                    "Sustituye los valores estimados. Puedes rellenar uno o ambos; se conservarán al guardar tus medidas hasta que pulses «Volver a estimar».",
+                    color = TrenoMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = grasaTxt,
+                    onValueChange = { grasaTxt = soloDecimales(it) },
+                    label = { Text("Grasa (%)") },
+                    singleLine = true,
+                    isError = grasaInvalida,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = musculoTxt,
+                    onValueChange = { musculoTxt = soloDecimales(it) },
+                    label = { Text("Masa muscular (${unidad.label})") },
+                    singleLine = true,
+                    isError = musculoInvalido,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (grasaInvalida || musculoInvalido) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Revisa los valores: grasa entre 2 y 70 %, músculo entre 5 y 200 kg.",
+                        color = Danger,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(grasa, musculoKg) }, enabled = valido) {
+                Text(
+                    "Guardar",
+                    color = if (valido) BrandGreen else TrenoMuted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = TrenoMuted)
+            }
+        },
+    )
 }
 
 @Composable

@@ -33,10 +33,12 @@ import com.treno.app.data.plan.isActiveTraining
 import com.treno.app.data.plan.isSunday
 import com.treno.app.data.plan.shiftWeekForEvent
 import com.treno.app.data.plan.weekMonday
+import com.treno.app.data.progress.NewPr
 import com.treno.app.data.progress.PESO_REFERENCIA_KG
 import com.treno.app.data.progress.WeeklySummary
 import com.treno.app.data.progress.estimateBodyComposition
 import com.treno.app.data.progress.estimateMuscleKg
+import com.treno.app.data.progress.newPrsForSession
 import com.treno.app.data.progress.weekVolumeKg
 import com.treno.app.data.progress.weeklyActivitySeries
 import com.treno.app.data.progress.weeklySummaryFor
@@ -173,17 +175,16 @@ class TrenoRepository(private val database: TrenoDatabase) {
     }
 
     /**
-     * Guarda los datos corporales opcionales (fuera de rangos razonables se ignora). Si no
-     * se dieron grasa o masa muscular, se estiman con las fórmulas a partir del peso, altura,
-     * edad, sexo y medidas. Además registra/actualiza la medición de hoy en `body_entries`.
+     * Guarda los pesos/medidas corporales (fuera de rangos razonables se ignora). La grasa y
+     * la masa muscular NO se piden en el formulario: si el usuario no las fijó a mano
+     * (`composicionManual`), se calculan con las fórmulas a partir de peso, altura, edad,
+     * sexo y medidas; si las fijó a mano, se conservan. Registra/actualiza la medición de hoy.
      */
     suspend fun setBodyData(
         pesoKg: Double?,
         alturaCm: Int?,
         edad: Int?,
         sexo: Sexo?,
-        grasaCorporalPct: Double?,
-        masaMuscularKg: Double?,
         cuelloCm: Double? = null,
         cinturaCm: Double? = null,
         caderaCm: Double? = null,
@@ -201,10 +202,12 @@ class TrenoRepository(private val database: TrenoDatabase) {
         val brazo = brazoCm?.takeIf { it in 10.0..100.0 }
 
         val estimacion = estimateBodyComposition(peso, altura, edadVal, sexo, cuello, cintura, cadera)
-        val grasa = grasaCorporalPct?.takeIf { it in 2.0..70.0 } ?: estimacion.grasaPct
-        val musculo = masaMuscularKg?.takeIf { it in 5.0..200.0 }
-            ?: estimateMuscleKg(peso, grasa)
-            ?: estimacion.masaMuscularKg
+        val grasa = if (current.composicionManual) current.grasaCorporalPct else estimacion.grasaPct
+        val musculo = if (current.composicionManual) {
+            current.masaMuscularKg
+        } else {
+            estimacion.masaMuscularKg ?: estimateMuscleKg(peso, grasa)
+        }
 
         dao.upsertProfile(
             current.copy(
@@ -243,6 +246,108 @@ class TrenoRepository(private val database: TrenoDatabase) {
             )
         }
     }
+
+    /**
+     * Fija grasa y/o masa muscular a mano (popup «Editar a mano»). A partir de aquí se
+     * conservan al guardar medidas hasta que el usuario pulse «Volver a estimar».
+     */
+    suspend fun setManualComposition(grasaPct: Double?, masaMuscularKg: Double?) = database.withTransaction {
+        val current = dao.profile() ?: ProfileEntity()
+        val grasa = grasaPct?.takeIf { it in 2.0..70.0 } ?: current.grasaCorporalPct
+        val musculo = masaMuscularKg?.takeIf { it in 5.0..200.0 } ?: current.masaMuscularKg
+        dao.upsertProfile(
+            current.copy(
+                grasaCorporalPct = grasa,
+                masaMuscularKg = musculo,
+                composicionManual = true,
+            )
+        )
+        val fecha = LocalDate.now().toEpochDay()
+        val existente = dao.bodyEntryFor(fecha)
+        val tieneDatos = listOf(
+            current.pesoKg, grasa, musculo, current.cuelloCm, current.cinturaCm,
+            current.caderaCm, current.pechoCm, current.brazoCm,
+        ).any { it != null }
+        if (tieneDatos) {
+            dao.upsertBodyEntry(
+                (existente ?: BodyEntryEntity(fecha = fecha)).copy(
+                    pesoKg = current.pesoKg,
+                    grasaCorporalPct = grasa,
+                    masaMuscularKg = musculo,
+                    cuelloCm = current.cuelloCm,
+                    cinturaCm = current.cinturaCm,
+                    caderaCm = current.caderaCm,
+                    pechoCm = current.pechoCm,
+                    brazoCm = current.brazoCm,
+                )
+            )
+        }
+    }
+
+    /** Vuelve a calcular grasa y músculo con las fórmulas usando los datos guardados. */
+    suspend fun clearManualComposition() = database.withTransaction {
+        val current = dao.profile() ?: ProfileEntity()
+        val est = estimateBodyComposition(
+            current.pesoKg, current.alturaCm, current.edad, current.sexo,
+            current.cuelloCm, current.cinturaCm, current.caderaCm,
+        )
+        val grasa = est.grasaPct
+        val musculo = est.masaMuscularKg ?: estimateMuscleKg(current.pesoKg, grasa)
+        dao.upsertProfile(
+            current.copy(
+                grasaCorporalPct = grasa,
+                masaMuscularKg = musculo,
+                composicionManual = false,
+            )
+        )
+        val fecha = LocalDate.now().toEpochDay()
+        val existente = dao.bodyEntryFor(fecha)
+        if (existente != null) {
+            dao.upsertBodyEntry(existente.copy(grasaCorporalPct = grasa, masaMuscularKg = musculo))
+        }
+    }
+
+    /** Edita una medición del historial corporal (sin tocar el perfil ni otras mediciones). */
+    suspend fun updateBodyEntry(
+        id: Long,
+        pesoKg: Double?,
+        grasaPct: Double?,
+        masaMuscularKg: Double?,
+        cuelloCm: Double?,
+        cinturaCm: Double?,
+        caderaCm: Double?,
+        pechoCm: Double?,
+        brazoCm: Double?,
+    ) {
+        val existente = dao.bodyEntry(id) ?: return
+        dao.upsertBodyEntry(
+            existente.copy(
+                pesoKg = pesoKg?.takeIf { it in 20.0..400.0 },
+                grasaCorporalPct = grasaPct?.takeIf { it in 2.0..70.0 },
+                masaMuscularKg = masaMuscularKg?.takeIf { it in 5.0..200.0 },
+                cuelloCm = cuelloCm?.takeIf { it in 15.0..120.0 },
+                cinturaCm = cinturaCm?.takeIf { it in 30.0..250.0 },
+                caderaCm = caderaCm?.takeIf { it in 40.0..250.0 },
+                pechoCm = pechoCm?.takeIf { it in 40.0..250.0 },
+                brazoCm = brazoCm?.takeIf { it in 10.0..100.0 },
+            )
+        )
+    }
+
+    suspend fun deleteBodyEntry(id: Long) {
+        dao.deleteBodyEntry(id)
+    }
+
+    // ---- Nuevos récords al finalizar una sesión ----
+
+    suspend fun currentProfile(): ProfileEntity? = dao.profile()
+
+    suspend fun newPrsForSession(sessionId: Long): List<NewPr> = newPrsForSession(
+        sets = dao.allSets(),
+        sessionExercises = dao.allSessionExercises(),
+        sessions = dao.allSessions(),
+        sessionId = sessionId,
+    )
 
     /** Resumen de la semana en curso (para la notificación del domingo). */
     suspend fun weeklySummaryToday(zone: ZoneId = ZoneId.systemDefault()): WeeklySummary {

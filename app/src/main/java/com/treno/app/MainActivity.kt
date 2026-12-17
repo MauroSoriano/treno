@@ -465,6 +465,10 @@ fun TrenoApp(
                     },
                     onDeleteSet = { id -> viewModel.deleteSet(id) },
                     onDeleteSession = { id -> viewModel.deleteSession(id) },
+                    onUpdateBodyEntry = { id, pesoKg, grasaPct, musculoKg, cuello, cintura, cadera, pecho, brazo ->
+                        viewModel.updateBodyEntry(id, pesoKg, grasaPct, musculoKg, cuello, cintura, cadera, pecho, brazo)
+                    },
+                    onDeleteBodyEntry = { id -> viewModel.deleteBodyEntry(id) },
                 )
             }
             composable(TrenoDestination.Perfil.route) {
@@ -476,12 +480,16 @@ fun TrenoApp(
                     onOpenExercises = {
                         navController.navigate(EJERCICIOS_ROUTE) { launchSingleTop = true }
                     },
-                    onSaveBody = { pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg, cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm ->
+                    onSaveBody = { pesoKg, alturaCm, edad, sexo, cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm ->
                         viewModel.updateBodyData(
-                            pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg,
+                            pesoKg, alturaCm, edad, sexo,
                             cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm,
                         )
                     },
+                    onSaveManualComposition = { grasaPct, musculoKg ->
+                        viewModel.saveManualComposition(grasaPct, musculoKg)
+                    },
+                    onClearManualComposition = { viewModel.clearManualComposition() },
                     onSaveName = { nombre -> viewModel.updateName(nombre) },
                     onChangeReminder = { activo, hora, minuto ->
                         viewModel.setReminder(activo, hora, minuto)
