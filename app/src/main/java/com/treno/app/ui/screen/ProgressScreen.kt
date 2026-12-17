@@ -1896,7 +1896,7 @@ private fun SessionEffortCard(esfuerzos: List<SessionEffort>) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "SERIES Y REPS POR SESIÓN",
+                    "ESFUERZO DE TUS SESIONES",
                     color = TrenoMuted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,

@@ -499,6 +499,18 @@ Duración estimada para **1 desarrollador a tiempo parcial**; ajustable.
 - `.gitignore` para `local.properties`, `build/`, `.gradle/`, `*.iml` y keystores.
 - Backup local automático diario de la base de datos + export manual.
 
+### 12.2 Release firmado v1.0.0 y QA
+
+- **Versión**: `versionName 1.0.0`, `versionCode 1`, minSdk 26, target/compileSdk 36.
+- **Firma**: `assembleRelease` firma con `keystore.properties` (en la raíz, ignorado por Git) que apunta a `keystore/treno-release.jks` (alias `treno`, RSA 2048, validez 10.000 días). Sin `keystore.properties`, el release sale sin firmar. El keystore y las contraseñas **no se suben** al repo: hay que guardarlos en un lugar seguro para poder firmar actualizaciones.
+- **Release**: R8 (`isMinifyEnabled = true`) + `isShrinkResources = true`, reglas proguard propias para enums/entidades/receptor de recordatorios. APK final ~2,7 MB; copia de distribución en `dist/Treno-1.0.0.apk` (ignorado por Git).
+- **Documentación**: `README.md` (funciones, compilación, firma, instalación, voz/Asistente, privacidad) y `docs/PRIVACIDAD.md`.
+- **QA en emulador (API 37) sobre el build release ofuscado**:
+  - Actualización sobre la app debug (release re-firmado con la clave debug solo para la prueba): datos existentes intactos, BD v12, sin crashes; sesión con plantilla recomendada (60 kg × 10 → 600 kg), descanso con “Saltar”, finalizar y resumen; segunda sesión con 70 kg × 10 → notificación de canal `records` «¡Nuevo récord en Treno!» («Sentadilla con barra: 70 kg × 10 reps»); Progreso con barras de volumen por tipo, gráfica de series/reps por sesión (2 sesiones, 1 serie · 10 reps) y evolución corporal; Perfil con tarjeta viva y popup de grasa/músculo manual.
+  - Instalación limpia con el APK release real: onboarding 3 pasos (nombre, objetivo 5 días, kg), Inicio con racha 0 y semana 0/5; Datos corporales (80 kg, 178 cm, 30 años, 38/84/95/100/36) → tarjeta viva 25,6 % / 31 kg (US Navy), “Datos guardados”, Progreso con “1 medición”; “Exportar backup (JSON)” abre el selector del sistema con `treno-backup-2026-12-17.json`.
+  - Tests JVM: **106 OK**.
+- **Pendiente fuera de este bloque**: keystore real fuera del repo; subir un AAB al testing interno de Play Console para registrar App Actions del Asistente si se quiere “Hey Google…”; publicar `docs/PRIVACIDAD.md` como política pública; QA en teléfono físico (fabricantes con gestión agresiva de batería para recordatorios).
+
 ---
 
 ## 13. Riesgos
