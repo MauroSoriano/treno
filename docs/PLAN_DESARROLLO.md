@@ -208,7 +208,10 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 - Pantalla **Progreso** real: resumen (sesiones totales, **tiempo medio activo por sesión**, racha), **actividad semanal** de las últimas 8 semanas en **calorías activas estimadas** (barras por semana, tocables para ver el detalle: kcal, minutos y sesiones), **recomendación semanal** frente a la referencia OMS, **tu perfil corporal**, **récords por ejercicio** (se muestran 4 y un botón despliega el resto) e **historial completo de sesiones** con ficha de detalle.
 - **Calorías activas:** `(MET − 1) × peso_kg × horas` con la duración real de la sesión y un MET aproximado por tipo (fuerza 5,0; cuerpo completo 6,0; core 3,8; cardio 8,0; movilidad 2,8; mixto = media). Sin peso en el perfil se usa 70 kg de referencia y se avisa.
 - **Recomendación semanal** (semana seleccionada, por defecto la actual): Fuerza ≥ 2 días distintos/semana, Cardio ≥ 150 min/semana (OMS) y Enfoque ≥ 20 min (orientativo: movilidad/core).
-- **Perfil corporal** (opcional, editable en Perfil): peso, altura, edad, sexo, % de grasa y masa muscular. Calcula IMC con categoría y **gasto diario estimado** de mantenimiento (Mifflin-St Jeor × factor de actividad según los días activos de la semana).
+- **Resumen semanal**: tarjeta con sesiones completadas frente al objetivo (barra y aviso “¡Objetivo cumplido!” o “Faltan N sesiones”, sin culpabilizar), minutos, kcal activas, días de fuerza y racha; además se puede activar una **notificación los domingos a las 20:00** con sesiones/minutos/kcal y estado del objetivo.
+- **Perfil corporal** (opcional, editable en Perfil): peso, altura, edad, sexo, % de grasa, masa muscular y medidas (cuello, cintura, cadera, pecho y brazo en cm). Calcula IMC con categoría y **gasto diario estimado** de mantenimiento (Mifflin-St Jeor × factor de actividad según los días activos de la semana).
+- **Cálculo automático de grasa y músculo** (botón “Calcular grasa y músculo” o al guardar si están vacíos): % de grasa por **US Navy** con cintura, cuello y altura (y cadera en mujeres), o por **Deurenberg** (IMC, edad y sexo) si faltan medidas; masa muscular estimada = masa libre de grasa × 0,52. Son estimaciones orientativas, editables a mano.
+- **Evolución corporal**: cada guardado de datos corporales registra/actualiza la medición de hoy en `body_entries`; en Progreso se muestran chips por métrica (peso, grasa, músculo, cintura, pecho, brazo, cadera, cuello), gráfica de líneas con último valor y cambio desde la primera medición, y la lista de últimas mediciones.
 - Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en cardio/movilidad; al tocarlo se abre su historial sesión a sesión.
 - **Sesiones pasadas editables**: en la ficha de una sesión terminada (desde Inicio, Progreso o Entrenar) se puede tocar una serie para corregir peso, reps/minutos o calentamiento, eliminarla o **borrar la sesión completa** con confirmación. La XP, los récords, el volumen y la racha se recalculan solos.
 - Solo cuentan sesiones terminadas y series de trabajo (calentamientos fuera).
@@ -217,9 +220,8 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 ### 4.10 Métricas corporales
 
-- **Implementado (básico):** nombre visible editable en Perfil (se muestra en Inicio y en el avatar; vacío → «Atleta») y datos corporales opcionales (peso, altura, edad, sexo, grasa corporal % y masa muscular) guardados en `profile`; se usan en Progreso para IMC, gasto diario estimado y calorías. Medidas (cintura, pecho, brazo) e historial con gráfico de peso corporal quedan pendientes.
-- Peso, grasa corporal % y medidas (cintura, pecho, brazo) opcionales.
-- Historial y gráfico de peso corporal.
+- **Implementado:** nombre visible editable en Perfil; datos corporales opcionales (peso, altura, edad, sexo, grasa %, masa muscular y medidas de cuello, cintura, cadera, pecho y brazo) en `profile`; estimación automática de grasa y masa muscular; historial diario en `body_entries` con gráficas de evolución por métrica en Progreso; IMC, gasto diario y calorías en Progreso.
+- Pendiente: registro guiado de medidas con recordatorio y comparación con fotos de progreso.
 - Health Connect (peso/pasos) en fase posterior.
 - **Aceptación:** entrada manual en < 10 s; gráfico coherente tras editar.
 
@@ -235,8 +237,8 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 - **Recordatorio diario opcional** a la hora elegida (sección Recordatorios en Perfil): interruptor, hora y minutos; pide permiso de notificaciones en Android 13+; usa `AlarmManager` (exacto si el sistema lo permite, si no `setAndAllowWhileIdle`) y un `BroadcastReceiver` que notifica y reprograma el día siguiente; un `BootReceiver` lo reprograma tras reiniciar. La configuración se guarda en `profile` y en preferencias para los receptores.
 - **Aviso de fin de descanso** dentro de la sesión en vivo (interruptor propio, activado por defecto): suena, vibra y muestra una notificación local “Descanso terminado · Ya puedes seguir con «…»”. Solo se dispara cuando el contador llega a cero estando en la app, no al reabrir una sesión con el descanso ya vencido.
-- Pendiente: resumen semanal.
-- **Aceptación:** respeta No Molitar; se reprograma tras reinicio; flujo de permisos Android 13+.
+- **Resumen semanal** (interruptor en Perfil, por defecto desactivado): notificación los **domingos a las 20:00** con sesiones/objetivo, minutos y kcal de la semana, calculada desde la base de datos en el receptor; se reprograma cada semana y tras reiniciar.
+- **Aceptación:** respeta No Molestar; se reprograma tras reinicio; flujo de permisos Android 13+.
 
 ### 4.12 Ajustes, unidades y backup
 

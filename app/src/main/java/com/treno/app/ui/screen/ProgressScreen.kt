@@ -1,5 +1,6 @@
 package com.treno.app.ui.screen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,12 +48,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
@@ -60,12 +67,19 @@ import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.displayLabel
 import com.treno.app.data.plan.weekMonday
+import com.treno.app.data.progress.BodyMetric
+import com.treno.app.data.progress.BodyPoint
 import com.treno.app.data.progress.ExerciseRecord
 import com.treno.app.data.progress.PESO_REFERENCIA_KG
 import com.treno.app.data.progress.WeekActivity
 import com.treno.app.data.progress.WeeklyRecommendation
+import com.treno.app.data.progress.WeeklySummary
+import com.treno.app.data.progress.availableBodyMetrics
 import com.treno.app.data.progress.averageSessionMinutes
 import com.treno.app.data.progress.bmi
+import com.treno.app.data.progress.bodyChange
+import com.treno.app.data.progress.bodyMetricSeries
+import com.treno.app.data.progress.bodyMetricValue
 import com.treno.app.data.progress.bmiCategory
 import com.treno.app.data.progress.bmrMifflin
 import com.treno.app.data.progress.estimatedMaintenanceKcal
@@ -75,8 +89,10 @@ import com.treno.app.data.progress.formatOneDecimal
 import com.treno.app.data.progress.formatShortDate
 import com.treno.app.data.progress.formatTime
 import com.treno.app.data.progress.recentDateLabel
+import com.treno.app.data.progress.weekVolumeKg
 import com.treno.app.data.progress.weeklyActivitySeries
 import com.treno.app.data.progress.weeklyRecommendations
+import com.treno.app.data.progress.weeklySummaryFor
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.formatWeight
@@ -88,6 +104,7 @@ import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.CardioEnd
 import com.treno.app.ui.theme.FocusEnd
+import com.treno.app.ui.theme.Good
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
@@ -110,6 +127,7 @@ fun ProgressScreen(
     rachaSemanas: Int,
     weightUnit: WeightUnit,
     profile: ProfileEntity? = null,
+    bodyEntries: List<BodyEntryEntity> = emptyList(),
     onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
     onDeleteSet: (Long) -> Unit = {},
     onDeleteSession: (Long) -> Unit = {},
@@ -146,6 +164,18 @@ fun ProgressScreen(
     val semanaSeleccionadaActual = semanas.getOrNull(
         semanaSeleccionada.coerceIn(0, semanas.lastIndex.coerceAtLeast(0))
     )
+    val resumenSemanal = remember(semanas, allSets, sessions, profile?.weeklyGoal, hoyEpochDay) {
+        val actual = semanas.lastOrNull()
+        if (actual == null) {
+            null
+        } else {
+            val volumen = weekVolumeKg(allSets, sessions, actual.mondayEpochDay)
+            weeklySummaryFor(actual, volumen, profile?.weeklyGoal ?: 4)
+        }
+    }
+    val metricasDisponibles = remember(bodyEntries) { availableBodyMetrics(bodyEntries) }
+    var metricaElegida by remember { mutableStateOf<BodyMetric?>(null) }
+    val metricaCorporal = metricaElegida?.takeIf { it in metricasDisponibles } ?: metricasDisponibles.firstOrNull()
 
     LazyColumn(
         modifier = modifier
@@ -217,12 +247,49 @@ fun ProgressScreen(
             )
         }
 
+        resumenSemanal?.let { resumen ->
+            item {
+                WeeklySummaryCard(resumen = resumen, rachaSemanas = rachaSemanas)
+            }
+        }
+
         item {
             BodyProfileCard(
                 profile = profile,
                 weightUnit = weightUnit,
                 activeDaysThisWeek = semanas.lastOrNull()?.activeDays ?: 0,
             )
+        }
+
+        item {
+            SectionHeader(
+                icon = Icons.Rounded.TrendingUp,
+                title = "EVOLUCIÓN CORPORAL",
+                trailing = if (bodyEntries.isEmpty()) "" else {
+                    if (bodyEntries.size == 1) "1 medición" else "${bodyEntries.size} mediciones"
+                },
+            )
+        }
+
+        if (bodyEntries.isEmpty()) {
+            item {
+                EmptyProgressCard(
+                    title = "Sin mediciones todavía",
+                    message = "Rellena tus datos corporales en Perfil y pulsa «Guardar datos corporales»: cada guardado registra la medición de hoy y aquí verás tu gráfica de peso, grasa, músculo y medidas.",
+                )
+            }
+        } else {
+            item {
+                BodyEvolutionCard(
+                    entries = bodyEntries,
+                    metricas = metricasDisponibles,
+                    metrica = metricaCorporal,
+                    weightUnit = weightUnit,
+                    hoyEpochDay = hoyEpochDay,
+                    esLocale = esLocale,
+                    onSelectMetric = { metricaElegida = it },
+                )
+            }
         }
 
         item {
@@ -1207,4 +1274,406 @@ private fun ExerciseHistoryDialog(
             }
         },
     )
+}
+
+
+@Composable
+private fun WeeklySummaryCard(resumen: WeeklySummary, rachaSemanas: Int) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "RESUMEN SEMANAL",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.4.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("Esta semana", color = TrenoMuted, fontSize = 10.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            "${resumen.sessionsCount}/${resumen.goal}",
+                            color = TrenoText,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (resumen.sessionsCount == 1) "sesión" else "sesiones",
+                            color = TrenoMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
+                }
+                val pillShape = RoundedCornerShape(999.dp)
+                val pillColor = if (resumen.achieved) BrandGreen else Amber
+                Box(
+                    modifier = Modifier
+                        .clip(pillShape)
+                        .background(pillColor.copy(alpha = 0.14f))
+                        .border(1.dp, pillColor.copy(alpha = 0.4f), pillShape)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = if (resumen.achieved) {
+                            "¡Objetivo cumplido!"
+                        } else {
+                            "Faltan ${resumen.remaining} sesiones"
+                        },
+                        color = pillColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(TrenoSurface3),
+            ) {
+                if (resumen.sessionsCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((resumen.sessionsCount.toFloat() / resumen.goal).coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(BrandGreen),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SummaryStat("Minutos", resumen.totalMinutes.toString(), Modifier.weight(1f))
+                SummaryStat("Kcal activas", formatInteger(resumen.calories), Modifier.weight(1f))
+                SummaryStat("Fuerza", "${resumen.strengthDays} días", Modifier.weight(1f))
+                SummaryStat("Racha", "$rachaSemanas sem", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = if (resumen.achieved) {
+                    "Objetivo semanal cumplido · los descansos y eventos no rompen tu racha."
+                } else {
+                    "Cada sesión cuenta y los descansos no rompen la racha. Tú marcas el ritmo."
+                },
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            label.uppercase(esLocaleEs()),
+            color = TrenoMuted,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            value,
+            color = TrenoText,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BodyEvolutionCard(
+    entries: List<BodyEntryEntity>,
+    metricas: List<BodyMetric>,
+    metrica: BodyMetric?,
+    weightUnit: WeightUnit,
+    hoyEpochDay: Long,
+    esLocale: Locale,
+    onSelectMetric: (BodyMetric) -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                metricas.forEach { m ->
+                    val selected = m == metrica
+                    val chip = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(chip)
+                            .background(if (selected) BrandGreen.copy(alpha = 0.18f) else TrenoSurface2)
+                            .border(1.dp, if (selected) BrandGreen else TrenoBorder, chip)
+                            .clickable { onSelectMetric(m) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            m.label,
+                            color = if (selected) TrenoText else TrenoMuted,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+            if (metrica == null) {
+                Spacer(Modifier.height(10.dp))
+                Text("Aún no hay valores para graficar.", color = TrenoMuted, fontSize = 12.sp)
+            } else {
+                val series = remember(entries, metrica, weightUnit) {
+                    bodyMetricSeries(entries, metrica, weightUnit)
+                }
+                val cambio = remember(series) { bodyChange(series) }
+                val unidadTexto = when (metrica) {
+                    BodyMetric.PESO, BodyMetric.MUSCULO -> weightUnit.label
+                    BodyMetric.GRASA -> "%"
+                    else -> "cm"
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            metrica.label.uppercase(esLocaleEs()),
+                            color = TrenoMuted,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp,
+                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = if (series.isNotEmpty()) metricNumber(series.last().valor) else "—",
+                                color = TrenoText,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                unidadTexto,
+                                color = TrenoMuted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(bottom = 3.dp),
+                            )
+                        }
+                    }
+                    if (cambio != null && series.size >= 2) {
+                        val signo = if (cambio > 0) "+" else ""
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "CAMBIO",
+                                color = TrenoMuted,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                            )
+                            Text(
+                                text = "$signo${formatOneDecimal(cambio)} $unidadTexto",
+                                color = if (cambio > 0) Amber else if (cambio < 0) Good else TrenoMuted,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "desde ${formatShortDate(LocalDate.ofEpochDay(series.first().fecha), esLocale)}",
+                                color = TrenoMuted,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                BodyLineChart(
+                    points = series,
+                    lineColor = BrandGreen,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                )
+                Spacer(Modifier.height(4.dp))
+                if (series.size >= 2) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            formatShortDate(LocalDate.ofEpochDay(series.first().fecha), esLocale),
+                            color = TrenoMuted,
+                            fontSize = 9.sp,
+                        )
+                        Text(
+                            formatShortDate(LocalDate.ofEpochDay(series.last().fecha), esLocale),
+                            color = TrenoMuted,
+                            fontSize = 9.sp,
+                        )
+                    }
+                } else {
+                    Text(
+                        "Registra otra medición otro día para ver tu evolución en la gráfica.",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TrenoBorder),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "ÚLTIMAS MEDICIONES",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.4.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.sortedByDescending { it.fecha }.take(6).forEach { entry ->
+                    val rowShape = RoundedCornerShape(12.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape)
+                            .background(TrenoSurface2)
+                            .border(1.dp, TrenoBorder, rowShape)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        val fechaTexto = when (entry.fecha) {
+                            hoyEpochDay -> "Hoy"
+                            hoyEpochDay - 1 -> "Ayer"
+                            else -> formatShortDate(LocalDate.ofEpochDay(entry.fecha), esLocale)
+                        }
+                        Text(
+                            fechaTexto,
+                            color = TrenoText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            bodyEntrySummary(entry, weightUnit),
+                            color = TrenoMuted,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                }
+                if (entries.size > 6) {
+                    Text(
+                        "+${entries.size - 6} mediciones anteriores",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun metricNumber(valor: Double): String = formatOneDecimal(valor).removeSuffix(",0")
+
+private fun bodyEntrySummary(entry: BodyEntryEntity, weightUnit: WeightUnit): String {
+    val partes = mutableListOf<String>()
+    entry.pesoKg?.let { partes += "Peso ${formatWeight(it, weightUnit)} ${weightUnit.label}" }
+    entry.grasaCorporalPct?.let { partes += "Grasa ${metricNumber(it)} %" }
+    entry.masaMuscularKg?.let { partes += "Músculo ${formatWeight(it, weightUnit)} ${weightUnit.label}" }
+    entry.cinturaCm?.let { partes += "Cintura ${metricNumber(it)} cm" }
+    entry.pechoCm?.let { partes += "Pecho ${metricNumber(it)} cm" }
+    entry.brazoCm?.let { partes += "Brazo ${metricNumber(it)} cm" }
+    entry.caderaCm?.let { partes += "Cadera ${metricNumber(it)} cm" }
+    entry.cuelloCm?.let { partes += "Cuello ${metricNumber(it)} cm" }
+    return if (partes.isEmpty()) "Sin valores" else partes.joinToString(" · ")
+}
+
+@Composable
+private fun BodyLineChart(
+    points: List<BodyPoint>,
+    lineColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (points.isEmpty()) return
+    val minV = points.minOf { it.valor }
+    val maxV = points.maxOf { it.valor }
+    val rango = (maxV - minV).let { if (it < 0.0001) 1.0 else it }
+    val margen = rango * 0.12
+    val low = minV - margen
+    val high = maxV + margen
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val left = 8.dp.toPx()
+        val right = w - 8.dp.toPx()
+        val top = 8.dp.toPx()
+        val bottom = h - 8.dp.toPx()
+        for (i in 0..2) {
+            val y = top + (bottom - top) * i / 2f
+            drawLine(
+                color = TrenoBorder,
+                start = Offset(left, y),
+                end = Offset(right, y),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+        fun punto(index: Int, valor: Double): Offset {
+            val x = if (points.size == 1) {
+                (left + right) / 2f
+            } else {
+                left + (right - left) * index / (points.size - 1).toFloat()
+            }
+            val fraccion = ((valor - low) / (high - low)).toFloat().coerceIn(0f, 1f)
+            return Offset(x, bottom - (bottom - top) * fraccion)
+        }
+        val offsets = points.mapIndexed { index, p -> punto(index, p.valor) }
+        if (offsets.size >= 2) {
+            val path = Path().apply {
+                moveTo(offsets.first().x, offsets.first().y)
+                offsets.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = Stroke(
+                    width = 2.5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        }
+        offsets.forEach { o ->
+            drawCircle(color = TrenoSurface, radius = 5.dp.toPx(), center = o)
+            drawCircle(color = lineColor, radius = 3.5.dp.toPx(), center = o)
+        }
+    }
 }

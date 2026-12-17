@@ -30,6 +30,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".data.reminder.WeeklySummaryReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".data.reminder.BootReceiver"
             android:enabled="true"
             android:exported="true">

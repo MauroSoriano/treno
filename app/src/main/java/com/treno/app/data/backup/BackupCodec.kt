@@ -1,5 +1,6 @@
 package com.treno.app.data.backup
 
+import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
@@ -41,6 +42,7 @@ data class BackupData(
     val sessions: List<SessionEntity> = emptyList(),
     val sessionExercises: List<SessionExerciseEntity> = emptyList(),
     val sets: List<SetEntryEntity> = emptyList(),
+    val bodyEntries: List<BodyEntryEntity> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = profile == null && exercises.isEmpty() && planDays.isEmpty() &&
@@ -74,8 +76,35 @@ object BackupCodec {
         root.put("sessions", JSONArray().apply { data.sessions.forEach { put(encodeSession(it)) } })
         root.put("sessionExercises", JSONArray().apply { data.sessionExercises.forEach { put(encodeSessionExercise(it)) } })
         root.put("sets", JSONArray().apply { data.sets.forEach { put(encodeSet(it)) } })
+        root.put("bodyEntries", JSONArray().apply { data.bodyEntries.forEach { put(encodeBodyEntry(it)) } })
         return root.toString(2)
     }
+
+    private fun encodeBodyEntry(e: BodyEntryEntity) = JSONObject().apply {
+        put("id", e.id)
+        put("fecha", e.fecha)
+        putNullable("pesoKg", e.pesoKg)
+        putNullable("grasaCorporalPct", e.grasaCorporalPct)
+        putNullable("masaMuscularKg", e.masaMuscularKg)
+        putNullable("cuelloCm", e.cuelloCm)
+        putNullable("cinturaCm", e.cinturaCm)
+        putNullable("caderaCm", e.caderaCm)
+        putNullable("pechoCm", e.pechoCm)
+        putNullable("brazoCm", e.brazoCm)
+    }
+
+    private fun decodeBodyEntry(o: JSONObject) = BodyEntryEntity(
+        id = o.optLong("id", 0),
+        fecha = o.optLong("fecha", 0),
+        pesoKg = o.nullableDouble("pesoKg"),
+        grasaCorporalPct = o.nullableDouble("grasaCorporalPct"),
+        masaMuscularKg = o.nullableDouble("masaMuscularKg"),
+        cuelloCm = o.nullableDouble("cuelloCm"),
+        cinturaCm = o.nullableDouble("cinturaCm"),
+        caderaCm = o.nullableDouble("caderaCm"),
+        pechoCm = o.nullableDouble("pechoCm"),
+        brazoCm = o.nullableDouble("brazoCm"),
+    )
 
     private fun typesToNames(types: List<WorkoutType>): String = types.joinToString(",") { it.name }
 
@@ -95,6 +124,12 @@ object BackupCodec {
         put("recordatorioHora", p.recordatorioHora)
         put("recordatorioMinuto", p.recordatorioMinuto)
         put("avisoDescanso", p.avisoDescanso)
+        put("resumenSemanalActivo", p.resumenSemanalActivo)
+        putNullable("cuelloCm", p.cuelloCm)
+        putNullable("cinturaCm", p.cinturaCm)
+        putNullable("caderaCm", p.caderaCm)
+        putNullable("pechoCm", p.pechoCm)
+        putNullable("brazoCm", p.brazoCm)
     }
 
     private fun encodeExercise(e: ExerciseEntity) = JSONObject().apply {
@@ -227,6 +262,7 @@ object BackupCodec {
             sessions = root.objects("sessions").map { decodeSession(it) },
             sessionExercises = root.objects("sessionExercises").map { decodeSessionExercise(it) },
             sets = root.objects("sets").map { decodeSet(it) },
+            bodyEntries = root.objects("bodyEntries").map { decodeBodyEntry(it) },
         )
     }.getOrNull()
 
@@ -278,6 +314,12 @@ object BackupCodec {
         recordatorioHora = o.optInt("recordatorioHora", 20).coerceIn(0, 23),
         recordatorioMinuto = o.optInt("recordatorioMinuto", 0).coerceIn(0, 59),
         avisoDescanso = o.optBoolean("avisoDescanso", true),
+        resumenSemanalActivo = o.optBoolean("resumenSemanalActivo", false),
+        cuelloCm = o.nullableDouble("cuelloCm"),
+        cinturaCm = o.nullableDouble("cinturaCm"),
+        caderaCm = o.nullableDouble("caderaCm"),
+        pechoCm = o.nullableDouble("pechoCm"),
+        brazoCm = o.nullableDouble("brazoCm"),
     )
 
     private fun decodeExercise(o: JSONObject) = ExerciseEntity(

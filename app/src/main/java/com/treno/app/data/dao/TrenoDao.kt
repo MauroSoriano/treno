@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
@@ -34,6 +35,28 @@ interface TrenoDao {
 
     @Upsert
     suspend fun upsertProfile(profile: ProfileEntity)
+
+    // Historial corporal (una medición por fecha epochDay)
+    @Query("SELECT * FROM body_entries ORDER BY fecha DESC")
+    fun observeBodyEntries(): Flow<List<BodyEntryEntity>>
+
+    @Query("SELECT * FROM body_entries ORDER BY fecha")
+    suspend fun allBodyEntries(): List<BodyEntryEntity>
+
+    @Query("SELECT * FROM body_entries WHERE fecha = :fecha LIMIT 1")
+    suspend fun bodyEntryFor(fecha: Long): BodyEntryEntity?
+
+    @Upsert
+    suspend fun upsertBodyEntry(entry: BodyEntryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBodyEntriesRaw(rows: List<BodyEntryEntity>)
+
+    @Query("DELETE FROM body_entries WHERE id = :id")
+    suspend fun deleteBodyEntry(id: Long)
+
+    @Query("DELETE FROM body_entries")
+    suspend fun deleteAllBodyEntries()
 
     // Ejercicios
     @Query("SELECT * FROM exercises ORDER BY orden, nombre")

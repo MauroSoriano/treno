@@ -40,6 +40,35 @@ data class ProfileEntity(
     val recordatorioMinuto: Int = 0,
     @ColumnInfo(defaultValue = "1")
     val avisoDescanso: Boolean = true,
+    @ColumnInfo(defaultValue = "0")
+    val resumenSemanalActivo: Boolean = false,
+    // Medidas corporales opcionales (cm): se usan para estimar grasa y masa muscular.
+    val cuelloCm: Double? = null,
+    val cinturaCm: Double? = null,
+    val caderaCm: Double? = null,
+    val pechoCm: Double? = null,
+    val brazoCm: Double? = null,
+)
+
+/**
+ * Medición corporal de un día (epochDay). Se guarda una por fecha: al guardar los datos
+ * corporales en Perfil se actualiza la de hoy. Base del historial y de las gráficas.
+ */
+@Entity(
+    tableName = "body_entries",
+    indices = [Index(value = ["fecha"], unique = true)],
+)
+data class BodyEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val fecha: Long,
+    val pesoKg: Double? = null,
+    val grasaCorporalPct: Double? = null,
+    val masaMuscularKg: Double? = null,
+    val cuelloCm: Double? = null,
+    val cinturaCm: Double? = null,
+    val caderaCm: Double? = null,
+    val pechoCm: Double? = null,
+    val brazoCm: Double? = null,
 )
 
 /** Biblioteca de ejercicios: seed + ejercicios creados por el usuario. */

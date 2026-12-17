@@ -16,6 +16,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.treno.app.MainActivity
 import com.treno.app.R
+import com.treno.app.TrenoApplication
+import com.treno.app.data.progress.weeklySummaryNotificationText
+import com.treno.app.data.progress.weeklySummaryNotificationTitle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Programa el recordatorio diario (AlarmManager + receptor) y las notificaciones locales de
@@ -27,12 +33,16 @@ object ReminderScheduler {
     private const val KEY_ENABLED = "recordatorio_activo"
     private const val KEY_HOUR = "recordatorio_hora"
     private const val KEY_MINUTE = "recordatorio_minuto"
+    private const val KEY_WEEKLY = "resumen_semanal_activo"
     private const val REQUEST_CODE = 4101
+    private const val REQUEST_CODE_WEEKLY = 4102
 
     const val CHANNEL_DAILY = "recordatorio_diario"
     const val CHANNEL_REST = "descanso_terminado"
+    const val CHANNEL_WEEKLY = "resumen_semanal"
     const val DAILY_NOTIFICATION_ID = 2001
     const val REST_NOTIFICATION_ID = 2002
+    const val WEEKLY_NOTIFICATION_ID = 2003
 
     /** Sincroniza preferencias del recordatorio con la alarma programada. */
     fun sync(context: Context, activo: Boolean, hora: Int, minuto: Int) {
@@ -92,6 +102,51 @@ object ReminderScheduler {
         pending.cancel()
     }
 
+    // ---- Resumen semanal (domingos por la tarde) ----
+
+    /** Activa o desactiva la notificación del resumen semanal. */
+    fun syncWeekly(context: Context, activo: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_WEEKLY, activo)
+            .apply()
+        if (activo) scheduleNextWeekly(context) else cancelWeekly(context)
+    }
+
+    private fun weeklyPendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        REQUEST_CODE_WEEKLY,
+        Intent(context, WeeklySummaryReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    fun scheduleNextWeekly(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = weeklyPendingIntent(context)
+        val triggerAt = nextWeeklySummaryMillis(System.currentTimeMillis())
+        try {
+            val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+            if (exact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        }
+    }
+
+    fun cancelWeekly(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = weeklyPendingIntent(context)
+        alarmManager.cancel(pending)
+        pending.cancel()
+    }
+
+    fun rescheduleWeeklyFromPrefs(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_WEEKLY, false)) scheduleNextWeekly(context)
+    }
+
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val diario = NotificationChannel(
@@ -110,8 +165,16 @@ object ReminderScheduler {
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 500, 150, 350)
         }
+        val semanal = NotificationChannel(
+            CHANNEL_WEEKLY,
+            "Resumen semanal",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "Resumen opcional de tu semana (domingos por la tarde)."
+        }
         manager.createNotificationChannel(diario)
         manager.createNotificationChannel(descanso)
+        manager.createNotificationChannel(semanal)
     }
 
     private fun openAppIntent(context: Context): PendingIntent {
@@ -145,6 +208,26 @@ object ReminderScheduler {
             NotificationManagerCompat.from(context).notify(DAILY_NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             // Sin permiso de notificaciones: el recordatorio visual no se muestra.
+        }
+    }
+
+    /** Notificación del resumen semanal con el texto ya calculado. */
+    fun showWeeklySummary(context: Context, texto: String) {
+        ensureChannels(context)
+        if (!canNotify(context)) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_WEEKLY)
+            .setSmallIcon(R.drawable.ic_stat_treno)
+            .setContentTitle(weeklySummaryNotificationTitle())
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(openAppIntent(context))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(WEEKLY_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Sin permiso de notificaciones: no se muestra.
         }
     }
 
@@ -200,11 +283,35 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Tras reiniciar el teléfono, reprograma el recordatorio si estaba activo. */
+/** Se dispara el domingo por la tarde: calcula el resumen de la semana y notifica. */
+class WeeklySummaryReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val appContext = context.applicationContext
+        ReminderScheduler.rescheduleWeeklyFromPrefs(appContext)
+        val activo = appContext.getSharedPreferences("treno_recordatorios", Context.MODE_PRIVATE)
+            .getBoolean("resumen_semanal_activo", false)
+        if (!activo) return
+        val pendiente = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val app = appContext as TrenoApplication
+                val resumen = app.repository.weeklySummaryToday()
+                ReminderScheduler.showWeeklySummary(appContext, weeklySummaryNotificationText(resumen))
+            } catch (_: Throwable) {
+                // Si falla la lectura, no se muestra notificación; se reintentará la semana siguiente.
+            } finally {
+                pendiente.finish()
+            }
+        }
+    }
+}
+
+/** Tras reiniciar el teléfono, reprograma recordatorio diario y resumen semanal si estaban activos. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
             ReminderScheduler.rescheduleFromPrefs(context.applicationContext)
+            ReminderScheduler.rescheduleWeeklyFromPrefs(context.applicationContext)
         }
     }
 }

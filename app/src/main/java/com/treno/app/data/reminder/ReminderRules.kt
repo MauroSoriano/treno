@@ -23,6 +23,27 @@ fun nextReminderMillis(
     }
 }
 
+/** Hora local a la que se envía el resumen semanal (domingo). */
+const val WEEKLY_SUMMARY_HOUR = 20
+
+/**
+ * Próximo domingo a las [hour]:00 a partir de [nowMillis]. Si hoy es domingo y aún no han
+ * pasado las [hour], el resumen se envía hoy mismo; si no, el domingo siguiente.
+ */
+fun nextWeeklySummaryMillis(
+    nowMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+    hour: Int = WEEKLY_SUMMARY_HOUR,
+): Long {
+    val ahora = Instant.ofEpochMilli(nowMillis).atZone(zone)
+    val diasHastaDomingo = (java.time.DayOfWeek.SUNDAY.value - ahora.dayOfWeek.value + 7) % 7
+    var objetivo = ahora.plusDays(diasHastaDomingo.toLong())
+        .with(LocalTime.of(hour.coerceIn(0, 23), 0))
+        .withSecond(0).withNano(0)
+    if (!objetivo.isAfter(ahora)) objetivo = objetivo.plusWeeks(1)
+    return objetivo.toInstant().toEpochMilli()
+}
+
 /** Texto de hora "20:30" con dos dígitos. */
 fun formatReminderTime(hora: Int, minuto: Int): String =
     String.format(Locale.ROOT, "%02d:%02d", hora.coerceIn(0, 23), minuto.coerceIn(0, 59))

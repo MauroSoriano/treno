@@ -3,6 +3,7 @@ package com.treno.app.data
 import com.treno.app.data.backup.BackupCodec
 import com.treno.app.data.backup.BackupData
 import com.treno.app.data.backup.LocalBackupStore
+import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
@@ -56,6 +57,12 @@ class BackupTest {
             recordatorioHora = 7,
             recordatorioMinuto = 30,
             avisoDescanso = false,
+            resumenSemanalActivo = true,
+            cuelloCm = 38.0,
+            cinturaCm = 84.5,
+            caderaCm = 95.0,
+            pechoCm = 102.0,
+            brazoCm = 35.5,
         ),
         exercises = listOf(
             ExerciseEntity(
@@ -147,6 +154,20 @@ class BackupTest {
                 calentamiento = false,
                 rir = 2,
                 notas = "",
+            )
+        ),
+        bodyEntries = listOf(
+            BodyEntryEntity(
+                id = 9,
+                fecha = 20801,
+                pesoKg = 78.5,
+                grasaCorporalPct = 16.1,
+                masaMuscularKg = 34.2,
+                cuelloCm = 38.0,
+                cinturaCm = 84.5,
+                caderaCm = 95.0,
+                pechoCm = 102.0,
+                brazoCm = 35.5,
             )
         ),
     )

@@ -5,6 +5,7 @@ import com.treno.app.data.backup.BackupCodec
 import com.treno.app.data.backup.BackupData
 import com.treno.app.data.backup.LocalBackupStore
 import com.treno.app.data.db.TrenoDatabase
+import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
@@ -32,9 +33,18 @@ import com.treno.app.data.plan.isActiveTraining
 import com.treno.app.data.plan.isSunday
 import com.treno.app.data.plan.shiftWeekForEvent
 import com.treno.app.data.plan.weekMonday
+import com.treno.app.data.progress.PESO_REFERENCIA_KG
+import com.treno.app.data.progress.WeeklySummary
+import com.treno.app.data.progress.estimateBodyComposition
+import com.treno.app.data.progress.estimateMuscleKg
+import com.treno.app.data.progress.weekVolumeKg
+import com.treno.app.data.progress.weeklyActivitySeries
+import com.treno.app.data.progress.weeklySummaryFor
 import com.treno.app.data.session.nextSetNumber
 import com.treno.app.data.session.planSessionExercises
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -53,6 +63,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
     val allSets: Flow<List<SetEntryEntity>> = dao.observeAllSets()
     val allSessionExercises: Flow<List<SessionExerciseEntity>> = dao.observeAllSessionExercises()
     val dayPresets: Flow<List<DayPresetEntity>> = dao.observeDayPresets()
+    val bodyEntries: Flow<List<BodyEntryEntity>> = dao.observeBodyEntries()
 
     suspend fun initialize() = dao.ensureSeed()
 
@@ -143,7 +154,17 @@ class TrenoRepository(private val database: TrenoDatabase) {
         dao.upsertProfile(current.copy(avisoDescanso = activo))
     }
 
-    /** Guarda los datos corporales opcionales (con rangos razonables; fuera de rango se ignora). */
+    /** Activa/desactiva la notificación del resumen semanal. */
+    suspend fun setWeeklySummary(activo: Boolean) {
+        val current = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(current.copy(resumenSemanalActivo = activo))
+    }
+
+    /**
+     * Guarda los datos corporales opcionales (fuera de rangos razonables se ignora). Si no
+     * se dieron grasa o masa muscular, se estiman con las fórmulas a partir del peso, altura,
+     * edad, sexo y medidas. Además registra/actualiza la medición de hoy en `body_entries`.
+     */
     suspend fun setBodyData(
         pesoKg: Double?,
         alturaCm: Int?,
@@ -151,18 +172,81 @@ class TrenoRepository(private val database: TrenoDatabase) {
         sexo: Sexo?,
         grasaCorporalPct: Double?,
         masaMuscularKg: Double?,
-    ) {
+        cuelloCm: Double? = null,
+        cinturaCm: Double? = null,
+        caderaCm: Double? = null,
+        pechoCm: Double? = null,
+        brazoCm: Double? = null,
+    ) = database.withTransaction {
         val current = dao.profile() ?: ProfileEntity()
+        val peso = pesoKg?.takeIf { it in 20.0..400.0 }
+        val altura = alturaCm?.takeIf { it in 100..250 }
+        val edadVal = edad?.takeIf { it in 10..110 }
+        val cuello = cuelloCm?.takeIf { it in 15.0..120.0 }
+        val cintura = cinturaCm?.takeIf { it in 30.0..250.0 }
+        val cadera = caderaCm?.takeIf { it in 40.0..250.0 }
+        val pecho = pechoCm?.takeIf { it in 40.0..250.0 }
+        val brazo = brazoCm?.takeIf { it in 10.0..100.0 }
+
+        val estimacion = estimateBodyComposition(peso, altura, edadVal, sexo, cuello, cintura, cadera)
+        val grasa = grasaCorporalPct?.takeIf { it in 2.0..70.0 } ?: estimacion.grasaPct
+        val musculo = masaMuscularKg?.takeIf { it in 5.0..200.0 }
+            ?: estimateMuscleKg(peso, grasa)
+            ?: estimacion.masaMuscularKg
+
         dao.upsertProfile(
             current.copy(
-                pesoKg = pesoKg?.takeIf { it in 20.0..400.0 },
-                alturaCm = alturaCm?.takeIf { it in 100..250 },
-                edad = edad?.takeIf { it in 10..110 },
+                pesoKg = peso,
+                alturaCm = altura,
+                edad = edadVal,
                 sexo = sexo,
-                grasaCorporalPct = grasaCorporalPct?.takeIf { it in 2.0..70.0 },
-                masaMuscularKg = masaMuscularKg?.takeIf { it in 5.0..200.0 },
+                grasaCorporalPct = grasa,
+                masaMuscularKg = musculo,
+                cuelloCm = cuello,
+                cinturaCm = cintura,
+                caderaCm = cadera,
+                pechoCm = pecho,
+                brazoCm = brazo,
             )
         )
+
+        // Medición de hoy: se crea o actualiza si hay algo que registrar; si no, no se toca.
+        val tieneDatos = listOf(peso, grasa, musculo, cuello, cintura, cadera, pecho, brazo).any { it != null }
+        val fecha = LocalDate.now().toEpochDay()
+        val existente = dao.bodyEntryFor(fecha)
+        if (tieneDatos) {
+            dao.upsertBodyEntry(
+                BodyEntryEntity(
+                    id = existente?.id ?: 0,
+                    fecha = fecha,
+                    pesoKg = peso,
+                    grasaCorporalPct = grasa,
+                    masaMuscularKg = musculo,
+                    cuelloCm = cuello,
+                    cinturaCm = cintura,
+                    caderaCm = cadera,
+                    pechoCm = pecho,
+                    brazoCm = brazo,
+                )
+            )
+        }
+    }
+
+    /** Resumen de la semana en curso (para la notificación del domingo). */
+    suspend fun weeklySummaryToday(zone: ZoneId = ZoneId.systemDefault()): WeeklySummary {
+        val perfil = dao.profile()
+        val sesiones = dao.allSessions()
+        val sets = dao.allSets()
+        val hoy = LocalDate.now(zone).toEpochDay()
+        val semana = weeklyActivitySeries(
+            sessions = sesiones,
+            pesoKg = perfil?.pesoKg ?: PESO_REFERENCIA_KG,
+            todayEpochDay = hoy,
+            weeks = 1,
+            zone = zone,
+        ).single()
+        val volumen = weekVolumeKg(sets, sesiones, semana.mondayEpochDay, zone)
+        return weeklySummaryFor(semana, volumen, perfil?.weeklyGoal ?: 4)
     }
 
     // Plan semanal
@@ -587,6 +671,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
         sessions = dao.allSessions(),
         sessionExercises = dao.allSessionExercises(),
         sets = dao.allSets(),
+        bodyEntries = dao.allBodyEntries(),
     )
 
     suspend fun exportBackupJson(): String = BackupCodec.encode(exportBackupData())
@@ -613,6 +698,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
         if (data.sessions.isNotEmpty()) dao.insertSessions(data.sessions)
         if (data.sessionExercises.isNotEmpty()) dao.insertSessionExercisesRaw(data.sessionExercises)
         if (data.sets.isNotEmpty()) dao.insertSets(data.sets)
+        if (data.bodyEntries.isNotEmpty()) dao.insertBodyEntriesRaw(data.bodyEntries)
         data.profile?.let { dao.insertProfiles(listOf(it)) }
         dao.ensureSeed()
     }
@@ -624,6 +710,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
     }
 
     private suspend fun deleteAllTables() {
+        dao.deleteAllBodyEntries()
         dao.deleteAllSets()
         dao.deleteAllSessionExercises()
         dao.deleteAllSessions()

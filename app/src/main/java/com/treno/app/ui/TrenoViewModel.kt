@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.treno.app.TrenoApplication
 import com.treno.app.data.backup.BackupCodec
 import com.treno.app.data.reminder.ReminderScheduler
+import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.ProfileEntity
@@ -115,6 +116,12 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         initialValue = emptyList(),
     )
 
+    val bodyEntries: StateFlow<List<BodyEntryEntity>> = repository.bodyEntries.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
     private val app: Application get() = getApplication()
 
     private val _dataMessage = MutableStateFlow<String?>(null)
@@ -138,6 +145,7 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
                         perfil.recordatorioHora,
                         perfil.recordatorioMinuto,
                     )
+                    ReminderScheduler.syncWeekly(app, perfil.resumenSemanalActivo)
                 }
             }
         }
@@ -149,6 +157,10 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRestAlert(activo: Boolean) {
         viewModelScope.launch { repository.setRestAlert(activo) }
+    }
+
+    fun setWeeklySummary(activo: Boolean) {
+        viewModelScope.launch { repository.setWeeklySummary(activo) }
     }
 
     fun exportBackupJson(uri: Uri) {
@@ -238,9 +250,17 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         sexo: Sexo?,
         grasaCorporalPct: Double?,
         masaMuscularKg: Double?,
+        cuelloCm: Double? = null,
+        cinturaCm: Double? = null,
+        caderaCm: Double? = null,
+        pechoCm: Double? = null,
+        brazoCm: Double? = null,
     ) {
         viewModelScope.launch {
-            repository.setBodyData(pesoKg, alturaCm, edad, sexo, grasaCorporalPct, masaMuscularKg)
+            repository.setBodyData(
+                pesoKg, alturaCm, edad, sexo, grasaCorporalPct, masaMuscularKg,
+                cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm,
+            )
         }
     }
 

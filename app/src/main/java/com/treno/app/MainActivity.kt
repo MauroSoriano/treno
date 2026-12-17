@@ -129,6 +129,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     val allSets by viewModel.allSets.collectAsState()
     val allSessionExercises by viewModel.allSessionExercises.collectAsState()
     val dayPresets by viewModel.dayPresets.collectAsState()
+    val bodyEntries by viewModel.bodyEntries.collectAsState()
     val dataMessage by viewModel.dataMessage.collectAsState()
     val weekStart = remember {
         LocalDate.now().with(DayOfWeek.MONDAY)
@@ -365,6 +366,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     rachaSemanas = rachaSemanas,
                     weightUnit = profile?.weightUnit ?: WeightUnit.KG,
                     profile = profile,
+                    bodyEntries = bodyEntries,
                     onUpdateSet = { id, pesoKg, unidad, reps, calentamiento ->
                         viewModel.updateSet(id, pesoKg, unidad, reps, calentamiento)
                     },
@@ -381,14 +383,18 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     onOpenExercises = {
                         navController.navigate(EJERCICIOS_ROUTE) { launchSingleTop = true }
                     },
-                    onSaveBody = { pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg ->
-                        viewModel.updateBodyData(pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg)
+                    onSaveBody = { pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg, cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm ->
+                        viewModel.updateBodyData(
+                            pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg,
+                            cuelloCm, cinturaCm, caderaCm, pechoCm, brazoCm,
+                        )
                     },
                     onSaveName = { nombre -> viewModel.updateName(nombre) },
                     onChangeReminder = { activo, hora, minuto ->
                         viewModel.setReminder(activo, hora, minuto)
                     },
                     onChangeRestAlert = { activo -> viewModel.setRestAlert(activo) },
+                    onChangeWeeklySummary = { activo -> viewModel.setWeeklySummary(activo) },
                     backupMessage = dataMessage,
                     onExportJson = { uri -> viewModel.exportBackupJson(uri) },
                     onExportCsv = { uri -> viewModel.exportBackupCsv(uri) },

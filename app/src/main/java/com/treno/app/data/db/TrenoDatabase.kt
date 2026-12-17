@@ -8,6 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.treno.app.data.dao.TrenoDao
+import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
@@ -35,8 +36,9 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         TypeExerciseEntity::class,
         SessionExerciseEntity::class,
         DayPresetEntity::class,
+        BodyEntryEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -232,6 +234,38 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v9 → v10: resumen semanal, medidas corporales en el perfil e historial de
+         * mediciones (body_entries, una por día).
+         */
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `resumenSemanalActivo` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `cuelloCm` REAL")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `cinturaCm` REAL")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `caderaCm` REAL")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `pechoCm` REAL")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `brazoCm` REAL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `body_entries` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`fecha` INTEGER NOT NULL, " +
+                        "`pesoKg` REAL, " +
+                        "`grasaCorporalPct` REAL, " +
+                        "`masaMuscularKg` REAL, " +
+                        "`cuelloCm` REAL, " +
+                        "`cinturaCm` REAL, " +
+                        "`caderaCm` REAL, " +
+                        "`pechoCm` REAL, " +
+                        "`brazoCm` REAL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_body_entries_fecha` " +
+                        "ON `body_entries` (`fecha`)"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -241,6 +275,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                 .addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                    MIGRATION_9_10,
                 )
                 .build()
                 .also { instance = it }
