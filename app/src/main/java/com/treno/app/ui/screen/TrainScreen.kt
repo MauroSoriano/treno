@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
@@ -92,6 +93,7 @@ import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.data.session.weightInputValue
 import com.treno.app.ui.components.ExerciseThumb
 import com.treno.app.ui.components.ExerciseThumbByName
+import com.treno.app.ui.components.SessionDetailDialog
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
@@ -123,13 +125,14 @@ fun TrainScreen(
     sessionExercises: List<SessionExerciseEntity>,
     activeSets: List<SetEntryEntity>,
     allSets: List<SetEntryEntity>,
+    allSessionExercises: List<SessionExerciseEntity>,
     sessions: List<SessionEntity>,
     exercises: List<ExerciseEntity>,
     typeExercises: List<TypeExerciseEntity>,
     todayTypes: List<WorkoutType>,
     todayPlanDayId: Long?,
     weightUnit: WeightUnit,
-    onStartSession: (List<WorkoutType>, Long?) -> Unit,
+    onRequestStart: (List<WorkoutType>, Long?) -> Unit,
     onAddSessionExercise: (Long, Long) -> Unit,
     onRemoveSessionExercise: (Long) -> Unit,
     onUpdateNotes: (Long, String) -> Unit,
@@ -148,12 +151,13 @@ fun TrainScreen(
         TrainIdleContent(
             sessions = sessions,
             allSets = allSets,
+            allSessionExercises = allSessionExercises,
             exercises = exercises,
             typeExercises = typeExercises,
             todayTypes = todayTypes,
             todayPlanDayId = todayPlanDayId,
             weightUnit = weightUnit,
-            onStartSession = onStartSession,
+            onRequestStart = onRequestStart,
             modifier = modifier,
         )
     } else {
@@ -184,15 +188,18 @@ fun TrainScreen(
 private fun TrainIdleContent(
     sessions: List<SessionEntity>,
     allSets: List<SetEntryEntity>,
+    allSessionExercises: List<SessionExerciseEntity>,
     exercises: List<ExerciseEntity>,
     typeExercises: List<TypeExerciseEntity>,
     todayTypes: List<WorkoutType>,
     todayPlanDayId: Long?,
     weightUnit: WeightUnit,
-    onStartSession: (List<WorkoutType>, Long?) -> Unit,
+    onRequestStart: (List<WorkoutType>, Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
+    var detalle by remember { mutableStateOf<SessionEntity?>(null) }
+    val ejerciciosPorSesion = remember(allSessionExercises) { allSessionExercises.groupBy { it.sessionId } }
     val tiposHoy = todayTypes.filter { it != WorkoutType.DESCANSO }
     val esDescanso = WorkoutType.DESCANSO in todayTypes
     val ejerciciosHoy = remember(exercises, typeExercises, tiposHoy) {
@@ -237,12 +244,12 @@ private fun TrainIdleContent(
                 esDescanso = esDescanso,
                 ejerciciosCount = ejerciciosHoy.size,
                 esLocale = esLocale,
-                onStart = { onStartSession(tiposHoy, todayPlanDayId) },
+                onStart = { onRequestStart(tiposHoy, todayPlanDayId) },
             )
         }
 
         item {
-            QuickStartCard(onStart = { onStartSession(listOf(it), null) })
+            QuickStartCard(onStart = { onRequestStart(listOf(it), null) })
         }
 
         if (historial.isNotEmpty()) {
@@ -273,9 +280,20 @@ private fun TrainIdleContent(
                     sets = setsPorSesion[session.id].orEmpty(),
                     unit = weightUnit,
                     esLocale = esLocale,
+                    onClick = { detalle = session },
                 )
             }
         }
+    }
+
+    detalle?.let { session ->
+        SessionDetailDialog(
+            session = session,
+            sessionExercises = ejerciciosPorSesion[session.id].orEmpty(),
+            sets = setsPorSesion[session.id].orEmpty(),
+            unit = weightUnit,
+            onDismiss = { detalle = null },
+        )
     }
 }
 
@@ -430,6 +448,7 @@ private fun SessionHistoryCard(
     sets: List<SetEntryEntity>,
     unit: WeightUnit,
     esLocale: Locale,
+    onClick: () -> Unit,
 ) {
     val fin = session.finMillis ?: return
     val tipos = session.tipos.ifEmpty { listOf(session.tipo) }
@@ -440,7 +459,9 @@ private fun SessionHistoryCard(
         shape = shape,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, TrenoBorder, shape),
+            .clip(shape)
+            .border(1.dp, TrenoBorder, shape)
+            .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -497,6 +518,21 @@ private fun SessionHistoryCard(
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Ver sesión",
+                        color = BrandGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = BrandGreen,
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }

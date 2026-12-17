@@ -42,9 +42,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.progress.epochDayOfMillis
+import com.treno.app.data.progress.pillarXpForSets
+import com.treno.app.data.progress.recentSessions
+import com.treno.app.data.progress.weekVolumeKg
+import com.treno.app.data.progress.weeklyStreak
 import com.treno.app.ui.TrenoViewModel
+import com.treno.app.ui.components.StartWorkoutDialog
+import com.treno.app.ui.components.StartWorkoutRequest
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
@@ -119,19 +127,68 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     val activeSessionExercises by viewModel.activeSessionExercises.collectAsState()
     val activeSets by viewModel.activeSets.collectAsState()
     val allSets by viewModel.allSets.collectAsState()
+    val allSessionExercises by viewModel.allSessionExercises.collectAsState()
+    val dayPresets by viewModel.dayPresets.collectAsState()
     val weekStart = remember {
         LocalDate.now().with(DayOfWeek.MONDAY)
             .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
     val weekEnd = weekStart + 7L * 24 * 60 * 60 * 1000
-    val sesionesSemana = sessions.count { it.inicioMillis in weekStart until weekEnd }
+    val sesionesSemana = sessions.count { it.finMillis != null && it.inicioMillis in weekStart until weekEnd }
     val hoy = remember { LocalDate.now() }
+    val hoyEpochDay = hoy.toEpochDay()
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
-    val planHoy by remember(hoy.toEpochDay()) {
-        viewModel.planWeek(hoy.toEpochDay(), hoy.toEpochDay())
+    val planSemana by remember(hoyEpochDay) {
+        viewModel.planWeek(hoyEpochDay, hoyEpochDay + 6)
     }.collectAsState(initial = emptyList())
+    val planHoy = planSemana.filter { it.fecha == hoyEpochDay }
     val tiposHoy = planHoy.firstOrNull()?.tipos ?: emptyList()
     val estadoHoy = planHoy.firstOrNull()?.estado
+    val eventosRacha by remember(hoyEpochDay) {
+        viewModel.events(hoyEpochDay - 7L * 260, hoyEpochDay)
+    }.collectAsState(initial = emptyList())
+
+    // Datos reales de Inicio: XP de pilares, racha, volumen, próximo entreno y recientes.
+    val xp = remember(allSets, allSessionExercises, sessions) {
+        pillarXpForSets(allSets, allSessionExercises, sessions)
+    }
+    val rachaSemanas = remember(sessions, eventosRacha, hoyEpochDay, profile?.weeklyGoal) {
+        weeklyStreak(
+            sessionEpochDays = sessions.filter { it.finMillis != null }
+                .map { epochDayOfMillis(it.inicioMillis) },
+            eventRanges = eventosRacha.map { it.fechaInicio to it.fechaFin },
+            todayEpochDay = hoyEpochDay,
+            weeklyGoal = profile?.weeklyGoal ?: 4,
+        )
+    }
+    val volumenSemanaKg = remember(allSets, sessions, hoyEpochDay) {
+        val lunes = hoy.with(DayOfWeek.MONDAY).toEpochDay()
+        weekVolumeKg(allSets, sessions, lunes)
+    }
+    val sesionesRecientes = remember(sessions, hoyEpochDay) {
+        recentSessions(sessions, hoyEpochDay, days = 2)
+    }
+    val proximoPlan = planSemana.firstOrNull {
+        it.fecha > hoyEpochDay &&
+            it.estado == DayStatus.NORMAL &&
+            it.tipos.isNotEmpty() &&
+            it.tipos != listOf(WorkoutType.DESCANSO)
+    }
+    val proximoDia = remember(proximoPlan?.fecha, esLocale) {
+        proximoPlan?.let { dia ->
+            val texto = LocalDate.ofEpochDay(dia.fecha).dayOfWeek
+                .getDisplayName(TextStyle.FULL, esLocale)
+            texto.replaceFirstChar { if (it.isLowerCase()) it.titlecase(esLocale) else it.toString() }
+        }.orEmpty()
+    }
+    var startRequest by remember { mutableStateOf<StartWorkoutRequest?>(null) }
+    val navigateToTrain: () -> Unit = {
+        navController.navigate(TrenoDestination.Entrenar.route) {
+            popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         containerColor = TrenoBg,
@@ -197,6 +254,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
             composable(TrenoDestination.Inicio.route) {
                 HomeScreen(
                     unidad = profile?.weightUnit?.label ?: "kg",
+                    weightUnit = profile?.weightUnit ?: WeightUnit.KG,
                     objetivoSemanal = profile?.weeklyGoal ?: 4,
                     sesionesSemana = sesionesSemana,
                     tiposHoy = tiposHoy,
@@ -204,17 +262,28 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     diaSemanaHoy = hoy.dayOfWeek
                         .getDisplayName(TextStyle.FULL, esLocale)
                         .uppercase(esLocale),
+                    xp = xp,
+                    rachaSemanas = rachaSemanas,
+                    volumenSemanaKg = volumenSemanaKg,
+                    proximoTipos = proximoPlan?.tipos.orEmpty(),
+                    proximoDia = proximoDia,
+                    sesionesRecientes = sesionesRecientes,
+                    sessionExercises = allSessionExercises,
+                    sets = allSets,
                     entrenando = activeSession != null,
                     hayEntrenoHoy = tiposHoy.any { it != WorkoutType.DESCANSO },
                     onStartWorkout = {
                         val tipos = tiposHoy.filter { it != WorkoutType.DESCANSO }
-                        if (tipos.isNotEmpty()) {
-                            viewModel.startSession(tipos, planHoy.firstOrNull()?.id)
-                        }
-                        navController.navigate(TrenoDestination.Entrenar.route) {
-                            popUpTo(TrenoDestination.Inicio.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+                        when {
+                            activeSession != null -> navigateToTrain()
+                            tipos.isNotEmpty() -> {
+                                startRequest = StartWorkoutRequest(
+                                    tipos = tipos,
+                                    planDayId = planHoy.firstOrNull()?.id,
+                                    diaSemana = hoy.dayOfWeek.value - 1,
+                                )
+                            }
+                            else -> navigateToTrain()
                         }
                     },
                 )
@@ -244,13 +313,20 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     sessionExercises = activeSessionExercises,
                     activeSets = activeSets,
                     allSets = allSets,
+                    allSessionExercises = allSessionExercises,
                     sessions = sessions,
                     exercises = exercises,
                     typeExercises = typeExercises,
                     todayTypes = tiposHoy,
                     todayPlanDayId = planHoy.firstOrNull()?.id,
                     weightUnit = profile?.weightUnit ?: WeightUnit.KG,
-                    onStartSession = { tipos, planDayId -> viewModel.startSession(tipos, planDayId) },
+                    onRequestStart = { tipos, planDayId ->
+                        startRequest = StartWorkoutRequest(
+                            tipos = tipos,
+                            planDayId = planDayId,
+                            diaSemana = hoy.dayOfWeek.value - 1,
+                        )
+                    },
                     onAddSessionExercise = { sessionId, exerciseId ->
                         viewModel.addSessionExercise(sessionId, exerciseId)
                     },
@@ -298,5 +374,24 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                 )
             }
         }
+    }
+
+    startRequest?.let { request ->
+        StartWorkoutDialog(
+            request = request,
+            exercises = exercises,
+            typeExercises = typeExercises,
+            dayPresets = dayPresets,
+            onConfirm = { exerciseIds, guardarDia ->
+                if (guardarDia != null && exerciseIds != null) {
+                    viewModel.saveDayPreset(guardarDia, exerciseIds)
+                }
+                viewModel.startSession(request.tipos, request.planDayId, exerciseIds)
+                startRequest = null
+                navigateToTrain()
+            },
+            onDeletePreset = { dia -> viewModel.deleteDayPreset(dia) },
+            onDismiss = { startRequest = null },
+        )
     }
 }

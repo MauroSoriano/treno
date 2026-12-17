@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.treno.app.TrenoApplication
+import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -93,6 +94,19 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         initialValue = emptyList(),
     )
 
+    val allSessionExercises: StateFlow<List<SessionExerciseEntity>> =
+        repository.allSessionExercises.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val dayPresets: StateFlow<List<DayPresetEntity>> = repository.dayPresets.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
     init {
         viewModelScope.launch { repository.initialize() }
     }
@@ -148,8 +162,20 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     fun undoResolution(resolutionId: Long) =
         viewModelScope.launch { repository.undoResolution(resolutionId) }
 
-    fun startSession(tipos: List<WorkoutType>, planDayId: Long? = null) {
-        viewModelScope.launch { repository.startSession(tipos, planDayId) }
+    fun startSession(
+        tipos: List<WorkoutType>,
+        planDayId: Long? = null,
+        exerciseIds: List<Long>? = null,
+    ) {
+        viewModelScope.launch { repository.startSession(tipos, planDayId, exerciseIds = exerciseIds) }
+    }
+
+    fun saveDayPreset(diaSemana: Int, exerciseIds: List<Long>) {
+        viewModelScope.launch { repository.saveDayPreset(diaSemana, exerciseIds) }
+    }
+
+    fun deleteDayPreset(diaSemana: Int) {
+        viewModelScope.launch { repository.deleteDayPreset(diaSemana) }
     }
 
     fun addSessionExercise(sessionId: Long, exerciseId: Long) {

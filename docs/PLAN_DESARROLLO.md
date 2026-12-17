@@ -143,19 +143,21 @@ Todos se construyen en la Fase 0 y se documentan en una pantalla **Galería de c
 
 ### 4.2 Inicio (dashboard)
 
-- Saludo, estado de readiness y avatar.
-- Tres tarjetas de pilar con anillo, nivel y progreso.
-- Tarjeta del entrenamiento de hoy.
-- Racha semanal, sesiones completadas y volumen.
-- **Objetivo semanal** (4/4 por defecto) y próximo entrenamiento.
+- Saludo según la hora, estado (Listo / En racha) y avatar.
+- Tres tarjetas de pilar **con datos reales**: anillo, nivel y XP se animan al cambiar.
+- Tarjeta del entrenamiento de hoy con acción para empezar/continuar.
+- Racha semanal real, sesiones completadas / objetivo y volumen de la semana (kg o t).
+- **Próximo entrenamiento** calculado del plan de los próximos 7 días y **sesiones recientes** limitadas a hoy y ayer, con fecha en cada una y "Ver sesión" → detalle con ejercicios, pesos, reps/minutos, volumen y notas.
+- **Objetivo semanal** configurable y próximo entrenamiento.
 - **Aceptación:** al terminar una sesión, el inicio se actualiza sin recargar.
 
 ### 4.3 Pilares, XP y niveles
 
-- **Fuerza:** XP por volumen levantado.
-- **Cardio:** XP por minutos.
-- **Enfoque:** XP por minutos de movilidad/estiramiento.
-- Anillo = progreso dentro del nivel actual; nivel 1–4 (extensible).
+- **Fuerza:** XP por serie de trabajo completada: 10 base + 1 por cada 10 kg (hasta +10) + 1 por repetición (hasta +12) → 10–32 XP/serie (series de calentamiento no cuentan).
+- **Cardio:** 5 XP por minuto registrado.
+- **Enfoque:** 8 XP por minuto de movilidad; core suma 10–22 XP por serie.
+- Solo cuentan sesiones terminadas; series incompletas o de calentamiento no dan XP.
+- Anillo = progreso dentro del nivel actual; umbrales acumulados 0 / 1.500 / 4.000 / 9.000 XP (nivel 1–4, extensible). Una sesión típica ronda 250–450 XP de fuerza y cada pilar solo suma con sus propios entrenamientos: el nivel 2 exige 4–6 sesiones sólidas, semanas de entrenamiento.
 - Sin decay: editar o borrar una sesión recalcula, pero nunca "castiga".
 - **Aceptación:** fórmulas cubiertas por tests; niveles correctos tras editar/borrar sesiones.
 
@@ -186,6 +188,8 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 - Nombre, tipo y lista ordenada de ejercicios con objetivo de series, reps y descanso.
 - Empezar sesión desde plantilla; la sesión guarda una **copia** para que editar la plantilla no altere el historial.
+- Al pulsar "Empezar entrenamiento" se elige entre **plantilla recomendada** (ejercicios habituales del tipo) o **ejercicios personalizados**.
+- En personalizados se puede guardar la selección como **plantilla del día de la semana** (p. ej. todos los jueves): se propone en futuras sesiones de ese día hasta quitarla.
 - **Aceptación:** iniciar desde plantilla precarga ejercicios y objetivos.
 
 ### 4.8 Sesión en vivo y registro de series
@@ -262,13 +266,13 @@ Nutrición (foto, texto y recetario), cuentas y sincronización en la nube, soci
 
 ### 5.4 XP y niveles
 
-| Pilar | XP | Nivel 1 | Nivel 2 | Nivel 3 | Nivel 4 |
+| Pilar | XP por serie de trabajo | Nivel 1 | Nivel 2 | Nivel 3 | Nivel 4 |
 |---|---|---|---|---|---|
-| Fuerza | 1 XP / 100 kg de volumen | 0 | 1.500 | 4.000 | 8.000 |
-| Cardio | 2 XP / minuto | 0 | 900 | 2.400 | 4.800 |
-| Enfoque | 4 XP / minuto | 0 | 600 | 1.600 | 3.200 |
+| Fuerza | 10 + 1/10 kg (máx. +10) + 1/reps (máx. +12) → 10–32 | 0 | 1.500 | 4.000 | 9.000 |
+| Cardio | 5 XP / minuto | 0 | 1.500 | 4.000 | 9.000 |
+| Enfoque | 8 XP / minuto de movilidad; core 10–22 / serie | 0 | 1.500 | 4.000 | 9.000 |
 
-Con ~100 XP de fuerza, 60 XP de cardio (30 min) o 40 XP de enfoque (10 min) por sesión, se llega al nivel 2 en ~15 sesiones. **Nunca se resta XP.**
+Con una sesión típica de fuerza (12–18 series de trabajo, ~250–450 XP) se llega al nivel 2 en 4–6 sesiones sólidas (varias semanas); 30 min de cardio dan 150 XP y 15 min de movilidad 120 XP. **Nunca se resta XP.**
 
 ### 5.5 Readiness (heurística, sin wearables)
 

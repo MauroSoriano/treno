@@ -8,6 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.treno.app.data.dao.TrenoDao
+import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
@@ -33,8 +34,9 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         EventResolutionEntity::class,
         TypeExerciseEntity::class,
         SessionExerciseEntity::class,
+        DayPresetEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -179,13 +181,32 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v5 → v6: plantillas propias de ejercicios guardadas por día de la semana. */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `day_presets` (" +
+                        "`diaSemana` INTEGER NOT NULL, " +
+                        "`exerciseId` INTEGER NOT NULL, " +
+                        "`orden` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`diaSemana`, `exerciseId`), " +
+                        "FOREIGN KEY(`exerciseId`) REFERENCES `exercises`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_day_presets_exerciseId` " +
+                        "ON `day_presets` (`exerciseId`)"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 TrenoDatabase::class.java,
                 "treno.db",
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
                 .also { instance = it }
         }

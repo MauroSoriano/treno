@@ -1,0 +1,299 @@
+package com.treno.app.data.progress
+
+import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.SessionExerciseEntity
+import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.model.Pillar
+import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.model.kgTo
+import com.treno.app.data.plan.weekMonday
+import com.treno.app.data.session.isTimeBased
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+
+/**
+ * XP acumulada de los tres pilares. Solo se gana: editar o borrar una sesión recalcula
+ * el total, pero nunca existe una resta explícita ni una penalización.
+ */
+data class PillarXp(
+    val fuerza: Int = 0,
+    val cardio: Int = 0,
+    val enfoque: Int = 0,
+) {
+    fun of(pilar: Pillar): Int = when (pilar) {
+        Pillar.FUERZA -> fuerza
+        Pillar.CARDIO -> cardio
+        Pillar.ENFOQUE -> enfoque
+    }
+
+    val total: Int get() = fuerza + cardio + enfoque
+
+    companion object {
+        val Zero = PillarXp()
+    }
+}
+
+// Reglas de XP (por serie de trabajo completada; calentamientos y series vacías no suman)
+private const val STRENGTH_XP_BASE = 10
+private const val STRENGTH_XP_MAX_WEIGHT = 10 // +1 XP por cada 10 kg, hasta +10
+private const val STRENGTH_XP_MAX_REPS = 12 // +1 XP por repetición, hasta 12
+private const val CARDIO_XP_PER_MINUTE = 5
+private const val FOCUS_XP_PER_MINUTE = 8
+private const val CORE_XP_BASE = 10
+
+/**
+ * XP que aporta una serie de trabajo. Los valores son deliberadamente contenidos para que
+ * subir de nivel cueste varias semanas de entrenamiento real, no dos sesiones:
+ * - Fuerza: 10 + hasta +10 por peso (1 XP / 10 kg) + hasta +12 por reps → 10..32 XP por serie.
+ *   Una sesión típica de 12–18 series de trabajo ronda 250–450 XP.
+ * - Cardio: 5 XP por minuto → 30 min = 150 XP.
+ * - Enfoque: 8 XP por minuto de movilidad → 15 min = 120 XP; core suma como fuerza 10..22 XP/serie.
+ */
+fun xpForWorkingSet(tipoEjercicio: WorkoutType, pesoKg: Double?, reps: Int?): Int {
+    if (reps == null || reps <= 0) return 0
+    return when (tipoEjercicio) {
+        WorkoutType.CARDIO -> reps * CARDIO_XP_PER_MINUTE
+        WorkoutType.MOVILIDAD -> reps * FOCUS_XP_PER_MINUTE
+        WorkoutType.CORE -> CORE_XP_BASE + reps.coerceAtMost(STRENGTH_XP_MAX_REPS)
+        else -> STRENGTH_XP_BASE +
+            ((pesoKg ?: 0.0) / 10.0).toInt().coerceIn(0, STRENGTH_XP_MAX_WEIGHT) +
+            reps.coerceAtMost(STRENGTH_XP_MAX_REPS)
+    }
+}
+
+/** Pilar al que va la XP de un tipo: cardio → Cardio; movilidad y core → Enfoque; resto → Fuerza. */
+fun pillarForExerciseType(tipo: WorkoutType): Pillar = when (tipo) {
+    WorkoutType.CARDIO -> Pillar.CARDIO
+    WorkoutType.MOVILIDAD, WorkoutType.CORE -> Pillar.ENFOQUE
+    else -> Pillar.FUERZA
+}
+
+/** Suma la XP de todas las series completadas de trabajo, agrupada por pilar. */
+fun pillarXpForSets(
+    sets: List<SetEntryEntity>,
+    sessionExercises: List<SessionExerciseEntity> = emptyList(),
+    sessions: List<SessionEntity> = emptyList(),
+): PillarXp {
+    if (sets.isEmpty()) return PillarXp.Zero
+    val tipoPorEjercicio = sessionExercises.associate { (it.sessionId to it.orden) to it.tipo }
+    val tipoPorSesion = sessions.associate { it.id to it.tipo }
+    // Si se pasa la lista de sesiones, solo cuentan las terminadas (la sesión activa no da XP aún).
+    val sesionesTerminadas = sessions.filter { it.finMillis != null }.map { it.id }.toSet()
+    var fuerza = 0
+    var cardio = 0
+    var enfoque = 0
+    for (set in sets) {
+        if (!set.completada || set.calentamiento) continue
+        if (sessions.isNotEmpty() && set.sessionId !in sesionesTerminadas) continue
+        val tipo = tipoPorEjercicio[set.sessionId to set.orden]
+            ?: tipoPorSesion[set.sessionId]
+            ?: WorkoutType.CUERPO_COMPLETO
+        val xp = xpForWorkingSet(tipo, set.pesoKg, set.reps)
+        if (xp <= 0) continue
+        when (pillarForExerciseType(tipo)) {
+            Pillar.FUERZA -> fuerza += xp
+            Pillar.CARDIO -> cardio += xp
+            Pillar.ENFOQUE -> enfoque += xp
+        }
+    }
+    return PillarXp(fuerza = fuerza, cardio = cardio, enfoque = enfoque)
+}
+
+/**
+ * XP total acumulada que exige cada nivel (nivel 1 = 0 XP). Extensible: añade más umbrales.
+ * Con ~250–450 XP por sesión de fuerza, el nivel 2 exige 4–6 sesiones sólidas y cada pilar
+ * solo suma con sus propios entrenamientos: se sube de nivel en semanas, no en dos sesiones.
+ */
+val PILLAR_LEVEL_XP: List<Int> = listOf(0, 1_500, 4_000, 9_000)
+
+data class PillarLevel(
+    val level: Int,
+    val progress: Float,
+    val xp: Int,
+    val nextLevelXp: Int?,
+    val label: String,
+)
+
+/** Nivel y progreso dentro del nivel actual a partir de la XP total del pilar. */
+fun pillarLevel(
+    xp: Int,
+    thresholds: List<Int> = PILLAR_LEVEL_XP,
+): PillarLevel {
+    val seguro = xp.coerceAtLeast(0)
+    val indice = thresholds.indexOfLast { seguro >= it }.coerceAtLeast(0)
+    val nivel = indice + 1
+    val base = thresholds[indice]
+    val siguiente = thresholds.getOrNull(indice + 1)
+    val progreso = if (siguiente == null || siguiente <= base) {
+        1f
+    } else {
+        ((seguro - base).toFloat() / (siguiente - base).toFloat()).coerceIn(0f, 1f)
+    }
+    val etiqueta = if (siguiente == null) {
+        "${formatXp(seguro)} XP · Nivel máximo"
+    } else {
+        "${formatXp(seguro)} / ${formatXp(siguiente)} XP"
+    }
+    return PillarLevel(
+        level = nivel,
+        progress = progreso,
+        xp = seguro,
+        nextLevelXp = siguiente,
+        label = etiqueta,
+    )
+}
+
+/** Número con separador de miles español ("1.240"). */
+fun formatXp(xp: Int): String =
+    String.format(Locale.forLanguageTag("es-ES"), "%,d", xp)
+
+/**
+ * Semanas consecutivas de racha (la semana actual incluida si ya alcanzó el objetivo).
+ * - Una semana suma si sus sesiones completadas alcanzan el objetivo semanal.
+ * - Los días protegidos por eventos inesperados reducen el objetivo de esa semana; si
+ *   cubren la semana entera, la semana es neutra (ni suma ni rompe).
+ * - La semana en curso nunca rompe la racha mientras no haya terminado.
+ * - Una semana pasada rompe la racha solo si quedó por debajo sin protección suficiente.
+ */
+fun weeklyStreak(
+    sessionEpochDays: List<Long>,
+    eventRanges: List<Pair<Long, Long>>,
+    todayEpochDay: Long,
+    weeklyGoal: Int,
+    maxWeeks: Int = 260,
+): Int {
+    val objetivo = weeklyGoal.coerceIn(1, 7)
+    val mondayActual = weekMonday(todayEpochDay)
+    var racha = 0
+    for (i in 0 until maxWeeks) {
+        val lunes = mondayActual - 7L * i
+        val domingo = lunes + 6
+        val sesiones = sessionEpochDays.count { it in lunes..domingo }
+        val protegidos = protectedDaysInWeek(lunes, domingo, eventRanges)
+        val requerido = (objetivo - protegidos).coerceAtLeast(0)
+        if (requerido == 0) continue // semana protegida por completo: neutra
+        val cumplida = sesiones >= requerido
+        if (cumplida) {
+            racha++
+        } else if (i > 0) {
+            break // semana pasada sin alcanzar el objetivo: rompe
+        }
+        // i == 0 y sin cumplir: la semana en curso sigue abierta, no rompe ni suma
+    }
+    return racha
+}
+
+private fun protectedDaysInWeek(
+    lunes: Long,
+    domingo: Long,
+    eventRanges: List<Pair<Long, Long>>,
+): Int {
+    val dias = HashSet<Long>()
+    for ((inicio, fin) in eventRanges) {
+        val a = maxOf(inicio, lunes)
+        val b = minOf(fin, domingo)
+        var dia = a
+        while (dia <= b) {
+            dias += dia
+            dia++
+        }
+    }
+    return dias.size
+}
+
+/** Día local (epochDay) de un instante en milisegundos. */
+fun epochDayOfMillis(millis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+    Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay()
+
+/**
+ * Sesiones recientes para Inicio: solo sesiones terminadas cuyo día local cae dentro de los
+ * últimos [days] días contando hoy (por defecto hoy y ayer), de la más nueva a la más vieja.
+ */
+fun recentSessions(
+    sessions: List<SessionEntity>,
+    todayEpochDay: Long,
+    days: Int = 2,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<SessionEntity> {
+    val desde = todayEpochDay - (days.coerceAtLeast(1) - 1)
+    return sessions
+        .filter { it.finMillis != null }
+        .filter { epochDayOfMillis(it.inicioMillis, zone) in desde..todayEpochDay }
+        .sortedByDescending { it.inicioMillis }
+}
+
+/** Total de XP de una sesión concreta (solo sus series). */
+fun sessionXp(set: SetEntryEntity, tipoEjercicio: WorkoutType): Int =
+    if (!set.completada || set.calentamiento) 0 else xpForWorkingSet(tipoEjercicio, set.pesoKg, set.reps)
+
+/**
+ * Parte del volumen semanal para la tarjeta de Inicio: en kg se pasa a toneladas al llegar
+ * a 1.000 kg; en libras se muestra el entero en lb. Devuelve (valor, sufijo).
+ */
+fun volumeStatParts(volumeKg: Double, unit: WeightUnit): Pair<String, String> {
+    val es = Locale.forLanguageTag("es-ES")
+    val valor = volumeKg.coerceAtLeast(0.0).kgTo(unit)
+    return if (unit == WeightUnit.KG && valor >= 1_000.0) {
+        String.format(es, "%.1f", valor / 1_000.0) to " t"
+    } else {
+        String.format(es, "%,.0f", valor) to " ${unit.label}"
+    }
+}
+
+/** Volumen total de las sesiones terminadas de una semana (lunes..domingo en epochDay). */
+fun weekVolumeKg(
+    sets: List<SetEntryEntity>,
+    sessions: List<SessionEntity>,
+    mondayEpochDay: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Double {
+    val domingo = mondayEpochDay + 6
+    val sesionesSemana = sessions
+        .filter { it.finMillis != null && epochDayOfMillis(it.inicioMillis, zone) in mondayEpochDay..domingo }
+        .map { it.id }
+        .toSet()
+    if (sesionesSemana.isEmpty()) return 0.0
+    return sets.filter { it.sessionId in sesionesSemana && it.completada && !it.calentamiento }
+        .sumOf { (it.pesoKg ?: 0.0) * (it.reps ?: 0).toDouble() }
+}
+
+/** Etiqueta de fecha relativa para las sesiones recientes: "Hoy · jue 17 dic" / "Ayer · mié 16 dic". */
+fun recentDateLabel(inicioMillis: Long, todayEpochDay: Long, locale: Locale, zone: ZoneId = ZoneId.systemDefault()): String {
+    val dia = Instant.ofEpochMilli(inicioMillis).atZone(zone).toLocalDate()
+    val prefijo = when (dia.toEpochDay()) {
+        todayEpochDay -> "Hoy"
+        todayEpochDay - 1 -> "Ayer"
+        else -> ""
+    }
+    val fecha = formatShortDate(dia, locale)
+    return if (prefijo.isEmpty()) fecha else "$prefijo · $fecha"
+}
+
+fun formatShortDate(date: LocalDate, locale: Locale): String {
+    val dias = listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+    val meses = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+    return "${dias[date.dayOfWeek.value - 1]} ${date.dayOfMonth} ${meses[date.monthValue - 1]}"
+}
+
+/** Hora local "HH:mm". */
+fun formatTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val hora = Instant.ofEpochMilli(millis).atZone(zone).toLocalTime()
+    return String.format(Locale.ROOT, "%02d:%02d", hora.hour, hora.minute)
+}
+
+/** Saludo según la hora local del día (0–23). */
+fun greetingForHour(hour: Int): String = when (hour) {
+    in 5..11 -> "BUENOS DÍAS"
+    in 12..19 -> "BUENAS TARDES"
+    else -> "BUENAS NOCHES"
+}
+
+/** Series de una sesión agrupadas por orden de ejercicio, admitiendo snapshots ausentes. */
+fun setsByExerciseOrder(sets: List<SetEntryEntity>): Map<Int, List<SetEntryEntity>> =
+    sets.groupBy { it.orden }.mapValues { (_, lista) -> lista.sortedBy { it.numeroSerie } }
+
+fun isTimeBasedExercise(sessionExercise: SessionExerciseEntity?): Boolean =
+    sessionExercise?.tipo?.isTimeBased() ?: false

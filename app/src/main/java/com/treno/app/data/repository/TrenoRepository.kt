@@ -2,6 +2,7 @@ package com.treno.app.data.repository
 
 import androidx.room.withTransaction
 import com.treno.app.data.db.TrenoDatabase
+import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
@@ -43,6 +44,8 @@ class TrenoRepository(private val database: TrenoDatabase) {
     val typeExercises: Flow<List<TypeExerciseEntity>> = dao.observeTypeExercises()
     val activeSession: Flow<SessionEntity?> = dao.observeActiveSession()
     val allSets: Flow<List<SetEntryEntity>> = dao.observeAllSets()
+    val allSessionExercises: Flow<List<SessionExerciseEntity>> = dao.observeAllSessionExercises()
+    val dayPresets: Flow<List<DayPresetEntity>> = dao.observeDayPresets()
 
     suspend fun initialize() = dao.ensureSeed()
 
@@ -285,13 +288,39 @@ class TrenoRepository(private val database: TrenoDatabase) {
         dao.observeSessionExercises(sessionId)
 
     /**
+     * Guarda la plantilla propia de un día de la semana: reemplaza la anterior (si existía)
+     * por la lista de ejercicios indicada, en ese orden. Se usará por defecto en las
+     * sesiones de ese día mientras exista.
+     */
+    suspend fun saveDayPreset(diaSemana: Int, exerciseIds: List<Long>) = database.withTransaction {
+        if (diaSemana !in 0..6) return@withTransaction
+        val existentes = dao.exercises().map { it.id }.toSet()
+        val validos = exerciseIds.distinct().filter { it in existentes }
+        dao.deleteDayPreset(diaSemana)
+        if (validos.isNotEmpty()) {
+            dao.insertDayPresets(
+                validos.mapIndexed { index, id ->
+                    DayPresetEntity(diaSemana = diaSemana, exerciseId = id, orden = index)
+                }
+            )
+        }
+    }
+
+    suspend fun deleteDayPreset(diaSemana: Int) {
+        dao.deleteDayPreset(diaSemana)
+    }
+
+    /**
      * Inicia una sesión para los tipos indicados. Si ya hay una sesión activa, la
      * devuelve tal cual para reanudarla (nunca se pierde lo registrado).
+     * [exerciseIds] nulo = plantilla recomendada (habituales del tipo); si viene una lista,
+     * se usan esos ejercicios de la biblioteca en ese orden (ejercicios personalizados).
      */
     suspend fun startSession(
         tipos: List<WorkoutType>,
         planDayId: Long? = null,
         inicioMillis: Long = System.currentTimeMillis(),
+        exerciseIds: List<Long>? = null,
     ): Long = database.withTransaction {
         val normalizados = normalizeWorkoutTypes(tipos).filter { it != WorkoutType.DESCANSO }
         if (normalizados.isEmpty()) return@withTransaction 0L
@@ -305,7 +334,13 @@ class TrenoRepository(private val database: TrenoDatabase) {
                 planDayId = planDayId,
             )
         )
-        val ejercicios = planSessionExercises(dao.exercises(), dao.typeExercises(), normalizados)
+        val biblioteca = dao.exercises()
+        val ejercicios = if (exerciseIds != null) {
+            val porId = biblioteca.associateBy { it.id }
+            exerciseIds.distinct().mapNotNull { porId[it] }
+        } else {
+            planSessionExercises(biblioteca, dao.typeExercises(), normalizados)
+        }
         ejercicios.forEachIndexed { index, ejercicio ->
             dao.insertSessionExercise(
                 SessionExerciseEntity(

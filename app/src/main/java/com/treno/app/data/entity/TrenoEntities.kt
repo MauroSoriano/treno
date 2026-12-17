@@ -63,6 +63,30 @@ data class TypeExerciseEntity(
 )
 
 /**
+ * Plantilla propia guardada para un día de la semana (0 = lunes … 6 = domingo).
+ * Por ejemplo, la selección de ejercicios de los jueves de pierna: se reutiliza en
+ * todas las sesiones que se inicien ese día mientras exista la plantilla.
+ */
+@Entity(
+    tableName = "day_presets",
+    primaryKeys = ["diaSemana", "exerciseId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ExerciseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["exerciseId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["exerciseId"])],
+)
+data class DayPresetEntity(
+    val diaSemana: Int,
+    val exerciseId: Long,
+    val orden: Int = 0,
+)
+
+/**
  * Un día del plan semanal. La fecha es epochDay (semana de lunes a domingo).
  * `tipos` admite varios tipos combinados (ej. Pecho + Brazos) o solo Descanso.
  */

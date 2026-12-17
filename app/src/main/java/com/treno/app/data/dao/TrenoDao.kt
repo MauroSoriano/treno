@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
@@ -80,6 +81,19 @@ interface TrenoDao {
 
     @Query("DELETE FROM type_exercises WHERE tipo = :tipo AND exerciseId = :exerciseId")
     suspend fun deleteTypeExercise(tipo: WorkoutType, exerciseId: Long)
+
+    // Plantillas propias por día de la semana (0 = lunes … 6 = domingo)
+    @Query("SELECT * FROM day_presets ORDER BY diaSemana, orden, exerciseId")
+    fun observeDayPresets(): Flow<List<DayPresetEntity>>
+
+    @Query("SELECT * FROM day_presets WHERE diaSemana = :diaSemana ORDER BY orden, exerciseId")
+    suspend fun dayPresets(diaSemana: Int): List<DayPresetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDayPresets(rows: List<DayPresetEntity>)
+
+    @Query("DELETE FROM day_presets WHERE diaSemana = :diaSemana")
+    suspend fun deleteDayPreset(diaSemana: Int)
 
     // Plan semanal (fechas en epochDay)
     @Query("SELECT * FROM plan_days WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha")
@@ -184,6 +198,9 @@ interface TrenoDao {
     // Ejercicios de la sesión (snapshot)
     @Query("SELECT * FROM session_exercises WHERE sessionId = :sessionId ORDER BY orden")
     fun observeSessionExercises(sessionId: Long): Flow<List<SessionExerciseEntity>>
+
+    @Query("SELECT * FROM session_exercises ORDER BY sessionId, orden")
+    fun observeAllSessionExercises(): Flow<List<SessionExerciseEntity>>
 
     @Query("SELECT * FROM session_exercises WHERE sessionId = :sessionId ORDER BY orden")
     suspend fun sessionExercises(sessionId: Long): List<SessionExerciseEntity>
