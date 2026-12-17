@@ -94,6 +94,54 @@ class SessionRulesTest {
     }
 
     @Test
+    fun recomendadosSeLimitanASeisEjerciciosEnUnaSolaSesion() {
+        val library = (1L..10L).map { id -> ex(id, "Pierna $id", WorkoutType.PIERNAS, orden = id.toInt()) }
+        val seleccion = library.mapIndexed { index, e -> TypeExerciseEntity(WorkoutType.PIERNAS, e.id, index) }
+        val resultado = planSessionExercises(library, seleccion, listOf(WorkoutType.PIERNAS))
+        assertEquals(6, resultado.size)
+        assertEquals(listOf("Pierna 1", "Pierna 2", "Pierna 3", "Pierna 4", "Pierna 5", "Pierna 6"), resultado.map { it.nombre })
+        // Sin selección de habituales también se limita (usa la biblioteca del tipo)
+        assertEquals(6, planSessionExercises(library, emptyList(), listOf(WorkoutType.PIERNAS)).size)
+    }
+
+    @Test
+    fun recomendadosRepartenElCupoEntreVariosTipos() {
+        val pecho = (1L..8L).map { id -> ex(id, "Pecho $id", WorkoutType.PECHO, orden = id.toInt()) }
+        val brazos = (11L..18L).map { id -> ex(id, "Brazos ${id - 10}", WorkoutType.BRAZOS, orden = id.toInt()) }
+        val library = brazos + pecho
+        val seleccion = pecho.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.PECHO, e.id, i) } +
+            brazos.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.BRAZOS, e.id, i) }
+        // El orden de entrada es Brazos + Pecho, pero la salida sigue el orden canónico (Pecho primero)
+        val resultado = planSessionExercises(
+            library,
+            seleccion,
+            listOf(WorkoutType.PECHO, WorkoutType.BRAZOS),
+        )
+        assertEquals(6, resultado.size)
+        assertEquals(
+            listOf("Pecho 1", "Pecho 2", "Pecho 3", "Brazos 1", "Brazos 2", "Brazos 3"),
+            resultado.map { it.nombre },
+        )
+        // Tres tipos: 2 cada uno
+        val core = (21L..24L).map { id -> ex(id, "Core ${id - 20}", WorkoutType.CORE, orden = id.toInt()) }
+        val tres = planSessionExercises(
+            library + core,
+            seleccion + core.mapIndexed { i, e -> TypeExerciseEntity(WorkoutType.CORE, e.id, i) },
+            listOf(WorkoutType.PECHO, WorkoutType.BRAZOS, WorkoutType.CORE),
+        )
+        assertEquals(6, tres.size)
+        assertEquals(listOf(2, 2, 2), tres.groupBy { it.tipo }.values.map { it.size })
+    }
+
+    @Test
+    fun tiposSinEjerciciosNoQuitanCupoAlResto() {
+        val library = (1L..8L).map { id -> ex(id, "Pierna $id", WorkoutType.PIERNAS, orden = id.toInt()) }
+        val resultado = planSessionExercises(library, emptyList(), listOf(WorkoutType.PECHO, WorkoutType.PIERNAS))
+        assertEquals(6, resultado.size)
+        assertTrue(resultado.all { it.tipo == WorkoutType.PIERNAS })
+    }
+
+    @Test
     fun descansoOTiposVaciosNoGeneranEjercicios() {
         val library = listOf(ex(1, "Press banca", WorkoutType.PECHO))
         assertTrue(planSessionExercises(library, emptyList(), listOf(WorkoutType.DESCANSO)).isEmpty())
