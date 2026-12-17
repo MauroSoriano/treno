@@ -1,11 +1,14 @@
 package com.treno.app.data.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.treno.app.data.model.AvailableUnits
+import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
+import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 
@@ -48,6 +51,8 @@ data class PlanDayEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val fecha: Long,
     val tipos: List<WorkoutType>,
+    @ColumnInfo(defaultValue = "'NORMAL'")
+    val estado: DayStatus = DayStatus.NORMAL,
     val notas: String = "",
     val plantillaId: Long? = null,
 )
@@ -104,4 +109,61 @@ data class SetEntryEntity(
     val calentamiento: Boolean = false,
     val rir: Int? = null,
     val notas: String = "",
+)
+
+/** Plan estándar: rutina base persistente que se puede editar y aplicar a cualquier semana. */
+@Entity(tableName = "standard_plans")
+data class StandardPlanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nombre: String,
+    val esPredeterminado: Boolean = false,
+)
+
+@Entity(
+    tableName = "standard_plan_days",
+    primaryKeys = ["planId", "diaSemana"],
+    foreignKeys = [
+        ForeignKey(
+            entity = StandardPlanEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["planId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["planId"])],
+)
+data class StandardPlanDayEntity(
+    val planId: Long,
+    val diaSemana: Int, // 0 = lunes … 6 = domingo
+    val tipos: List<WorkoutType>,
+)
+
+/**
+ * Resolución de un día de entrenamiento cubierto por un evento inesperado:
+ * SALTAR (queda "no entrenado por evento") o MOVER (se corre el plan 1 día).
+ * `snapshotBefore` guarda la semana previa para poder deshacer con exactitud.
+ */
+@Entity(
+    tableName = "event_resolutions",
+    foreignKeys = [
+        ForeignKey(
+            entity = UnexpectedEventEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["eventId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["fecha"]),
+        Index(value = ["eventId", "fecha"], unique = true),
+    ],
+)
+data class EventResolutionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val eventId: Long,
+    val fecha: Long,
+    val accion: EventAction,
+    val tiposAfectados: List<WorkoutType> = emptyList(),
+    val tiposSaltadosSinDia: List<WorkoutType> = emptyList(),
+    val snapshotBefore: String = "",
 )

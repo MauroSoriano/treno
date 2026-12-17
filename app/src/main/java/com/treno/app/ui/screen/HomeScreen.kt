@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.displayLabel
 import com.treno.app.ui.components.PillarCard
@@ -60,6 +61,7 @@ fun HomeScreen(
     objetivoSemanal: Int = 4,
     sesionesSemana: Int = 0,
     tiposHoy: List<WorkoutType> = emptyList(),
+    estadoHoy: DayStatus? = null,
     diaSemanaHoy: String = "",
 ) {
     val pillars = listOf(
@@ -135,11 +137,12 @@ fun HomeScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = when {
+                                estadoHoy == DayStatus.SALTADO_EVENTO -> "No entrenado por evento inesperado"
                                 tiposHoy.isEmpty() -> "Toca Plan para asignar tu entrenamiento"
                                 WorkoutType.DESCANSO in tiposHoy -> "Descanso planificado · la racha sigue"
                                 else -> "Entrenamiento planificado para hoy"
                             },
-                            color = TrenoMuted,
+                            color = if (estadoHoy == DayStatus.SALTADO_EVENTO) Amber else TrenoMuted,
                             fontSize = 13.sp,
                         )
                     }

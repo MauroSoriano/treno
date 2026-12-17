@@ -51,6 +51,18 @@ enum class Pillar(val label: String) {
     ENFOQUE("Enfoque"),
 }
 
+/** Estado de un día del plan. SALTADO_EVENTO = no entrenado por evento inesperado (neutro). */
+enum class DayStatus {
+    NORMAL,
+    SALTADO_EVENTO,
+}
+
+/** Qué hacer con un entrenamiento que cae en un día cubierto por un evento inesperado. */
+enum class EventAction(val label: String) {
+    SALTAR("Saltar entrenamiento"),
+    MOVER("Mover plan 1 día"),
+}
+
 fun WorkoutType.pillar(): Pillar = when (this) {
     WorkoutType.CARDIO -> Pillar.CARDIO
     WorkoutType.MOVILIDAD, WorkoutType.CORE -> Pillar.ENFOQUE

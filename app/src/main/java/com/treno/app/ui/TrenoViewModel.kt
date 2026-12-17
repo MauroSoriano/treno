@@ -7,6 +7,8 @@ import com.treno.app.TrenoApplication
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.StandardPlanDayEntity
+import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,6 +37,18 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         initialValue = emptyList(),
     )
 
+    val standardPlan: StateFlow<StandardPlanEntity?> = repository.standardPlan.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
+
+    val standardPlanDays: StateFlow<List<StandardPlanDayEntity>> = repository.standardPlanDays.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
     init {
         viewModelScope.launch { repository.initialize() }
     }
@@ -49,6 +63,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun events(desde: Long, hasta: Long) = repository.events(desde, hasta)
 
+    fun resolutions(desde: Long, hasta: Long) = repository.resolutions(desde, hasta)
+
     fun sets(sessionId: Long) = repository.sets(sessionId)
 
     fun setPlanDay(fecha: Long, tipos: List<WorkoutType>, notas: String = "") =
@@ -56,10 +72,28 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearPlanDay(fecha: Long) = viewModelScope.launch { repository.clearPlanDay(fecha) }
 
+    fun setStandardDay(diaSemana: Int, tipos: List<WorkoutType>) =
+        viewModelScope.launch { repository.setStandardDay(diaSemana, tipos) }
+
+    fun applyStandardToWeek(weekStart: Long) =
+        viewModelScope.launch { repository.applyStandardToWeek(weekStart) }
+
+    fun saveCurrentWeekAsStandard(weekStart: Long) =
+        viewModelScope.launch { repository.saveCurrentWeekAsStandard(weekStart) }
+
     fun addEvent(inicio: Long, fin: Long, motivo: String) =
         viewModelScope.launch { repository.addEvent(inicio, fin, motivo) }
 
     fun deleteEvent(id: Long) = viewModelScope.launch { repository.deleteEvent(id) }
+
+    fun skipEventDay(eventId: Long, fecha: Long) =
+        viewModelScope.launch { repository.skipEventDay(eventId, fecha) }
+
+    fun moveEventDay(eventId: Long, fecha: Long) =
+        viewModelScope.launch { repository.moveEventDay(eventId, fecha) }
+
+    fun undoResolution(resolutionId: Long) =
+        viewModelScope.launch { repository.undoResolution(resolutionId) }
 
     fun startSession(tipo: WorkoutType, planDayId: Long? = null): Unit {
         viewModelScope.launch { repository.startSession(tipo, planDayId) }

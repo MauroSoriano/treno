@@ -6,5 +6,5 @@ import com.treno.app.data.repository.TrenoRepository
 
 class TrenoApplication : Application() {
     val database: TrenoDatabase by lazy { TrenoDatabase.get(this) }
-    val repository: TrenoRepository by lazy { TrenoRepository(database.dao()) }
+    val repository: TrenoRepository by lazy { TrenoRepository(database) }
 }

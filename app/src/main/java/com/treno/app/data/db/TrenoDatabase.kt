@@ -8,11 +8,14 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.treno.app.data.dao.TrenoDao
+import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.entity.StandardPlanDayEntity
+import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
 
 @Database(
@@ -23,8 +26,11 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         UnexpectedEventEntity::class,
         SessionEntity::class,
         SetEntryEntity::class,
+        StandardPlanEntity::class,
+        StandardPlanDayEntity::class,
+        EventResolutionEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -58,13 +64,66 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v2 → v3: estado del día (saltado por evento), plan estándar persistente y
+         * resoluciones de eventos inesperados (saltar / mover 1 día).
+         */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `plan_days` ADD COLUMN `estado` TEXT NOT NULL DEFAULT 'NORMAL'"
+                )
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `standard_plans` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`esPredeterminado` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `standard_plan_days` (" +
+                        "`planId` INTEGER NOT NULL, " +
+                        "`diaSemana` INTEGER NOT NULL, " +
+                        "`tipos` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`planId`, `diaSemana`), " +
+                        "FOREIGN KEY(`planId`) REFERENCES `standard_plans`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_standard_plan_days_planId` " +
+                        "ON `standard_plan_days` (`planId`)"
+                )
+
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `event_resolutions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`eventId` INTEGER NOT NULL, " +
+                        "`fecha` INTEGER NOT NULL, " +
+                        "`accion` TEXT NOT NULL, " +
+                        "`tiposAfectados` TEXT NOT NULL, " +
+                        "`tiposSaltadosSinDia` TEXT NOT NULL, " +
+                        "`snapshotBefore` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`eventId`) REFERENCES `unexpected_events`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_event_resolutions_fecha` " +
+                        "ON `event_resolutions` (`fecha`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_event_resolutions_eventId_fecha` " +
+                        "ON `event_resolutions` (`eventId`, `fecha`)"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 TrenoDatabase::class.java,
                 "treno.db",
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }

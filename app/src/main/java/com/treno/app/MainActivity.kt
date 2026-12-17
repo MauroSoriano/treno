@@ -106,6 +106,8 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     val profile by viewModel.profile.collectAsState()
     val exercises by viewModel.exercises.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
+    val standardPlan by viewModel.standardPlan.collectAsState()
+    val standardPlanDays by viewModel.standardPlanDays.collectAsState()
     val weekStart = remember {
         LocalDate.now().with(DayOfWeek.MONDAY)
             .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -118,6 +120,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
         viewModel.planWeek(hoy.toEpochDay(), hoy.toEpochDay())
     }.collectAsState(initial = emptyList())
     val tiposHoy = planHoy.firstOrNull()?.tipos ?: emptyList()
+    val estadoHoy = planHoy.firstOrNull()?.estado
 
     Scaffold(
         containerColor = TrenoBg,
@@ -186,6 +189,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     objetivoSemanal = profile?.weeklyGoal ?: 4,
                     sesionesSemana = sesionesSemana,
                     tiposHoy = tiposHoy,
+                    estadoHoy = estadoHoy,
                     diaSemanaHoy = hoy.dayOfWeek
                         .getDisplayName(TextStyle.FULL, esLocale)
                         .uppercase(esLocale),
@@ -195,10 +199,19 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                 PlanScreen(
                     planWeek = viewModel::planWeek,
                     events = viewModel::events,
+                    resolutions = viewModel::resolutions,
+                    standardPlan = standardPlan,
+                    standardDays = standardPlanDays,
                     onSetDay = { fecha, tipos -> viewModel.setPlanDay(fecha, tipos) },
                     onClearDay = { fecha -> viewModel.clearPlanDay(fecha) },
                     onAddEvent = { inicio, fin, motivo -> viewModel.addEvent(inicio, fin, motivo) },
                     onDeleteEvent = { id -> viewModel.deleteEvent(id) },
+                    onSkipEventDay = { eventId, fecha -> viewModel.skipEventDay(eventId, fecha) },
+                    onMoveEventDay = { eventId, fecha -> viewModel.moveEventDay(eventId, fecha) },
+                    onUndoResolution = { id -> viewModel.undoResolution(id) },
+                    onSetStandardDay = { dia, tipos -> viewModel.setStandardDay(dia, tipos) },
+                    onApplyStandard = { weekStart -> viewModel.applyStandardToWeek(weekStart) },
+                    onSaveCurrentWeekAsStandard = { weekStart -> viewModel.saveCurrentWeekAsStandard(weekStart) },
                 )
             }
             composable(TrenoDestination.Entrenar.route) {

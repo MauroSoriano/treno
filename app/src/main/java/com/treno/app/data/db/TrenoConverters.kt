@@ -2,7 +2,9 @@ package com.treno.app.data.db
 
 import androidx.room.TypeConverter
 import com.treno.app.data.model.AvailableUnits
+import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
+import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 
@@ -39,4 +41,16 @@ class TrenoConverters {
     @TypeConverter
     fun namesToWorkoutTypes(value: String): List<WorkoutType> =
         if (value.isBlank()) emptyList() else value.split(",").map { WorkoutType.valueOf(it) }
+
+    @TypeConverter
+    fun dayStatusToName(value: DayStatus): String = value.name
+
+    @TypeConverter
+    fun nameToDayStatus(value: String): DayStatus = DayStatus.valueOf(value)
+
+    @TypeConverter
+    fun eventActionToName(value: EventAction): String = value.name
+
+    @TypeConverter
+    fun nameToEventAction(value: String): EventAction = EventAction.valueOf(value)
 }

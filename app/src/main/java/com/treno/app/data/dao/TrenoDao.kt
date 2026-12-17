@@ -5,13 +5,17 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.entity.StandardPlanDayEntity
+import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
 import com.treno.app.data.seed.ExerciseSeed
+import com.treno.app.data.seed.StandardPlanSeed
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -46,6 +50,9 @@ interface TrenoDao {
     @Query("SELECT * FROM plan_days WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha")
     fun observePlanDays(desde: Long, hasta: Long): Flow<List<PlanDayEntity>>
 
+    @Query("SELECT * FROM plan_days WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha")
+    suspend fun planDaysBetween(desde: Long, hasta: Long): List<PlanDayEntity>
+
     @Query("SELECT * FROM plan_days WHERE fecha = :fecha")
     suspend fun planDay(fecha: Long): PlanDayEntity?
 
@@ -54,6 +61,34 @@ interface TrenoDao {
 
     @Query("DELETE FROM plan_days WHERE fecha = :fecha")
     suspend fun deletePlanDay(fecha: Long)
+
+    @Query("DELETE FROM plan_days WHERE fecha BETWEEN :desde AND :hasta")
+    suspend fun deletePlanDaysBetween(desde: Long, hasta: Long)
+
+    // Plan estándar (rutina base persistente)
+    @Query("SELECT * FROM standard_plans ORDER BY id LIMIT 1")
+    fun observeStandardPlan(): Flow<StandardPlanEntity?>
+
+    @Query("SELECT * FROM standard_plans ORDER BY id LIMIT 1")
+    suspend fun standardPlan(): StandardPlanEntity?
+
+    @Query("SELECT COUNT(*) FROM standard_plans")
+    suspend fun standardPlanCount(): Int
+
+    @Insert
+    suspend fun insertStandardPlan(plan: StandardPlanEntity): Long
+
+    @Query("SELECT * FROM standard_plan_days ORDER BY diaSemana")
+    fun observeStandardPlanDays(): Flow<List<StandardPlanDayEntity>>
+
+    @Query("SELECT * FROM standard_plan_days WHERE planId = :planId ORDER BY diaSemana")
+    suspend fun standardPlanDays(planId: Long): List<StandardPlanDayEntity>
+
+    @Upsert
+    suspend fun upsertStandardPlanDay(day: StandardPlanDayEntity)
+
+    @Query("DELETE FROM standard_plan_days WHERE planId = :planId AND diaSemana = :diaSemana")
+    suspend fun deleteStandardPlanDay(planId: Long, diaSemana: Int)
 
     // Eventos inesperados
     @Query(
@@ -66,6 +101,28 @@ interface TrenoDao {
 
     @Query("DELETE FROM unexpected_events WHERE id = :id")
     suspend fun deleteEvent(id: Long)
+
+    // Resoluciones de eventos
+    @Query("SELECT * FROM event_resolutions WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha, id")
+    fun observeResolutions(desde: Long, hasta: Long): Flow<List<EventResolutionEntity>>
+
+    @Query("SELECT * FROM event_resolutions WHERE id = :id")
+    suspend fun resolution(id: Long): EventResolutionEntity?
+
+    @Query("SELECT * FROM event_resolutions WHERE eventId = :eventId ORDER BY id DESC")
+    suspend fun resolutionsForEvent(eventId: Long): List<EventResolutionEntity>
+
+    @Query("SELECT * FROM event_resolutions WHERE eventId = :eventId AND fecha = :fecha")
+    suspend fun resolutionFor(eventId: Long, fecha: Long): EventResolutionEntity?
+
+    @Upsert
+    suspend fun upsertResolution(resolution: EventResolutionEntity): Long
+
+    @Query("DELETE FROM event_resolutions WHERE id = :id")
+    suspend fun deleteResolution(id: Long)
+
+    @Query("DELETE FROM event_resolutions WHERE fecha BETWEEN :desde AND :hasta")
+    suspend fun deleteResolutionsBetween(desde: Long, hasta: Long)
 
     // Sesiones y series
     @Query("SELECT * FROM sessions ORDER BY inicioMillis DESC")
@@ -92,10 +149,23 @@ interface TrenoDao {
     @Query("DELETE FROM set_entries WHERE sessionId = :sessionId")
     suspend fun deleteSets(sessionId: Long)
 
-    /** Primera ejecución: perfil por defecto y catálogo inicial. Idempotente. */
+    /** Primera ejecución: perfil por defecto, catálogo inicial y plan estándar. Idempotente. */
     @Transaction
     suspend fun ensureSeed() {
         if (exerciseCount() == 0) insertExercises(ExerciseSeed.seedList())
         if (profile() == null) upsertProfile(ProfileEntity())
+        if (standardPlanCount() == 0) {
+            val planId = insertStandardPlan(
+                StandardPlanEntity(nombre = StandardPlanSeed.DEFAULT_NAME, esPredeterminado = true)
+            )
+            insertStandardPlanDays(
+                StandardPlanSeed.defaultDays().map { (dia, tipos) ->
+                    StandardPlanDayEntity(planId = planId, diaSemana = dia, tipos = tipos)
+                }
+            )
+        }
     }
+
+    @Insert
+    suspend fun insertStandardPlanDays(days: List<StandardPlanDayEntity>)
 }
