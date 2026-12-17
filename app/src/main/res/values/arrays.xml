@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Frases que el Asistente asocia al parámetro exercise.name de START_EXERCISE para Treno.
+      Si el usuario dice otra cosa, el valor llega tal cual y la app usa el plan de hoy.
+    -->
+    <string-array name="workout_synonyms">
+        <item>entrenamiento</item>
+        <item>entrenamiento de hoy</item>
+        <item>mi entrenamiento</item>
+        <item>mi entrenamiento de hoy</item>
+        <item>sesión de entrenamiento</item>
+        <item>sesión de hoy</item>
+        <item>entrenar</item>
+        <item>entrenar hoy</item>
+        <item>rutina</item>
+        <item>entrenamiento de piernas</item>
+        <item>entrenamiento de pecho</item>
+        <item>entrenamiento de espalda</item>
+        <item>entrenamiento de hombros</item>
+        <item>entrenamiento de brazos</item>
+        <item>entrenamiento de core</item>
+        <item>entrenamiento de cuerpo completo</item>
+        <item>cardio</item>
+        <item>movilidad</item>
+    </string-array>
+</resources>

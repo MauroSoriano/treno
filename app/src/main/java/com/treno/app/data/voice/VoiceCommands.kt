@@ -171,7 +171,12 @@ private fun parseNumberWords(tokens: List<String>, start: Int): Pair<Double?, In
 
 // ---- Reconocimiento de tipos de entrenamiento ----
 
-private fun extractWorkoutTypes(frase: String): List<WorkoutType> {
+/**
+ * Detecta tipos de entrenamiento mencionados en un texto (normalizado o no): «piernas»,
+ * «pecho y brazos», «cuerpo completo», «correr», «yoga»… Sin duplicados y en orden canónico.
+ */
+fun workoutTypesInText(texto: String): List<WorkoutType> {
+    val frase = normalizeVoiceText(texto).replace(",", " ")
     val encontrados = mutableSetOf<WorkoutType>()
     if (frase.contains("cuerpo completo")) encontrados += WorkoutType.CUERPO_COMPLETO
     val tokens = frase.split(" ")
@@ -183,8 +188,10 @@ private fun extractWorkoutTypes(frase: String): List<WorkoutType> {
             "hombro", "hombros" -> encontrados += WorkoutType.HOMBROS
             "brazo", "brazos" -> encontrados += WorkoutType.BRAZOS
             "core", "abdominales", "abdomen" -> encontrados += WorkoutType.CORE
-            "cardio", "aerobico", "aerobica" -> encontrados += WorkoutType.CARDIO
-            "movilidad", "estiramientos", "estiramiento" -> encontrados += WorkoutType.MOVILIDAD
+            "cardio", "aerobico", "aerobica", "correr", "caminar", "bici", "bicicleta", "ciclismo" ->
+                encontrados += WorkoutType.CARDIO
+            "movilidad", "estiramientos", "estiramiento", "yoga", "stretching" ->
+                encontrados += WorkoutType.MOVILIDAD
         }
     }
     return WorkoutType.entries.filter { it in encontrados }
@@ -214,7 +221,7 @@ fun parseVoiceCommands(
         if (Regex("\\b(ayuda|comandos|que puedo decir)\\b").containsMatchIn(frase)) {
             return listOf(VoiceCommand.Help)
         }
-        val tipos = extractWorkoutTypes(frase)
+        val tipos = workoutTypesInText(frase)
         val triggers = Regex("\\b(empezar|empieza|empezamos|iniciar|inicia|comenzar|comienza|entrenar|entrenemos)\\b")
         val tieneDisparador = triggers.containsMatchIn(frase)
         val mencionaEntreno = Regex("\\b(entrenamiento|sesion|rutina|workout|entrenar)\\b").containsMatchIn(frase)

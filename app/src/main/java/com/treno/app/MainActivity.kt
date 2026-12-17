@@ -1,5 +1,6 @@
 ﻿package com.treno.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
@@ -50,6 +51,8 @@ import com.treno.app.data.progress.pillarXpForSets
 import com.treno.app.data.progress.recentSessions
 import com.treno.app.data.progress.weekVolumeKg
 import com.treno.app.data.progress.weeklyStreak
+import com.treno.app.data.voice.AssistantStartRequest
+import com.treno.app.data.voice.parseAssistantStart
 import com.treno.app.ui.TrenoViewModel
 import com.treno.app.ui.components.StartWorkoutDialog
 import com.treno.app.ui.components.StartWorkoutRequest
@@ -73,14 +76,19 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val EJERCICIOS_ROUTE = "ejercicios"
 
 class MainActivity : ComponentActivity() {
+    /** Petición de inicio venida del Asistente (App Actions) o del atajo/deep link. */
+    private val pendingAssistantStart = MutableStateFlow<AssistantStartRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleAssistantIntent(intent)
         val viewModel: TrenoViewModel = ViewModelProvider(this)[TrenoViewModel::class.java]
         setContent {
             TrenoTheme {
@@ -89,8 +97,13 @@ class MainActivity : ComponentActivity() {
                     delay(900)
                     showSplash = false
                 }
+                val assistantStart by pendingAssistantStart.collectAsState()
                 Box(Modifier.fillMaxSize()) {
-                    TrenoApp(viewModel)
+                    TrenoApp(
+                        viewModel = viewModel,
+                        assistantStart = assistantStart,
+                        onAssistantStartHandled = { pendingAssistantStart.value = null },
+                    )
                     if (showSplash) {
                         Box(
                             modifier = Modifier
@@ -110,10 +123,36 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAssistantIntent(intent)
+    }
+
+    /**
+     * Detecta aperturas con intención de entrenar: App Actions del Asistente
+     * (`exerciseType` / `feature`), deep link `treno://entrenar/...` o acción propia.
+     */
+    private fun handleAssistantIntent(intent: Intent?) {
+        intent ?: return
+        val pedido = parseAssistantStart(
+            action = intent.action,
+            exerciseName = intent.getStringExtra("exerciseType") ?: intent.getStringExtra("exercise_name"),
+            feature = intent.getStringExtra("feature"),
+            data = intent.dataString,
+            extraTipos = intent.getStringExtra("tipos"),
+        ) ?: return
+        pendingAssistantStart.value = pedido
+    }
 }
 
 @Composable
-fun TrenoApp(viewModel: TrenoViewModel) {
+fun TrenoApp(
+    viewModel: TrenoViewModel,
+    assistantStart: AssistantStartRequest? = null,
+    onAssistantStartHandled: () -> Unit = {},
+) {
     val profileState by viewModel.profile.collectAsState()
     val profile = profileState
 
@@ -207,6 +246,28 @@ fun TrenoApp(viewModel: TrenoViewModel) {
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    // Inicio pedido desde el Asistente de Google / atajo / deep link: abre Entrenar y
+    // arranca la sesión recomendada (de hoy o del tipo que se haya pedido).
+    LaunchedEffect(assistantStart, profileState?.onboardingDone, planSemana) {
+        val pedido = assistantStart ?: return@LaunchedEffect
+        val perfil = profileState
+        if (perfil == null || !perfil.onboardingDone) return@LaunchedEffect
+        // Pequeña espera para que el plan de la semana esté cargado en arranques en frío;
+        // si llega antes de tiempo, el cambio de planSemana reinicia este efecto.
+        delay(350)
+        val tiposHoyActivos = tiposHoy.filter { it != WorkoutType.DESCANSO }
+        val tipos = pedido.tipos.ifEmpty { tiposHoyActivos }
+        if (tipos.isNotEmpty()) {
+            viewModel.startSession(
+                tipos,
+                if (pedido.tipos.isEmpty()) planHoy.firstOrNull()?.id else null,
+                null,
+            )
+        }
+        navigateToTrain()
+        onAssistantStartHandled()
     }
 
     Scaffold(

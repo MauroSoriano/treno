@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Treno</string>
+    <string name="shortcut_workout_short">Entrenamiento de hoy</string>
+    <string name="shortcut_workout_long">Empezar el entrenamiento de hoy</string>
 </resources>

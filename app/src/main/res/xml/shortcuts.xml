@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      App Actions para el Asistente de Google:
+      «Hey Google, inicia mi entrenamiento con Treno» / «iniciemos el entrenamiento de hoy»
+      abre Treno y arranca la sesión recomendada de hoy (o del tipo indicado en exercise.name).
+    -->
+    <capability android:name="actions.intent.START_EXERCISE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.treno.app"
+            android:targetClass="com.treno.app.MainActivity">
+            <parameter
+                android:name="exercise.name"
+                android:key="exerciseType"
+                android:required="false" />
+        </intent>
+    </capability>
+
+    <!-- «Hey Google, abre el entrenamiento en Treno» -->
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.treno.app"
+            android:targetClass="com.treno.app.MainActivity">
+            <parameter
+                android:name="feature"
+                android:key="feature"
+                android:required="false" />
+        </intent>
+    </capability>
+
+    <!-- Atajo estático: mantener pulsado el icono de Treno → «Entrenamiento de hoy» -->
+    <shortcut
+        android:shortcutId="entrenamiento_hoy"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_workout_short"
+        android:shortcutLongLabel="@string/shortcut_workout_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="treno://entrenar/hoy"
+            android:targetPackage="com.treno.app"
+            android:targetClass="com.treno.app.MainActivity" />
+        <capability-binding android:key="actions.intent.START_EXERCISE">
+            <parameter-binding
+                android:key="exercise.name"
+                android:value="@array/workout_synonyms" />
+        </capability-binding>
+    </shortcut>
+</shortcuts>
