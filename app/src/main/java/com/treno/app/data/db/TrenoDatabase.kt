@@ -38,7 +38,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         DayPresetEntity::class,
         BodyEntryEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -266,6 +266,16 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v10 → v11: el onboarding guiado se añade después; las instalaciones que ya estaban
+         * en uso se marcan como completadas para no interrumpir al usuario. Sin cambios de esquema.
+         */
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE `profile` SET `onboardingDone` = 1")
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -275,7 +285,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                 .addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                    MIGRATION_9_10,
+                    MIGRATION_9_10, MIGRATION_10_11,
                 )
                 .build()
                 .also { instance = it }

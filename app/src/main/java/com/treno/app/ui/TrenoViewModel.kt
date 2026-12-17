@@ -239,7 +239,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setWeeklyGoal(goal: Int) = viewModelScope.launch { repository.setWeeklyGoal(goal) }
 
-    fun completeOnboarding() = viewModelScope.launch { repository.completeOnboarding() }
+    fun completeOnboarding(nombre: String, weeklyGoal: Int, weightUnit: WeightUnit) =
+        viewModelScope.launch { repository.completeOnboarding(nombre, weeklyGoal, weightUnit) }
 
     fun updateName(nombre: String) = viewModelScope.launch { repository.setProfileName(nombre) }
 

@@ -56,6 +56,7 @@ import com.treno.app.ui.components.StartWorkoutRequest
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
+import com.treno.app.ui.screen.OnboardingScreen
 import com.treno.app.ui.screen.PlanScreen
 import com.treno.app.ui.screen.ProfileScreen
 import com.treno.app.ui.screen.ProgressScreen
@@ -113,11 +114,27 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun TrenoApp(viewModel: TrenoViewModel) {
+    val profileState by viewModel.profile.collectAsState()
+    val profile = profileState
+
+    // Primera vez: bienvenida en 3 pasos antes de entrar a la app.
+    if (profile != null && !profile.onboardingDone) {
+        OnboardingScreen(
+            initialName = profile.nombre,
+            initialGoal = profile.weeklyGoal,
+            initialUnit = profile.weightUnit,
+            onFinish = { nombre, objetivo, unidad ->
+                viewModel.completeOnboarding(nombre, objetivo, unidad)
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
 
-    val profile by viewModel.profile.collectAsState()
     val exercises by viewModel.exercises.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
     val standardPlan by viewModel.standardPlan.collectAsState()

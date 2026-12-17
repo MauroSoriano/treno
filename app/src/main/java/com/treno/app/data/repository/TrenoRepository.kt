@@ -125,9 +125,21 @@ class TrenoRepository(private val database: TrenoDatabase) {
         dao.upsertProfile(current.copy(weeklyGoal = goal.coerceIn(1, 7)))
     }
 
-    suspend fun completeOnboarding() {
+    /** Cierra el onboarding guardando nombre, objetivo semanal y unidad elegidos. */
+    suspend fun completeOnboarding(
+        nombre: String = "",
+        weeklyGoal: Int = 4,
+        weightUnit: WeightUnit = WeightUnit.KG,
+    ) {
         val current = dao.profile() ?: ProfileEntity()
-        dao.upsertProfile(current.copy(onboardingDone = true))
+        dao.upsertProfile(
+            current.copy(
+                nombre = nombre.trim().take(40),
+                weeklyGoal = weeklyGoal.coerceIn(1, 7),
+                weightUnit = weightUnit,
+                onboardingDone = true,
+            )
+        )
     }
 
     /** Nombre visible del usuario (máx. 40 caracteres, sin espacios sobrantes). */

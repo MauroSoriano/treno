@@ -136,9 +136,13 @@ Todos se construyen en la Fase 0 y se documentan en una pantalla **Galería de c
 
 ### 4.1 Onboarding y perfil
 
-- Nombre, avatar, sexo, fecha de nacimiento, altura, peso, objetivo (ganar músculo / perder grasa / mantener), experiencia y **objetivo semanal (4 por defecto, editable)**.
-- Selección de unidades **kg / lb**.
-- 3 pasos, todo editable después.
+- **Onboarding guiado en 3 pasos** para instalaciones nuevas (pantalla completa oscura con barra de progreso y “PASO X DE 3”):
+  1. **Nombre** (opcional; vacío → «Atleta») con pinceladas de qué hace Treno.
+  2. **Objetivo semanal** 1–7 (por defecto 4) con botones −/+, número grande y selector 1–7; referencia OMS (2 días de fuerza, 150 min de cardio).
+  3. **Unidades** kg / lb en tarjetas seleccionables, explicando la conversión automática.
+  - Botones Atrás/Continuar/Empezar; al terminar guarda nombre, objetivo, unidad y `onboardingDone = true` y entra en Inicio.
+- Las instalaciones que ya estaban en uso se marcan como completadas en la migración v10→v11 (`UPDATE profile SET onboardingDone = 1`), así no se interrumpe a quien ya usaba la app.
+- Resto de datos del perfil editables después en Perfil: nombre, unidad, objetivo semanal, recordatorios, datos corporales y backup.
 - **Aceptación:** onboarding < 90 s; cambiar unidades actualiza toda la app; los datos persisten tras reiniciar.
 
 ### 4.2 Inicio (dashboard)
