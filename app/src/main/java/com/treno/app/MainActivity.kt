@@ -129,6 +129,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     val allSets by viewModel.allSets.collectAsState()
     val allSessionExercises by viewModel.allSessionExercises.collectAsState()
     val dayPresets by viewModel.dayPresets.collectAsState()
+    val dataMessage by viewModel.dataMessage.collectAsState()
     val weekStart = remember {
         LocalDate.now().with(DayOfWeek.MONDAY)
             .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -353,6 +354,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     onFinishSession = { id, notas -> viewModel.finishSession(id, notas) },
                     onDiscardSession = { id -> viewModel.discardSession(id) },
                     onDeleteSession = { id -> viewModel.deleteSession(id) },
+                    avisoDescanso = profile?.avisoDescanso ?: true,
                 )
             }
             composable(TrenoDestination.Progreso.route) {
@@ -383,6 +385,17 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                         viewModel.updateBodyData(pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg)
                     },
                     onSaveName = { nombre -> viewModel.updateName(nombre) },
+                    onChangeReminder = { activo, hora, minuto ->
+                        viewModel.setReminder(activo, hora, minuto)
+                    },
+                    onChangeRestAlert = { activo -> viewModel.setRestAlert(activo) },
+                    backupMessage = dataMessage,
+                    onExportJson = { uri -> viewModel.exportBackupJson(uri) },
+                    onExportCsv = { uri -> viewModel.exportBackupCsv(uri) },
+                    onImportJson = { uri -> viewModel.importBackupJson(uri) },
+                    onRestoreLocal = { viewModel.restoreLatestLocalBackup() },
+                    onDeleteAllData = { viewModel.deleteAllData() },
+                    onClearBackupMessage = { viewModel.clearDataMessage() },
                 )
             }
             composable(EJERCICIOS_ROUTE) {

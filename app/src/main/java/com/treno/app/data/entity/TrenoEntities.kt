@@ -32,6 +32,14 @@ data class ProfileEntity(
     val sexo: Sexo? = null,
     val grasaCorporalPct: Double? = null,
     val masaMuscularKg: Double? = null,
+    @ColumnInfo(defaultValue = "0")
+    val recordatorioActivo: Boolean = false,
+    @ColumnInfo(defaultValue = "20")
+    val recordatorioHora: Int = 20,
+    @ColumnInfo(defaultValue = "0")
+    val recordatorioMinuto: Int = 0,
+    @ColumnInfo(defaultValue = "1")
+    val avisoDescanso: Boolean = true,
 )
 
 /** Biblioteca de ejercicios: seed + ejercicios creados por el usuario. */

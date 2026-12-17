@@ -1,6 +1,9 @@
 package com.treno.app.data.repository
 
 import androidx.room.withTransaction
+import com.treno.app.data.backup.BackupCodec
+import com.treno.app.data.backup.BackupData
+import com.treno.app.data.backup.LocalBackupStore
 import com.treno.app.data.db.TrenoDatabase
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
@@ -31,7 +34,10 @@ import com.treno.app.data.plan.shiftWeekForEvent
 import com.treno.app.data.plan.weekMonday
 import com.treno.app.data.session.nextSetNumber
 import com.treno.app.data.session.planSessionExercises
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /** Capa única de acceso a datos locales: la UI no habla directamente con Room. */
 class TrenoRepository(private val database: TrenoDatabase) {
@@ -117,6 +123,24 @@ class TrenoRepository(private val database: TrenoDatabase) {
     suspend fun setProfileName(nombre: String) {
         val current = dao.profile() ?: ProfileEntity()
         dao.upsertProfile(current.copy(nombre = nombre.trim().take(40)))
+    }
+
+    /** Activa/desactiva y fija la hora del recordatorio diario (0–23 / 0–59). */
+    suspend fun setReminder(activo: Boolean, hora: Int, minuto: Int) {
+        val current = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(
+            current.copy(
+                recordatorioActivo = activo,
+                recordatorioHora = hora.coerceIn(0, 23),
+                recordatorioMinuto = minuto.coerceIn(0, 59),
+            )
+        )
+    }
+
+    /** Activa/desactiva el aviso (sonido, vibración y notificación) al terminar el descanso. */
+    suspend fun setRestAlert(activo: Boolean) {
+        val current = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(current.copy(avisoDescanso = activo))
     }
 
     /** Guarda los datos corporales opcionales (con rangos razonables; fuera de rango se ignora). */
@@ -547,4 +571,84 @@ class TrenoRepository(private val database: TrenoDatabase) {
     suspend fun deleteSession(sessionId: Long) = discardSession(sessionId)
 
     suspend fun saveSet(set: SetEntryEntity): Long = dao.upsertSet(set)
+
+    // ---- Backup, exportación, importación y borrado total ----
+
+    suspend fun exportBackupData(): BackupData = BackupData(
+        profile = dao.profile(),
+        exercises = dao.exercises(),
+        typeExercises = dao.typeExercises(),
+        dayPresets = dao.allDayPresets(),
+        planDays = dao.allPlanDays(),
+        standardPlans = dao.allStandardPlans(),
+        standardPlanDays = dao.allStandardPlanDays(),
+        events = dao.allEvents(),
+        resolutions = dao.allResolutions(),
+        sessions = dao.allSessions(),
+        sessionExercises = dao.allSessionExercises(),
+        sets = dao.allSets(),
+    )
+
+    suspend fun exportBackupJson(): String = BackupCodec.encode(exportBackupData())
+
+    suspend fun exportBackupCsv(): String {
+        val data = exportBackupData()
+        return BackupCodec.encodeCsv(data.sessions, data.sessionExercises, data.sets)
+    }
+
+    /**
+     * Restaura un backup completo: vacía las tablas y las rellena conservando ids. Si el
+     * backup viniera sin perfil o sin plan estándar, `ensureSeed` completa lo mínimo.
+     */
+    suspend fun importBackup(data: BackupData) = database.withTransaction {
+        deleteAllTables()
+        if (data.exercises.isNotEmpty()) dao.insertExercisesRaw(data.exercises)
+        if (data.typeExercises.isNotEmpty()) dao.insertTypeExercisesRaw(data.typeExercises)
+        if (data.dayPresets.isNotEmpty()) dao.insertDayPresetsRaw(data.dayPresets)
+        if (data.standardPlans.isNotEmpty()) dao.insertStandardPlans(data.standardPlans)
+        if (data.standardPlanDays.isNotEmpty()) dao.insertStandardPlanDaysRaw(data.standardPlanDays)
+        if (data.planDays.isNotEmpty()) dao.insertPlanDays(data.planDays)
+        if (data.events.isNotEmpty()) dao.insertEvents(data.events)
+        if (data.resolutions.isNotEmpty()) dao.insertResolutions(data.resolutions)
+        if (data.sessions.isNotEmpty()) dao.insertSessions(data.sessions)
+        if (data.sessionExercises.isNotEmpty()) dao.insertSessionExercisesRaw(data.sessionExercises)
+        if (data.sets.isNotEmpty()) dao.insertSets(data.sets)
+        data.profile?.let { dao.insertProfiles(listOf(it)) }
+        dao.ensureSeed()
+    }
+
+    /** Borra todos los datos del usuario y deja la app como recién instalada (con el catálogo base). */
+    suspend fun deleteAllData() = database.withTransaction {
+        deleteAllTables()
+        dao.ensureSeed()
+    }
+
+    private suspend fun deleteAllTables() {
+        dao.deleteAllSets()
+        dao.deleteAllSessionExercises()
+        dao.deleteAllSessions()
+        dao.deleteAllResolutions()
+        dao.deleteAllEvents()
+        dao.deleteAllDayPresets()
+        dao.deleteAllTypeExercises()
+        dao.deleteAllPlanDays()
+        dao.deleteAllStandardPlanDays()
+        dao.deleteAllStandardPlans()
+        dao.deleteAllExercises()
+        dao.deleteAllProfiles()
+    }
+
+    /** Escribe la copia local automática del día (una por día) en el almacenamiento interno. */
+    suspend fun ensureDailyLocalBackup(filesDir: File): Boolean = withContext(Dispatchers.IO) {
+        val json = exportBackupJson()
+        LocalBackupStore.writeDailyIfNeeded(filesDir, json)
+    }
+
+    suspend fun latestLocalBackupJson(filesDir: File): String? = withContext(Dispatchers.IO) {
+        LocalBackupStore.latestBackup(filesDir)?.readText(Charsets.UTF_8)
+    }
+
+    fun clearLocalBackups(filesDir: File) {
+        LocalBackupStore.clear(filesDir)
+    }
 }

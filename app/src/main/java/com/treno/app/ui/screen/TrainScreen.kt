@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,6 +81,7 @@ import com.treno.app.data.library.filterExercises
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.displayLabel
+import com.treno.app.data.reminder.ReminderScheduler
 import com.treno.app.data.session.exercisesWithSets
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatRest
@@ -147,6 +149,7 @@ fun TrainScreen(
     onFinishSession: (Long, String) -> Unit,
     onDiscardSession: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit = {},
+    avisoDescanso: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     if (activeSession == null) {
@@ -184,6 +187,7 @@ fun TrainScreen(
             onMoveSet = onMoveSet,
             onFinishSession = onFinishSession,
             onDiscardSession = onDiscardSession,
+            avisoDescanso = avisoDescanso,
             modifier = modifier,
         )
     }
@@ -594,6 +598,7 @@ private fun LiveSessionContent(
     onMoveSet: (Long, Int) -> Unit,
     onFinishSession: (Long, String) -> Unit,
     onDiscardSession: (Long) -> Unit,
+    avisoDescanso: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -601,6 +606,23 @@ private fun LiveSessionContent(
         while (true) {
             now = System.currentTimeMillis()
             delay(1000)
+        }
+    }
+
+    // Aviso al terminar el descanso: solo cuando el contador llega a cero estando en la app
+    // (no si la sesión se reabre mucho después con el descanso ya vencido).
+    val context = LocalContext.current
+    val descansosAvisados = remember(session.id) { mutableSetOf<Long>() }
+    LaunchedEffect(now) {
+        if (!avisoDescanso) return@LaunchedEffect
+        sessionExercises.forEach { ejercicio ->
+            val hasta = ejercicio.descansoHastaMillis ?: return@forEach
+            if (restRemainingSeconds(hasta, now) == 0 &&
+                now - hasta in 0..2000L &&
+                descansosAvisados.add(ejercicio.id)
+            ) {
+                ReminderScheduler.notifyRestFinished(context, ejercicio.nombre)
+            }
         }
     }
 

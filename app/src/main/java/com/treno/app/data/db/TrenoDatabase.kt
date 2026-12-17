@@ -36,7 +36,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         SessionExerciseEntity::class,
         DayPresetEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -222,6 +222,16 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v8 → v9: ajustes de recordatorio diario y aviso de fin de descanso. */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `recordatorioActivo` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `recordatorioHora` INTEGER NOT NULL DEFAULT 20")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `recordatorioMinuto` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `avisoDescanso` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -230,7 +240,7 @@ abstract class TrenoDatabase : RoomDatabase() {
             )
                 .addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                    MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+                    MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                 )
                 .build()
                 .also { instance = it }

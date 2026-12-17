@@ -1,0 +1,435 @@
+package com.treno.app.data.backup
+
+import com.treno.app.data.entity.DayPresetEntity
+import com.treno.app.data.entity.EventResolutionEntity
+import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.PlanDayEntity
+import com.treno.app.data.entity.ProfileEntity
+import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.SessionExerciseEntity
+import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.entity.StandardPlanDayEntity
+import com.treno.app.data.entity.StandardPlanEntity
+import com.treno.app.data.entity.TypeExerciseEntity
+import com.treno.app.data.entity.UnexpectedEventEntity
+import com.treno.app.data.model.AvailableUnits
+import com.treno.app.data.model.DayStatus
+import com.treno.app.data.model.Equipment
+import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.model.WorkoutType
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Todo el contenido de la base de datos local, listo para exportar o importar. */
+data class BackupData(
+    val exportedAt: Long = System.currentTimeMillis(),
+    val profile: ProfileEntity? = null,
+    val exercises: List<ExerciseEntity> = emptyList(),
+    val typeExercises: List<TypeExerciseEntity> = emptyList(),
+    val dayPresets: List<DayPresetEntity> = emptyList(),
+    val planDays: List<PlanDayEntity> = emptyList(),
+    val standardPlans: List<StandardPlanEntity> = emptyList(),
+    val standardPlanDays: List<StandardPlanDayEntity> = emptyList(),
+    val events: List<UnexpectedEventEntity> = emptyList(),
+    val resolutions: List<EventResolutionEntity> = emptyList(),
+    val sessions: List<SessionEntity> = emptyList(),
+    val sessionExercises: List<SessionExerciseEntity> = emptyList(),
+    val sets: List<SetEntryEntity> = emptyList(),
+) {
+    val isEmpty: Boolean
+        get() = profile == null && exercises.isEmpty() && planDays.isEmpty() &&
+            sessions.isEmpty() && sets.isEmpty()
+}
+
+/**
+ * Codifica/decodifica el backup completo en JSON legible y exporta el historial a CSV.
+ * El JSON es la copia íntegra (restaura tal cual); el CSV es solo para leer o analizar.
+ */
+object BackupCodec {
+    const val APP_TAG = "treno"
+    const val SCHEMA = 1
+
+    // ---------- JSON: codificar ----------
+
+    fun encode(data: BackupData): String {
+        val root = JSONObject()
+        root.put("app", APP_TAG)
+        root.put("schema", SCHEMA)
+        root.put("exportedAt", data.exportedAt)
+        data.profile?.let { root.put("profile", encodeProfile(it)) }
+        root.put("exercises", JSONArray().apply { data.exercises.forEach { put(encodeExercise(it)) } })
+        root.put("typeExercises", JSONArray().apply { data.typeExercises.forEach { put(encodeTypeExercise(it)) } })
+        root.put("dayPresets", JSONArray().apply { data.dayPresets.forEach { put(encodeDayPreset(it)) } })
+        root.put("planDays", JSONArray().apply { data.planDays.forEach { put(encodePlanDay(it)) } })
+        root.put("standardPlans", JSONArray().apply { data.standardPlans.forEach { put(encodeStandardPlan(it)) } })
+        root.put("standardPlanDays", JSONArray().apply { data.standardPlanDays.forEach { put(encodeStandardPlanDay(it)) } })
+        root.put("events", JSONArray().apply { data.events.forEach { put(encodeEvent(it)) } })
+        root.put("resolutions", JSONArray().apply { data.resolutions.forEach { put(encodeResolution(it)) } })
+        root.put("sessions", JSONArray().apply { data.sessions.forEach { put(encodeSession(it)) } })
+        root.put("sessionExercises", JSONArray().apply { data.sessionExercises.forEach { put(encodeSessionExercise(it)) } })
+        root.put("sets", JSONArray().apply { data.sets.forEach { put(encodeSet(it)) } })
+        return root.toString(2)
+    }
+
+    private fun typesToNames(types: List<WorkoutType>): String = types.joinToString(",") { it.name }
+
+    private fun encodeProfile(p: ProfileEntity) = JSONObject().apply {
+        put("id", p.id)
+        put("weightUnit", p.weightUnit.name)
+        put("weeklyGoal", p.weeklyGoal)
+        put("onboardingDone", p.onboardingDone)
+        put("nombre", p.nombre)
+        putNullable("pesoKg", p.pesoKg)
+        put("alturaCm", p.alturaCm ?: JSONObject.NULL)
+        put("edad", p.edad ?: JSONObject.NULL)
+        put("sexo", p.sexo?.name ?: JSONObject.NULL)
+        putNullable("grasaCorporalPct", p.grasaCorporalPct)
+        putNullable("masaMuscularKg", p.masaMuscularKg)
+        put("recordatorioActivo", p.recordatorioActivo)
+        put("recordatorioHora", p.recordatorioHora)
+        put("recordatorioMinuto", p.recordatorioMinuto)
+        put("avisoDescanso", p.avisoDescanso)
+    }
+
+    private fun encodeExercise(e: ExerciseEntity) = JSONObject().apply {
+        put("id", e.id)
+        put("nombre", e.nombre)
+        put("tipo", e.tipo.name)
+        put("musculoPrincipal", e.musculoPrincipal)
+        put("musculosSecundarios", e.musculosSecundarios)
+        put("equipo", e.equipo.name)
+        put("unidades", e.unidades.name)
+        put("notas", e.notas)
+        put("esPropio", e.esPropio)
+        put("orden", e.orden)
+    }
+
+    private fun encodeTypeExercise(t: TypeExerciseEntity) = JSONObject().apply {
+        put("tipo", t.tipo.name)
+        put("exerciseId", t.exerciseId)
+        put("orden", t.orden)
+    }
+
+    private fun encodeDayPreset(d: DayPresetEntity) = JSONObject().apply {
+        put("diaSemana", d.diaSemana)
+        put("exerciseId", d.exerciseId)
+        put("orden", d.orden)
+    }
+
+    private fun encodePlanDay(d: PlanDayEntity) = JSONObject().apply {
+        put("id", d.id)
+        put("fecha", d.fecha)
+        put("tipos", typesToNames(d.tipos))
+        put("estado", d.estado.name)
+        put("notas", d.notas)
+        put("plantillaId", d.plantillaId ?: JSONObject.NULL)
+    }
+
+    private fun encodeStandardPlan(p: StandardPlanEntity) = JSONObject().apply {
+        put("id", p.id)
+        put("nombre", p.nombre)
+        put("esPredeterminado", p.esPredeterminado)
+    }
+
+    private fun encodeStandardPlanDay(d: StandardPlanDayEntity) = JSONObject().apply {
+        put("planId", d.planId)
+        put("diaSemana", d.diaSemana)
+        put("tipos", typesToNames(d.tipos))
+    }
+
+    private fun encodeEvent(e: UnexpectedEventEntity) = JSONObject().apply {
+        put("id", e.id)
+        put("fechaInicio", e.fechaInicio)
+        put("fechaFin", e.fechaFin)
+        put("motivo", e.motivo)
+    }
+
+    private fun encodeResolution(r: EventResolutionEntity) = JSONObject().apply {
+        put("id", r.id)
+        put("eventId", r.eventId)
+        put("fecha", r.fecha)
+        put("accion", r.accion.name)
+        put("tiposAfectados", typesToNames(r.tiposAfectados))
+        put("tiposSaltadosSinDia", typesToNames(r.tiposSaltadosSinDia))
+        put("snapshotBefore", r.snapshotBefore)
+    }
+
+    private fun encodeSession(s: SessionEntity) = JSONObject().apply {
+        put("id", s.id)
+        put("inicioMillis", s.inicioMillis)
+        put("finMillis", s.finMillis ?: JSONObject.NULL)
+        put("tipo", s.tipo.name)
+        put("tipos", typesToNames(s.tipos))
+        put("planDayId", s.planDayId ?: JSONObject.NULL)
+        put("notas", s.notas)
+        put("completada", s.completada)
+    }
+
+    private fun encodeSessionExercise(e: SessionExerciseEntity) = JSONObject().apply {
+        put("id", e.id)
+        put("sessionId", e.sessionId)
+        put("orden", e.orden)
+        put("exerciseId", e.exerciseId ?: JSONObject.NULL)
+        put("nombre", e.nombre)
+        put("tipo", e.tipo.name)
+        put("equipo", e.equipo.name)
+        put("notas", e.notas)
+        put("descansoSegundos", e.descansoSegundos)
+        put("descansoHastaMillis", e.descansoHastaMillis ?: JSONObject.NULL)
+    }
+
+    private fun encodeSet(s: SetEntryEntity) = JSONObject().apply {
+        put("id", s.id)
+        put("sessionId", s.sessionId)
+        put("exerciseId", s.exerciseId ?: JSONObject.NULL)
+        put("nombreEjercicio", s.nombreEjercicio)
+        put("equipo", s.equipo.name)
+        put("orden", s.orden)
+        put("numeroSerie", s.numeroSerie)
+        putNullable("pesoKg", s.pesoKg)
+        put("unidadOriginal", s.unidadOriginal.name)
+        put("reps", s.reps ?: JSONObject.NULL)
+        put("completada", s.completada)
+        put("calentamiento", s.calentamiento)
+        put("rir", s.rir ?: JSONObject.NULL)
+        put("notas", s.notas)
+    }
+
+    private fun JSONObject.putNullable(key: String, value: Double?) {
+        put(key, value ?: JSONObject.NULL)
+    }
+
+    // ---------- JSON: decodificar ----------
+
+    /** Devuelve null si el texto no es un backup válido de Treno. */
+    fun decode(json: String): BackupData? = runCatching {
+        val root = JSONObject(json)
+        if (root.optString("app") != APP_TAG) return null
+        val schema = root.optInt("schema", 0)
+        if (schema !in 1..SCHEMA) return null
+        BackupData(
+            exportedAt = root.optLong("exportedAt", System.currentTimeMillis()),
+            profile = root.optJSONObject("profile")?.let { decodeProfile(it) },
+            exercises = root.objects("exercises").map { decodeExercise(it) },
+            typeExercises = root.objects("typeExercises").map { decodeTypeExercise(it) },
+            dayPresets = root.objects("dayPresets").map { decodeDayPreset(it) },
+            planDays = root.objects("planDays").map { decodePlanDay(it) },
+            standardPlans = root.objects("standardPlans").map { decodeStandardPlan(it) },
+            standardPlanDays = root.objects("standardPlanDays").map { decodeStandardPlanDay(it) },
+            events = root.objects("events").map { decodeEvent(it) },
+            resolutions = root.objects("resolutions").map { decodeResolution(it) },
+            sessions = root.objects("sessions").map { decodeSession(it) },
+            sessionExercises = root.objects("sessionExercises").map { decodeSessionExercise(it) },
+            sets = root.objects("sets").map { decodeSet(it) },
+        )
+    }.getOrNull()
+
+    private fun JSONObject.objects(key: String): List<JSONObject> {
+        val arr = optJSONArray(key) ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
+    private fun JSONObject.nullableDouble(key: String): Double? =
+        if (isNull(key)) null else optDouble(key).takeIf { !it.isNaN() }
+
+    private fun JSONObject.nullableLong(key: String): Long? =
+        if (isNull(key)) null else optLong(key)
+
+    private fun JSONObject.nullableInt(key: String): Int? =
+        if (isNull(key)) null else optInt(key)
+
+    private inline fun <reified T : Enum<T>> JSONObject.enumOr(key: String, default: T): T {
+        val name = optString(key)
+        return enumValues<T>().firstOrNull { it.name == name } ?: default
+    }
+
+    private inline fun <reified T : Enum<T>> JSONObject.enumOrNull(key: String): T? {
+        val name = optString(key)
+        if (name.isBlank()) return null
+        return enumValues<T>().firstOrNull { it.name == name }
+    }
+
+    private fun parseTypes(value: String): List<WorkoutType> =
+        if (value.isBlank()) {
+            emptyList()
+        } else {
+            value.split(",").mapNotNull { name -> WorkoutType.entries.firstOrNull { it.name == name } }
+        }
+
+    private fun decodeProfile(o: JSONObject) = ProfileEntity(
+        id = o.optInt("id", 1),
+        weightUnit = o.enumOr("weightUnit", WeightUnit.KG),
+        weeklyGoal = o.optInt("weeklyGoal", 4).coerceIn(1, 7),
+        onboardingDone = o.optBoolean("onboardingDone", false),
+        nombre = o.optString("nombre", ""),
+        pesoKg = o.nullableDouble("pesoKg"),
+        alturaCm = o.nullableInt("alturaCm"),
+        edad = o.nullableInt("edad"),
+        sexo = o.enumOrNull<Sexo>("sexo"),
+        grasaCorporalPct = o.nullableDouble("grasaCorporalPct"),
+        masaMuscularKg = o.nullableDouble("masaMuscularKg"),
+        recordatorioActivo = o.optBoolean("recordatorioActivo", false),
+        recordatorioHora = o.optInt("recordatorioHora", 20).coerceIn(0, 23),
+        recordatorioMinuto = o.optInt("recordatorioMinuto", 0).coerceIn(0, 59),
+        avisoDescanso = o.optBoolean("avisoDescanso", true),
+    )
+
+    private fun decodeExercise(o: JSONObject) = ExerciseEntity(
+        id = o.optLong("id", 0),
+        nombre = o.optString("nombre", "Ejercicio").ifBlank { "Ejercicio" },
+        tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO),
+        musculoPrincipal = o.optString("musculoPrincipal", ""),
+        musculosSecundarios = o.optString("musculosSecundarios", ""),
+        equipo = o.enumOr("equipo", Equipment.OTRO),
+        unidades = o.enumOr("unidades", AvailableUnits.AMBAS),
+        notas = o.optString("notas", ""),
+        esPropio = o.optBoolean("esPropio", false),
+        orden = o.optInt("orden", 0),
+    )
+
+    private fun decodeTypeExercise(o: JSONObject) = TypeExerciseEntity(
+        tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO),
+        exerciseId = o.optLong("exerciseId", 0),
+        orden = o.optInt("orden", 0),
+    )
+
+    private fun decodeDayPreset(o: JSONObject) = DayPresetEntity(
+        diaSemana = o.optInt("diaSemana", 0).coerceIn(0, 6),
+        exerciseId = o.optLong("exerciseId", 0),
+        orden = o.optInt("orden", 0),
+    )
+
+    private fun decodePlanDay(o: JSONObject) = PlanDayEntity(
+        id = o.optLong("id", 0),
+        fecha = o.optLong("fecha", 0),
+        tipos = parseTypes(o.optString("tipos", "")),
+        estado = o.enumOr("estado", DayStatus.NORMAL),
+        notas = o.optString("notas", ""),
+        plantillaId = o.nullableLong("plantillaId"),
+    )
+
+    private fun decodeStandardPlan(o: JSONObject) = StandardPlanEntity(
+        id = o.optLong("id", 0),
+        nombre = o.optString("nombre", "Plan estándar"),
+        esPredeterminado = o.optBoolean("esPredeterminado", false),
+    )
+
+    private fun decodeStandardPlanDay(o: JSONObject) = StandardPlanDayEntity(
+        planId = o.optLong("planId", 0),
+        diaSemana = o.optInt("diaSemana", 0).coerceIn(0, 6),
+        tipos = parseTypes(o.optString("tipos", "")),
+    )
+
+    private fun decodeEvent(o: JSONObject) = UnexpectedEventEntity(
+        id = o.optLong("id", 0),
+        fechaInicio = o.optLong("fechaInicio", 0),
+        fechaFin = o.optLong("fechaFin", 0),
+        motivo = o.optString("motivo", ""),
+    )
+
+    private fun decodeResolution(o: JSONObject) = EventResolutionEntity(
+        id = o.optLong("id", 0),
+        eventId = o.optLong("eventId", 0),
+        fecha = o.optLong("fecha", 0),
+        accion = o.enumOr("accion", EventAction.SALTAR),
+        tiposAfectados = parseTypes(o.optString("tiposAfectados", "")),
+        tiposSaltadosSinDia = parseTypes(o.optString("tiposSaltadosSinDia", "")),
+        snapshotBefore = o.optString("snapshotBefore", ""),
+    )
+
+    private fun decodeSession(o: JSONObject) = SessionEntity(
+        id = o.optLong("id", 0),
+        inicioMillis = o.optLong("inicioMillis", 0),
+        finMillis = o.nullableLong("finMillis"),
+        tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO),
+        tipos = parseTypes(o.optString("tipos", "")),
+        planDayId = o.nullableLong("planDayId"),
+        notas = o.optString("notas", ""),
+        completada = o.optBoolean("completada", true),
+    )
+
+    private fun decodeSessionExercise(o: JSONObject) = SessionExerciseEntity(
+        id = o.optLong("id", 0),
+        sessionId = o.optLong("sessionId", 0),
+        orden = o.optInt("orden", 0),
+        exerciseId = o.nullableLong("exerciseId"),
+        nombre = o.optString("nombre", ""),
+        tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO),
+        equipo = o.enumOr("equipo", Equipment.OTRO),
+        notas = o.optString("notas", ""),
+        descansoSegundos = o.optInt("descansoSegundos", 90),
+        descansoHastaMillis = o.nullableLong("descansoHastaMillis"),
+    )
+
+    private fun decodeSet(o: JSONObject) = SetEntryEntity(
+        id = o.optLong("id", 0),
+        sessionId = o.optLong("sessionId", 0),
+        exerciseId = o.nullableLong("exerciseId"),
+        nombreEjercicio = o.optString("nombreEjercicio", ""),
+        equipo = o.enumOr("equipo", Equipment.OTRO),
+        orden = o.optInt("orden", 0),
+        numeroSerie = o.optInt("numeroSerie", 1),
+        pesoKg = o.nullableDouble("pesoKg"),
+        unidadOriginal = o.enumOr("unidadOriginal", WeightUnit.KG),
+        reps = o.nullableInt("reps"),
+        completada = o.optBoolean("completada", true),
+        calentamiento = o.optBoolean("calentamiento", false),
+        rir = o.nullableInt("rir"),
+        notas = o.optString("notas", ""),
+    )
+
+    // ---------- CSV (historial legible) ----------
+
+    private const val CSV_HEADER =
+        "fecha,hora,tipo_sesion,ejercicio,equipo,serie,peso_kg,unidad,reps_o_minutos,calentamiento,completada"
+
+    fun encodeCsv(
+        sessions: List<SessionEntity>,
+        sessionExercises: List<SessionExerciseEntity>,
+        sets: List<SetEntryEntity>,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val sesionesPorId = sessions.associateBy { it.id }
+        val fechaFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
+        val horaFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+        val sb = StringBuilder()
+        sb.append(CSV_HEADER).append("\r\n")
+        val ordenados = sets.sortedWith(
+            compareBy<SetEntryEntity> { sesionesPorId[it.sessionId]?.inicioMillis ?: 0L }
+                .thenBy { it.orden }
+                .thenBy { it.numeroSerie }
+        )
+        for (set in ordenados) {
+            val sesion = sesionesPorId[set.sessionId] ?: continue
+            val fecha = Instant.ofEpochMilli(sesion.inicioMillis).atZone(zone).toLocalDateTime()
+            val tipos = sesion.tipos.ifEmpty { listOf(sesion.tipo) }.joinToString(" + ") { it.label }
+            val peso = set.pesoKg?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+            val celdas = listOf(
+                fechaFmt.format(fecha),
+                horaFmt.format(fecha),
+                tipos,
+                set.nombreEjercicio,
+                set.equipo.label,
+                set.numeroSerie.toString(),
+                peso,
+                if (set.pesoKg != null) set.unidadOriginal.name else "",
+                set.reps?.toString() ?: "",
+                if (set.calentamiento) "si" else "no",
+                if (set.completada) "si" else "no",
+            )
+            sb.append(celdas.joinToString(",") { csvEscape(it) }).append("\r\n")
+        }
+        return sb.toString()
+    }
+
+    private fun csvEscape(value: String): String {
+        val necesita = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        return if (necesita) "\"" + value.replace("\"", "\"\"") + "\"" else value
+    }
+}

@@ -1,5 +1,11 @@
 package com.treno.app.ui.screen
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,9 +30,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,27 +45,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.progress.formatOneDecimal
 import com.treno.app.data.progress.parseDecimalInput
 import com.treno.app.data.progress.parseIntInput
+import com.treno.app.data.reminder.formatReminderTime
+import com.treno.app.data.reminder.shiftReminderHour
+import com.treno.app.data.reminder.shiftReminderMinute
 import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.weightInputValue
 import com.treno.app.ui.theme.BrandGreen
+import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
 import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
+import java.time.LocalDate
 
 @Composable
 fun ProfileScreen(
@@ -66,13 +84,40 @@ fun ProfileScreen(
     onOpenExercises: () -> Unit,
     onSaveBody: (pesoKg: Double?, alturaCm: Int?, edad: Int?, sexo: Sexo?, grasaPct: Double?, masaMuscularKg: Double?) -> Unit = { _, _, _, _, _, _ -> },
     onSaveName: (String) -> Unit = {},
+    onChangeReminder: (activo: Boolean, hora: Int, minuto: Int) -> Unit = { _, _, _ -> },
+    onChangeRestAlert: (Boolean) -> Unit = {},
+    backupMessage: String? = null,
+    onExportJson: (Uri) -> Unit = {},
+    onExportCsv: (Uri) -> Unit = {},
+    onImportJson: (Uri) -> Unit = {},
+    onRestoreLocal: () -> Unit = {},
+    onDeleteAllData: () -> Unit = {},
+    onClearBackupMessage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val unidad = profile?.weightUnit ?: WeightUnit.KG
     val objetivo = profile?.weeklyGoal ?: 4
+    val recordatorioActivo = profile?.recordatorioActivo ?: false
+    val recordatorioHora = profile?.recordatorioHora ?: 20
+    val recordatorioMinuto = profile?.recordatorioMinuto ?: 0
+    val avisoDescanso = profile?.avisoDescanso ?: true
+    val context = LocalContext.current
     var nombre by remember(profile?.nombre) { mutableStateOf(profile?.nombre.orEmpty()) }
     var nombreGuardado by remember { mutableStateOf(false) }
+    var confirmarBorrado by remember { mutableStateOf(false) }
     val focusNombre = LocalFocusManager.current
+    val permisoNotificaciones = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Si se concede o no, el recordatorio queda activado; la notificación depende del permiso. */ }
+    val exportarJson = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) onExportJson(uri) }
+    val exportarCsv = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> if (uri != null) onExportCsv(uri) }
+    val importarJson = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onImportJson(uri) }
 
     Column(
         modifier = modifier
@@ -191,6 +236,89 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(14.dp))
 
+        Section("Recordatorios") {
+            ToggleRow(
+                title = "Recordatorio diario",
+                subtitle = if (recordatorioActivo) {
+                    "Cada día a las ${formatReminderTime(recordatorioHora, recordatorioMinuto)}. Se reprograma si reinicias el teléfono."
+                } else {
+                    "Aviso opcional a la hora que elijas para entrenar."
+                },
+                checked = recordatorioActivo,
+                onChange = { activo ->
+                    if (activo &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        permisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    onChangeReminder(activo, recordatorioHora, recordatorioMinuto)
+                },
+            )
+            if (recordatorioActivo) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Hora del aviso", color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            formatReminderTime(recordatorioHora, recordatorioMinuto),
+                            color = BrandGreen,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    PillButton(text = "−") {
+                        val (h, m) = shiftReminderHour(recordatorioHora, recordatorioMinuto, -1)
+                        onChangeReminder(true, h, m)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    PillButton(text = "+") {
+                        val (h, m) = shiftReminderHour(recordatorioHora, recordatorioMinuto, 1)
+                        onChangeReminder(true, h, m)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Minutos", color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("En pasos de 15 min", color = TrenoMuted, fontSize = 11.sp)
+                    }
+                    PillButton(text = "−") {
+                        val (h, m) = shiftReminderMinute(recordatorioHora, recordatorioMinuto, -15)
+                        onChangeReminder(true, h, m)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    PillButton(text = "+") {
+                        val (h, m) = shiftReminderMinute(recordatorioHora, recordatorioMinuto, 15)
+                        onChangeReminder(true, h, m)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TrenoBorder),
+            )
+            Spacer(Modifier.height(12.dp))
+            ToggleRow(
+                title = "Aviso al terminar el descanso",
+                subtitle = "Suena, vibra y muestra una notificación cuando acaba el descanso entre series.",
+                checked = avisoDescanso,
+                onChange = onChangeRestAlert,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
         BodyDataSection(
             profile = profile,
             unidad = unidad,
@@ -234,6 +362,70 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(14.dp))
 
+        Section("Backup y datos") {
+            Text(
+                "Tus datos no salen del teléfono. Se guarda una copia automática diaria (últimos 7 días) dentro de la app; puedes exportarlos o restaurarlos cuando quieras.",
+                color = TrenoMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
+            if (backupMessage != null) {
+                Spacer(Modifier.height(10.dp))
+                val bannerShape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(bannerShape)
+                        .background(BrandGreen.copy(alpha = 0.1f))
+                        .border(1.dp, BrandGreen.copy(alpha = 0.35f), bannerShape)
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        backupMessage,
+                        color = TrenoText,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onClearBackupMessage) {
+                        Text("OK", color = BrandGreen, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingAction(
+                    title = "Exportar backup (JSON)",
+                    subtitle = "Copia completa: perfil, plan, biblioteca, sesiones y récords.",
+                    onClick = { exportarJson.launch("treno-backup-${LocalDate.now()}.json") },
+                )
+                SettingAction(
+                    title = "Exportar historial (CSV)",
+                    subtitle = "Tus series en una hoja de cálculo, para leer o analizar.",
+                    onClick = { exportarCsv.launch("treno-sesiones-${LocalDate.now()}.csv") },
+                )
+                SettingAction(
+                    title = "Importar backup (JSON)",
+                    subtitle = "Sustituye los datos actuales por los del archivo.",
+                    onClick = { importarJson.launch(arrayOf("*/*")) },
+                )
+                SettingAction(
+                    title = "Restaurar última copia local",
+                    subtitle = "Vuelve a la copia automática más reciente de este teléfono.",
+                    onClick = onRestoreLocal,
+                )
+                SettingAction(
+                    title = "Borrar todos los datos",
+                    subtitle = "Deja la app como recién instalada. No se puede deshacer.",
+                    danger = true,
+                    onClick = { confirmarBorrado = true },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
         Section("Datos locales") {
             Text("Todo se guarda en este dispositivo", color = TrenoText, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
@@ -246,6 +438,96 @@ fun ProfileScreen(
         }
 
         Spacer(Modifier.height(80.dp))
+    }
+
+    if (confirmarBorrado) {
+        AlertDialog(
+            onDismissRequest = { confirmarBorrado = false },
+            containerColor = TrenoSurface,
+            title = { Text("Borrar todos los datos", color = TrenoText, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se borrarán todas tus sesiones, plan, eventos, ejercicios propios, ajustes y copias locales. La app quedará como recién instalada. Esta acción no se puede deshacer.",
+                    color = TrenoMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarBorrado = false
+                    onDeleteAllData()
+                }) {
+                    Text("Borrar todo", color = Danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarBorrado = false }) {
+                    Text("Cancelar", color = TrenoMuted)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TrenoText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = TrenoBg,
+                checkedTrackColor = BrandGreen,
+                uncheckedThumbColor = TrenoMuted,
+                uncheckedTrackColor = TrenoSurface2,
+                uncheckedBorderColor = TrenoBorder,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SettingAction(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    danger: Boolean = false,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(TrenoSurface2)
+            .border(1.dp, if (danger) Danger.copy(alpha = 0.35f) else TrenoBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+    ) {
+        Text(
+            title,
+            color = if (danger) Danger else TrenoText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
     }
 }
 

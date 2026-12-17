@@ -274,4 +274,84 @@ interface TrenoDao {
 
     @Insert
     suspend fun insertStandardPlanDays(days: List<StandardPlanDayEntity>)
+
+    // ---- Backup / exportación / borrado total ----
+    // Lectura completa de todas las tablas (para exportar el backup)
+    @Query("SELECT * FROM plan_days ORDER BY fecha")
+    suspend fun allPlanDays(): List<PlanDayEntity>
+
+    @Query("SELECT * FROM standard_plans ORDER BY id")
+    suspend fun allStandardPlans(): List<StandardPlanEntity>
+
+    @Query("SELECT * FROM standard_plan_days ORDER BY planId, diaSemana")
+    suspend fun allStandardPlanDays(): List<StandardPlanDayEntity>
+
+    @Query("SELECT * FROM unexpected_events ORDER BY id")
+    suspend fun allEvents(): List<UnexpectedEventEntity>
+
+    @Query("SELECT * FROM event_resolutions ORDER BY id")
+    suspend fun allResolutions(): List<EventResolutionEntity>
+
+    @Query("SELECT * FROM sessions ORDER BY id")
+    suspend fun allSessions(): List<SessionEntity>
+
+    @Query("SELECT * FROM session_exercises ORDER BY sessionId, orden")
+    suspend fun allSessionExercises(): List<SessionExerciseEntity>
+
+    @Query("SELECT * FROM set_entries ORDER BY sessionId, orden, numeroSerie")
+    suspend fun allSets(): List<SetEntryEntity>
+
+    @Query("SELECT * FROM day_presets ORDER BY diaSemana, orden")
+    suspend fun allDayPresets(): List<DayPresetEntity>
+
+    // Inserción masiva conservando ids (importar backup)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProfiles(rows: List<ProfileEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExercisesRaw(rows: List<ExerciseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTypeExercisesRaw(rows: List<TypeExerciseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDayPresetsRaw(rows: List<DayPresetEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlanDays(rows: List<PlanDayEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStandardPlans(rows: List<StandardPlanEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStandardPlanDaysRaw(rows: List<StandardPlanDayEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvents(rows: List<UnexpectedEventEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertResolutions(rows: List<EventResolutionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSessions(rows: List<SessionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSessionExercisesRaw(rows: List<SessionExerciseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSets(rows: List<SetEntryEntity>)
+
+    // Borrado de todas las tablas (en orden hijo → padre)
+    @Query("DELETE FROM set_entries") suspend fun deleteAllSets()
+    @Query("DELETE FROM session_exercises") suspend fun deleteAllSessionExercises()
+    @Query("DELETE FROM sessions") suspend fun deleteAllSessions()
+    @Query("DELETE FROM event_resolutions") suspend fun deleteAllResolutions()
+    @Query("DELETE FROM unexpected_events") suspend fun deleteAllEvents()
+    @Query("DELETE FROM day_presets") suspend fun deleteAllDayPresets()
+    @Query("DELETE FROM type_exercises") suspend fun deleteAllTypeExercises()
+    @Query("DELETE FROM plan_days") suspend fun deleteAllPlanDays()
+    @Query("DELETE FROM standard_plan_days") suspend fun deleteAllStandardPlanDays()
+    @Query("DELETE FROM standard_plans") suspend fun deleteAllStandardPlans()
+    @Query("DELETE FROM exercises") suspend fun deleteAllExercises()
+    @Query("DELETE FROM profile") suspend fun deleteAllProfiles()
 }

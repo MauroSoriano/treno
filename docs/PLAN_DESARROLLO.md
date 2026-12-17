@@ -233,16 +233,18 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 ### 4.11 Recordatorios
 
-- Recordatorio por día a la hora elegida (opcional).
-- Aviso de fin de descanso dentro de la sesión.
-- Resumen semanal.
-- **Aceptación:** respeta No Molestar; se reprograma tras reinicio; flujo de permisos Android 13+.
+- **Recordatorio diario opcional** a la hora elegida (sección Recordatorios en Perfil): interruptor, hora y minutos; pide permiso de notificaciones en Android 13+; usa `AlarmManager` (exacto si el sistema lo permite, si no `setAndAllowWhileIdle`) y un `BroadcastReceiver` que notifica y reprograma el día siguiente; un `BootReceiver` lo reprograma tras reiniciar. La configuración se guarda en `profile` y en preferencias para los receptores.
+- **Aviso de fin de descanso** dentro de la sesión en vivo (interruptor propio, activado por defecto): suena, vibra y muestra una notificación local “Descanso terminado · Ya puedes seguir con «…»”. Solo se dispara cuando el contador llega a cero estando en la app, no al reabrir una sesión con el descanso ya vencido.
+- Pendiente: resumen semanal.
+- **Aceptación:** respeta No Molitar; se reprograma tras reinicio; flujo de permisos Android 13+.
 
 ### 4.12 Ajustes, unidades y backup
 
-- kg/lb, objetivo semanal, inicio de semana, idioma español, notificaciones.
-- Exportar/importar JSON + CSV; backup automático local diario.
-- Borrar todos los datos.
+- kg/lb, objetivo semanal, nombre visible, datos corporales, recordatorios, idioma español.
+- **Exportar backup (JSON)**: copia íntegra de todas las tablas (perfil, ejercicios, habituales, plantillas por día, plan semanal, plan estándar, eventos y resoluciones, sesiones, ejercicios de sesión y series) mediante el selector de archivos del sistema. **Importar backup (JSON)**: valida la cabecera (`app: treno`, `schema: 1`), sustituye los datos conservando ids y avisa del resultado.
+- **Exportar historial (CSV)**: una fila por serie con fecha, hora, tipos, ejercicio, equipo, serie, peso kg, unidad, reps/minutos y marcas de calentamiento/completada.
+- **Copia local automática diaria** (una al día en el almacenamiento interno, se conservan 7) con botón “Restaurar última copia local” en Perfil.
+- **Borrar todos los datos** con confirmación: vacía todas las tablas y copias locales, deja la app como recién instalada (catálogo base y perfil por defecto) y cancela recordatorios.
 - **Aceptación:** backup restaurado íntegro; exportación legible.
 
 ### 4.13 Fuera del MVP

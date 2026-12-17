@@ -1,9 +1,12 @@
 package com.treno.app.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.treno.app.TrenoApplication
+import com.treno.app.data.backup.BackupCodec
+import com.treno.app.data.reminder.ReminderScheduler
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.ProfileEntity
@@ -17,14 +20,18 @@ import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrenoViewModel(app: Application) : AndroidViewModel(app) {
@@ -108,8 +115,112 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         initialValue = emptyList(),
     )
 
+    private val app: Application get() = getApplication()
+
+    private val _dataMessage = MutableStateFlow<String?>(null)
+    val dataMessage: StateFlow<String?> = _dataMessage.asStateFlow()
+
     init {
-        viewModelScope.launch { repository.initialize() }
+        viewModelScope.launch {
+            repository.initialize()
+            // Copia local automática: una al día en el almacenamiento interno de la app.
+            withContext(Dispatchers.IO) {
+                runCatching { repository.ensureDailyLocalBackup(app.filesDir) }
+            }
+        }
+        // Mantiene la alarma del recordatorio sincronizada con los ajustes guardados.
+        viewModelScope.launch {
+            repository.profile.collect { perfil ->
+                if (perfil != null) {
+                    ReminderScheduler.sync(
+                        app,
+                        perfil.recordatorioActivo,
+                        perfil.recordatorioHora,
+                        perfil.recordatorioMinuto,
+                    )
+                }
+            }
+        }
+    }
+
+    fun setReminder(activo: Boolean, hora: Int, minuto: Int) {
+        viewModelScope.launch { repository.setReminder(activo, hora, minuto) }
+    }
+
+    fun setRestAlert(activo: Boolean) {
+        viewModelScope.launch { repository.setRestAlert(activo) }
+    }
+
+    fun exportBackupJson(uri: Uri) {
+        viewModelScope.launch {
+            _dataMessage.value = runCatching {
+                val json = withContext(Dispatchers.IO) { repository.exportBackupJson() }
+                withContext(Dispatchers.IO) {
+                    val salida = app.contentResolver.openOutputStream(uri, "wt")
+                        ?: error("No se pudo abrir el archivo de destino")
+                    salida.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                }
+                "Backup exportado correctamente."
+            }.getOrElse { "No se pudo exportar el backup." }
+        }
+    }
+
+    fun exportBackupCsv(uri: Uri) {
+        viewModelScope.launch {
+            _dataMessage.value = runCatching {
+                val (csv, filas) = withContext(Dispatchers.IO) {
+                    val data = repository.exportBackupData()
+                    BackupCodec.encodeCsv(data.sessions, data.sessionExercises, data.sets) to data.sets.size
+                }
+                withContext(Dispatchers.IO) {
+                    val salida = app.contentResolver.openOutputStream(uri, "wt")
+                        ?: error("No se pudo abrir el archivo de destino")
+                    salida.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                }
+                "Historial CSV exportado ($filas series)."
+            }.getOrElse { "No se pudo exportar el CSV." }
+        }
+    }
+
+    fun importBackupJson(uri: Uri) {
+        viewModelScope.launch {
+            _dataMessage.value = runCatching {
+                val texto = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)
+                        ?.use { it.readText() }
+                        ?: error("No se pudo leer el archivo")
+                }
+                val data = BackupCodec.decode(texto) ?: error("Formato no válido")
+                repository.importBackup(data)
+                "Backup restaurado: ${data.sessions.size} sesiones y ${data.sets.size} series."
+            }.getOrElse { "No se pudo importar: el archivo no es un backup válido de Treno." }
+        }
+    }
+
+    fun restoreLatestLocalBackup() {
+        viewModelScope.launch {
+            _dataMessage.value = runCatching {
+                val texto = repository.latestLocalBackupJson(app.filesDir)
+                    ?: return@runCatching "No hay copias locales todavía."
+                val data = BackupCodec.decode(texto) ?: error("Copia local dañada")
+                repository.importBackup(data)
+                "Copia local restaurada: ${data.sessions.size} sesiones y ${data.sets.size} series."
+            }.getOrElse { "No se pudo restaurar la copia local." }
+        }
+    }
+
+    fun deleteAllData() {
+        viewModelScope.launch {
+            ReminderScheduler.cancel(app)
+            repository.clearLocalBackups(app.filesDir)
+            repository.deleteAllData()
+            _dataMessage.value = "Todos los datos fueron borrados. La app quedó como nueva."
+        }
+    }
+
+    fun clearDataMessage() {
+        _dataMessage.value = null
     }
 
     fun setWeightUnit(unit: WeightUnit) = viewModelScope.launch { repository.setWeightUnit(unit) }
