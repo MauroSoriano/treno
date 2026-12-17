@@ -1,0 +1,87 @@
+package com.treno.app.data.seed
+
+import androidx.annotation.DrawableRes
+import com.treno.app.R
+
+/**
+ * Imágenes guía de los ejercicios del catálogo inicial.
+ * Fuente: https://github.com/yuhonas/free-exercise-db (dominio público / Unlicense).
+ */
+object ExerciseImages {
+    @DrawableRes
+    fun imageFor(nombreEjercicio: String): Int? = images[nombreEjercicio]
+
+    private val images: Map<String, Int> = mapOf(
+        "Press banca con barra" to R.drawable.ex_barbell_bench_press_medium_grip,
+        "Press banca con mancuernas" to R.drawable.ex_dumbbell_bench_press,
+        "Press inclinado con mancuernas" to R.drawable.ex_incline_dumbbell_press,
+        "Press declinado con barra" to R.drawable.ex_decline_barbell_bench_press,
+        "Aperturas con mancuernas" to R.drawable.ex_dumbbell_flyes,
+        "Aperturas en polea" to R.drawable.ex_cable_crossover,
+        "Peck deck" to R.drawable.ex_butterfly,
+        "Flexiones" to R.drawable.ex_pushups,
+        "Fondos en paralelas" to R.drawable.ex_dips_chest_version,
+        "Dominadas" to R.drawable.ex_pullups,
+        "Jalón abierto en polea" to R.drawable.ex_wide_grip_lat_pulldown,
+        "Jalón cerrado en polea" to R.drawable.ex_close_grip_front_lat_pulldown,
+        "Remo con barra" to R.drawable.ex_bent_over_barbell_row,
+        "Remo con mancuerna" to R.drawable.ex_one_arm_dumbbell_row,
+        "Remo sentado en máquina" to R.drawable.ex_leverage_iso_row,
+        "Remo en polea baja" to R.drawable.ex_seated_cable_rows,
+        "Pull-over con mancuerna" to R.drawable.ex_bent_arm_dumbbell_pullover,
+        "Encogimientos de trapecio" to R.drawable.ex_dumbbell_shrug,
+        "Peso muerto" to R.drawable.ex_barbell_deadlift,
+        "Sentadilla con barra" to R.drawable.ex_barbell_squat,
+        "Sentadilla en Smith" to R.drawable.ex_smith_machine_squat,
+        "Sentadilla goblet" to R.drawable.ex_goblet_squat,
+        "Prensa de piernas" to R.drawable.ex_leg_press,
+        "Zancadas con mancuernas" to R.drawable.ex_dumbbell_lunges,
+        "Peso muerto rumano" to R.drawable.ex_romanian_deadlift,
+        "Hip thrust" to R.drawable.ex_barbell_hip_thrust,
+        "Extensiones de cuádriceps" to R.drawable.ex_leg_extensions,
+        "Curl femoral tumbado" to R.drawable.ex_lying_leg_curls,
+        "Curl femoral sentado" to R.drawable.ex_seated_leg_curl,
+        "Elevación de gemelos" to R.drawable.ex_standing_calf_raises,
+        "Puente de glúteos" to R.drawable.ex_butt_lift_bridge,
+        "Press militar con barra" to R.drawable.ex_standing_military_press,
+        "Press sentado en máquina" to R.drawable.ex_leverage_shoulder_press,
+        "Press Arnold" to R.drawable.ex_arnold_dumbbell_press,
+        "Elevaciones laterales" to R.drawable.ex_side_lateral_raise,
+        "Elevaciones frontales" to R.drawable.ex_front_dumbbell_raise,
+        "Remo al mentón en polea" to R.drawable.ex_upright_cable_row,
+        "Pájaros con mancuernas" to R.drawable.ex_reverse_flyes,
+        "Encogimientos en máquina" to R.drawable.ex_leverage_shrug,
+        "Curl de bíceps con barra" to R.drawable.ex_barbell_curl,
+        "Curl alterno con mancuernas" to R.drawable.ex_dumbbell_alternate_bicep_curl,
+        "Curl en polea baja" to R.drawable.ex_standing_biceps_cable_curl,
+        "Curl concentrado" to R.drawable.ex_concentration_curls,
+        "Curl martillo" to R.drawable.ex_hammer_curls,
+        "Extensión de tríceps en polea" to R.drawable.ex_triceps_pushdown_rope_attachment,
+        "Fondos en silla" to R.drawable.ex_bench_dips,
+        "Press cerrado con barra" to R.drawable.ex_close_grip_barbell_bench_press,
+        "Abdominales crunch" to R.drawable.ex_crunches,
+        "Plancha" to R.drawable.ex_plank,
+        "Plancha lateral" to R.drawable.ex_side_bridge,
+        "Elevación de piernas" to R.drawable.ex_flat_bench_lying_leg_raise,
+        "Rueda abdominal" to R.drawable.ex_ab_roller,
+        "Dead bug" to R.drawable.ex_dead_bug,
+        "Giro ruso" to R.drawable.ex_russian_twist,
+        "Sentadilla + press" to R.drawable.ex_kettlebell_thruster,
+        "Burpees" to R.drawable.ex_freehand_jump_squat,
+        "Kettlebell swing" to R.drawable.ex_one_arm_kettlebell_swings,
+        "Clean and jerk" to R.drawable.ex_clean_and_jerk,
+        "Peso muerto con trap bar" to R.drawable.ex_trap_bar_deadlift,
+        "Cinta de correr" to R.drawable.ex_running_treadmill,
+        "Bici estática" to R.drawable.ex_bicycling_stationary,
+        "Remoergómetro" to R.drawable.ex_rowing_stationary,
+        "Elíptica" to R.drawable.ex_elliptical_trainer,
+        "Escaladora" to R.drawable.ex_stairmaster,
+        "Saltar la cuerda" to R.drawable.ex_rope_jumping,
+        "Estiramiento de pecho" to R.drawable.ex_chest_and_front_of_shoulder_stretch,
+        "Movilidad de cadera" to R.drawable.ex_standing_hip_circles,
+        "Rotación torácica" to R.drawable.ex_torso_rotation,
+        "Flow de yoga" to R.drawable.ex_worlds_greatest_stretch,
+        "Foam roll de cuádriceps" to R.drawable.ex_quadriceps_smr,
+        "Estiramiento de isquiotibiales" to R.drawable.ex_hamstring_stretch,
+    )
+}

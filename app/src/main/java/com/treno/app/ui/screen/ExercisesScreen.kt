@@ -1,5 +1,6 @@
 package com.treno.app.ui.screen
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -48,8 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.ExerciseEntity
@@ -63,12 +67,14 @@ import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.seed.ExerciseImages
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
+import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
 import com.treno.app.ui.theme.workoutColor
 import java.util.Locale
@@ -316,9 +322,8 @@ private fun TypeExercisesTab(
                 }
             }
         } else {
-            itemsIndexed(seleccionados, key = { _, ex -> ex.id }) { index, ex ->
+            items(seleccionados, key = { it.id }) { ex ->
                 SelectedExerciseRow(
-                    index = index + 1,
                     exercise = ex,
                     onOpen = { onOpenDetail(ex) },
                     onRemove = { onRemove(ex) },
@@ -338,7 +343,6 @@ private fun TypeExercisesTab(
 
 @Composable
 private fun SelectedExerciseRow(
-    index: Int,
     exercise: ExerciseEntity,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
@@ -350,16 +354,11 @@ private fun SelectedExerciseRow(
             .background(TrenoSurface)
             .border(1.dp, TrenoBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onOpen)
-            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = index.toString(),
-            color = TrenoMuted,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.width(22.dp),
-        )
+        ExerciseThumb(exercise = exercise, size = 48.dp, corner = 10.dp)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = exercise.nombre,
@@ -534,6 +533,41 @@ private fun LibraryTab(
 }
 
 @Composable
+private fun ExerciseThumb(
+    exercise: ExerciseEntity,
+    size: Dp,
+    corner: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(corner)
+    val resId = ExerciseImages.imageFor(exercise.nombre)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(TrenoSurface2)
+            .border(1.dp, TrenoBorder, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (resId != null) {
+            Image(
+                painter = painterResource(id = resId),
+                contentDescription = "Imagen guía de ${exercise.nombre}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.FitnessCenter,
+                contentDescription = "Sin imagen guía",
+                tint = workoutColor(exercise.tipo).copy(alpha = 0.75f),
+                modifier = Modifier.size(size * 0.45f),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ExerciseCard(exercise: ExerciseEntity, onClick: () -> Unit) {
     Row(
         modifier = Modifier
@@ -542,16 +576,10 @@ private fun ExerciseCard(exercise: ExerciseEntity, onClick: () -> Unit) {
             .background(TrenoSurface)
             .border(1.dp, TrenoBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .width(4.dp)
-                .height(40.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(workoutColor(exercise.tipo)),
-        )
+        ExerciseThumb(exercise = exercise, size = 66.dp, corner = 12.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -691,9 +719,11 @@ private fun TypeExercisePickerDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onToggle(ex.id) }
-                                .padding(horizontal = 4.dp, vertical = 9.dp),
+                                .padding(horizontal = 4.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            ExerciseThumb(exercise = ex, size = 40.dp, corner = 9.dp)
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = ex.nombre,
@@ -789,6 +819,20 @@ private fun ExerciseDetailDialog(
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                val resId = ExerciseImages.imageFor(exercise.nombre)
+                if (resId != null) {
+                    Image(
+                        painter = painterResource(id = resId),
+                        contentDescription = "Imagen guía de ${exercise.nombre}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(165.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, TrenoBorder, RoundedCornerShape(14.dp)),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
                 DetailRow("Músculo principal", exercise.musculoPrincipal)
                 if (exercise.musculosSecundarios.isNotBlank()) {
                     DetailRow("Músculos secundarios", exercise.musculosSecundarios)
