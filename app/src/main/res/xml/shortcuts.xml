@@ -48,4 +48,99 @@
                 android:value="@array/workout_synonyms" />
         </capability-binding>
     </shortcut>
+
+    <!--
+      Inventario de órdenes para la sesión en vivo a través de OPEN_APP_FEATURE:
+      «Hey Google, abre serie terminada en Treno», «abre saltar descanso en Treno»,
+      «abre siguiente ejercicio en Treno», «abre cómo voy en Treno»…
+      Los atajos van enabled=false para no llenar el menú del icono; existen como entidades
+      para que el Asistente reconozca la función y pase su texto a la app.
+    -->
+    <shortcut
+        android:shortcutId="cmd_serie_terminada"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_serie">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_serie" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cmd_saltar_descanso"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_skip_rest">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_skip_rest" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cmd_mas_descanso"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_more_rest">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_more_rest" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cmd_siguiente_ejercicio"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_next_exercise">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_next_exercise" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cmd_ejercicio_anterior"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_prev_exercise">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_prev_exercise" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cmd_estado_sesion"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_status">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_status" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cmd_finalizar"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_finish">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_finish" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="cmd_ayuda"
+        android:enabled="false"
+        android:shortcutShortLabel="@string/shortcut_cmd_help">
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/session_cmd_help" />
+        </capability-binding>
+    </shortcut>
 </shortcuts>

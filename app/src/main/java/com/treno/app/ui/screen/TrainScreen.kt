@@ -167,6 +167,8 @@ fun TrainScreen(
     onDiscardSession: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit = {},
     avisoDescanso: Boolean = true,
+    assistantCommand: String? = null,
+    onAssistantCommandHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (activeSession == null) {
@@ -206,6 +208,8 @@ fun TrainScreen(
             onFinishSession = onFinishSession,
             onDiscardSession = onDiscardSession,
             avisoDescanso = avisoDescanso,
+            assistantCommand = assistantCommand,
+            onAssistantCommandHandled = onAssistantCommandHandled,
             modifier = modifier,
         )
     }
@@ -734,6 +738,8 @@ private fun LiveSessionContent(
     onFinishSession: (Long, String) -> Unit,
     onDiscardSession: (Long) -> Unit,
     avisoDescanso: Boolean = true,
+    assistantCommand: String? = null,
+    onAssistantCommandHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -961,8 +967,10 @@ private fun LiveSessionContent(
                     showFinish = true
                     mensajes += "Abrí el resumen: pulsa Finalizar para terminar o Seguir para continuar."
                 }
-                VoiceCommand.AskStatus -> mensajes +=
-                    "Llevas ${activeSets.size} series, ${formatVolume(volumen, weightUnit)} ${weightUnit.label} y $conSeries de $totalEjercicios ejercicios."
+                VoiceCommand.AskStatus -> {
+                    val textoSeries = if (activeSets.size == 1) "1 serie" else "${activeSets.size} series"
+                    mensajes += "Llevas $textoSeries, ${formatVolume(volumen, weightUnit)} ${weightUnit.label} y $conSeries de $totalEjercicios ejercicios."
+                }
                 VoiceCommand.Help -> mensajes += VOICE_HELP_IN_SESSION
                 is VoiceCommand.Unknown -> mensajes += "No te he entendido. Di «ayuda» para ver los comandos."
             }
@@ -982,6 +990,16 @@ private fun LiveSessionContent(
             voz.start()
         } else {
             vozFeedback = "Sin permiso de micrófono no puedo escucharte. Actívalo en los ajustes del sistema."
+        }
+    }
+
+    // Orden llegada desde el Asistente de Google / deep link: se ejecuta igual que si se
+    // hubiera dicho por el micrófono de la app (misma lógica de manejarVoz).
+    LaunchedEffect(assistantCommand, session.id) {
+        val texto = assistantCommand
+        if (!texto.isNullOrBlank()) {
+            manejarVoz(texto)
+            onAssistantCommandHandled()
         }
     }
 

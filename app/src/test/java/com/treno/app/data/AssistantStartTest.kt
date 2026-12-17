@@ -2,93 +2,165 @@ package com.treno.app.data
 
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.voice.ACTION_START_WORKOUT
-import com.treno.app.data.voice.AssistantStartRequest
-import com.treno.app.data.voice.parseAssistantStart
-import com.treno.app.data.voice.parseVoiceCommands
+import com.treno.app.data.voice.AssistantAction
 import com.treno.app.data.voice.VoiceCommand
+import com.treno.app.data.voice.parseAssistantAction
+import com.treno.app.data.voice.parseVoiceCommands
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantStartTest {
     private val view = "android.intent.action.VIEW"
 
     @Test
-    fun aperturaNormalDeLaAppNoIniciaNada() {
-        assertNull(parseAssistantStart("android.intent.action.MAIN"))
-        assertNull(parseAssistantStart(view, data = "https://ejemplo.com/otra-cosa"))
-        assertNull(parseAssistantStart(null))
+    fun aperturaNormalDeLaAppNoHaceNada() {
+        assertNull(parseAssistantAction("android.intent.action.MAIN"))
+        assertNull(parseAssistantAction(view, data = "https://ejemplo.com/otra-cosa"))
+        assertNull(parseAssistantAction(null))
         // Un VIEW sin datos ni extras es el fulfillment sin parámetros de START_EXERCISE
-        assertEquals(emptyList<WorkoutType>(), parseAssistantStart(view)!!.tipos)
+        assertEquals(AssistantAction.Start(), parseAssistantAction(view))
     }
 
     @Test
     fun deepLinkTrenoEntrenarIniciaHoyOElTipoPedido() {
         assertEquals(
-            AssistantStartRequest(emptyList(), origen = null),
-            parseAssistantStart(view, data = "treno://entrenar/hoy"),
+            AssistantAction.Start(emptyList(), origen = "treno://entrenar/hoy"),
+            parseAssistantAction(view, data = "treno://entrenar/hoy"),
         )
         assertEquals(
             listOf(WorkoutType.PIERNAS),
-            parseAssistantStart(view, data = "treno://entrenar?tipo=piernas")!!.tipos,
+            (parseAssistantAction(view, data = "treno://entrenar?tipo=piernas") as AssistantAction.Start).tipos,
         )
         assertEquals(
             listOf(WorkoutType.CUERPO_COMPLETO),
-            parseAssistantStart(view, data = "https://treno.app/entrenar/hoy?tipo=cuerpo%20completo")!!.tipos,
+            (parseAssistantAction(view, data = "https://treno.app/entrenar/hoy?tipo=cuerpo%20completo") as AssistantAction.Start).tipos,
         )
         assertEquals(
             listOf(WorkoutType.MOVILIDAD),
-            parseAssistantStart(view, data = "treno://workout?exercise=movilidad")!!.tipos,
+            (parseAssistantAction(view, data = "treno://workout?exercise=movilidad") as AssistantAction.Start).tipos,
         )
         assertEquals(
             listOf(WorkoutType.CARDIO),
-            parseAssistantStart(view, data = "treno://entrenar?tipos=cardio")!!.tipos,
+            (parseAssistantAction(view, data = "treno://entrenar?tipos=cardio") as AssistantAction.Start).tipos,
         )
     }
 
     @Test
     fun appActionsStartExerciseConExerciseType() {
-        // «Hey Google, inicia mi entrenamiento con Treno» → exercise.name = "mi entrenamiento"
-        val hoy = parseAssistantStart(view, exerciseName = "entrenamiento de hoy")
-        assertEquals(emptyList<WorkoutType>(), hoy!!.tipos)
+        val hoy = parseAssistantAction(view, exerciseName = "entrenamiento de hoy") as AssistantAction.Start
+        assertEquals(emptyList<WorkoutType>(), hoy.tipos)
         assertEquals("entrenamiento de hoy", hoy.origen)
 
         assertEquals(
             listOf(WorkoutType.PIERNAS, WorkoutType.CORE),
-            parseAssistantStart(view, exerciseName = "Entrenamiento de piérnas y core")!!.tipos,
+            (parseAssistantAction(view, exerciseName = "Entrenamiento de piérnas y core") as AssistantAction.Start).tipos,
         )
         assertEquals(
             listOf(WorkoutType.CARDIO),
-            parseAssistantStart(view, exerciseName = "correr")!!.tipos,
+            (parseAssistantAction(view, exerciseName = "correr") as AssistantAction.Start).tipos,
         )
-        // Sin exercise.name también es válido (fallback sin parámetros)
-        assertEquals(emptyList<WorkoutType>(), parseAssistantStart(view)!!.tipos)
     }
 
     @Test
-    fun appActionsOpenAppFeatureSoloIniciaSiEsEntrenamiento() {
+    fun appActionsOpenAppFeatureIniciaSiEsEntrenamiento() {
         assertEquals(
-            emptyList<WorkoutType>(),
-            parseAssistantStart(view, feature = "entrenamiento")!!.tipos,
+            AssistantAction.Start(emptyList(), origen = "entrenamiento"),
+            parseAssistantAction(view, feature = "entrenamiento"),
         )
         assertEquals(
             listOf(WorkoutType.PIERNAS),
-            parseAssistantStart(view, feature = "entrenamiento de piernas")!!.tipos,
+            (parseAssistantAction(view, feature = "entrenamiento de piernas") as AssistantAction.Start).tipos,
         )
-        assertNull(parseAssistantStart(view, feature = "perfil"))
-        assertNull(parseAssistantStart(view, feature = "progreso"))
+        assertNull(parseAssistantAction(view, feature = "perfil"))
+        assertNull(parseAssistantAction(view, feature = "progreso"))
+    }
+
+    @Test
+    fun openAppFeatureEjecutaOrdenesDeLaSesion() {
+        assertEquals(
+            AssistantAction.SessionCommand("serie terminada"),
+            parseAssistantAction(view, feature = "serie terminada"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("siguiente serie"),
+            parseAssistantAction(view, feature = "siguiente serie"),
+        )
+        // Aunque contenga «ejercicio», es una orden de navegación, no un inicio de entreno
+        assertEquals(
+            AssistantAction.SessionCommand("siguiente ejercicio"),
+            parseAssistantAction(view, feature = "siguiente ejercicio"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("saltar descanso"),
+            parseAssistantAction(view, feature = "saltar descanso"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("más descanso"),
+            parseAssistantAction(view, feature = "más descanso"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("peso 60"),
+            parseAssistantAction(view, feature = "peso 60"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("diez repeticiones"),
+            parseAssistantAction(view, feature = "diez repeticiones"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("descanso 2 minutos"),
+            parseAssistantAction(view, feature = "descanso 2 minutos"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("finalizar entrenamiento"),
+            parseAssistantAction(view, feature = "finalizar entrenamiento"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("cómo voy"),
+            parseAssistantAction(view, feature = "cómo voy"),
+        )
+    }
+
+    @Test
+    fun deepLinkYExtraConComandoEjecutanOrden() {
+        assertEquals(
+            AssistantAction.SessionCommand("serie terminada"),
+            parseAssistantAction(view, data = "treno://entrenar?comando=serie%20terminada"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("peso 60"),
+            parseAssistantAction(view, data = "treno://entrenar?command=peso+60"),
+        )
+        assertEquals(
+            AssistantAction.SessionCommand("siguiente ejercicio"),
+            parseAssistantAction(view, extraComando = "siguiente ejercicio"),
+        )
+        // El comando tiene prioridad sobre otros parámetros de inicio
+        assertEquals(
+            AssistantAction.SessionCommand("saltar descanso"),
+            parseAssistantAction(view, feature = "entrenamiento", extraComando = "saltar descanso"),
+        )
     }
 
     @Test
     fun accionPropiaYExtraTipos() {
-        assertEquals(
-            emptyList<WorkoutType>(),
-            parseAssistantStart(ACTION_START_WORKOUT)!!.tipos,
-        )
+        assertEquals(AssistantAction.Start(), parseAssistantAction(ACTION_START_WORKOUT))
         assertEquals(
             listOf(WorkoutType.PIERNAS, WorkoutType.CARDIO),
-            parseAssistantStart(ACTION_START_WORKOUT, extraTipos = "cardio,piernas")!!.tipos,
+            (parseAssistantAction(ACTION_START_WORKOUT, extraTipos = "cardio,piernas") as AssistantAction.Start).tipos,
         )
+    }
+
+    @Test
+    fun losComandosDelAsistenteUsanElMismoInterpreteDeVoz() {
+        listOf(
+            "serie terminada", "siguiente ejercicio", "saltar descanso",
+            "más descanso", "finalizar entrenamiento", "cómo voy",
+        ).forEach { frase ->
+            val comandos = parseVoiceCommands(frase, inSession = true)
+            assertTrue("No se reconoció como comando: $frase", comandos.any { it !is VoiceCommand.Unknown })
+        }
     }
 
     @Test

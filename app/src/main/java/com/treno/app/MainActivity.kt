@@ -51,8 +51,8 @@ import com.treno.app.data.progress.pillarXpForSets
 import com.treno.app.data.progress.recentSessions
 import com.treno.app.data.progress.weekVolumeKg
 import com.treno.app.data.progress.weeklyStreak
-import com.treno.app.data.voice.AssistantStartRequest
-import com.treno.app.data.voice.parseAssistantStart
+import com.treno.app.data.voice.AssistantAction
+import com.treno.app.data.voice.parseAssistantAction
 import com.treno.app.ui.TrenoViewModel
 import com.treno.app.ui.components.StartWorkoutDialog
 import com.treno.app.ui.components.StartWorkoutRequest
@@ -81,8 +81,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 private const val EJERCICIOS_ROUTE = "ejercicios"
 
 class MainActivity : ComponentActivity() {
-    /** Petición de inicio venida del Asistente (App Actions) o del atajo/deep link. */
-    private val pendingAssistantStart = MutableStateFlow<AssistantStartRequest?>(null)
+    /** Petición venida del Asistente (App Actions), atajo o deep link: iniciar o ejecutar una orden. */
+    private val pendingAssistantAction = MutableStateFlow<AssistantAction?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -97,12 +97,12 @@ class MainActivity : ComponentActivity() {
                     delay(900)
                     showSplash = false
                 }
-                val assistantStart by pendingAssistantStart.collectAsState()
+                val assistantAction by pendingAssistantAction.collectAsState()
                 Box(Modifier.fillMaxSize()) {
                     TrenoApp(
                         viewModel = viewModel,
-                        assistantStart = assistantStart,
-                        onAssistantStartHandled = { pendingAssistantStart.value = null },
+                        assistantAction = assistantAction,
+                        onAssistantActionHandled = { pendingAssistantAction.value = null },
                     )
                     if (showSplash) {
                         Box(
@@ -131,27 +131,31 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Detecta aperturas con intención de entrenar: App Actions del Asistente
-     * (`exerciseType` / `feature`), deep link `treno://entrenar/...` o acción propia.
+     * Detecta aperturas con intención de entrenar o de ejecutar una orden de la sesión:
+     * App Actions del Asistente (`exerciseType`, `feature`, `comando`), deep link
+     * `treno://entrenar/...` o acción propia.
      */
     private fun handleAssistantIntent(intent: Intent?) {
         intent ?: return
-        val pedido = parseAssistantStart(
+        val accion = parseAssistantAction(
             action = intent.action,
             exerciseName = intent.getStringExtra("exerciseType") ?: intent.getStringExtra("exercise_name"),
             feature = intent.getStringExtra("feature"),
             data = intent.dataString,
             extraTipos = intent.getStringExtra("tipos"),
+            extraComando = intent.getStringExtra("comando")
+                ?: intent.getStringExtra("command")
+                ?: intent.getStringExtra("texto"),
         ) ?: return
-        pendingAssistantStart.value = pedido
+        pendingAssistantAction.value = accion
     }
 }
 
 @Composable
 fun TrenoApp(
     viewModel: TrenoViewModel,
-    assistantStart: AssistantStartRequest? = null,
-    onAssistantStartHandled: () -> Unit = {},
+    assistantAction: AssistantAction? = null,
+    onAssistantActionHandled: () -> Unit = {},
 ) {
     val profileState by viewModel.profile.collectAsState()
     val profile = profileState
@@ -248,26 +252,32 @@ fun TrenoApp(
         }
     }
 
-    // Inicio pedido desde el Asistente de Google / atajo / deep link: abre Entrenar y
-    // arranca la sesión recomendada (de hoy o del tipo que se haya pedido).
-    LaunchedEffect(assistantStart, profileState?.onboardingDone, planSemana) {
-        val pedido = assistantStart ?: return@LaunchedEffect
+    // Acción pedida desde el Asistente de Google / atajo / deep link:
+    // - Start: abre Entrenar y arranca la sesión recomendada (de hoy o del tipo pedido).
+    // - SessionCommand: con sesión activa abre Entrenar y la sesión ejecuta la orden;
+    //   sin sesión activa solo abre Entrenar (no inicia nada).
+    LaunchedEffect(assistantAction, profileState?.onboardingDone) {
+        val accion = assistantAction ?: return@LaunchedEffect
         val perfil = profileState
         if (perfil == null || !perfil.onboardingDone) return@LaunchedEffect
-        // Pequeña espera para que el plan de la semana esté cargado en arranques en frío;
-        // si llega antes de tiempo, el cambio de planSemana reinicia este efecto.
-        delay(350)
-        val tiposHoyActivos = tiposHoy.filter { it != WorkoutType.DESCANSO }
-        val tipos = pedido.tipos.ifEmpty { tiposHoyActivos }
-        if (tipos.isNotEmpty()) {
-            viewModel.startSession(
-                tipos,
-                if (pedido.tipos.isEmpty()) planHoy.firstOrNull()?.id else null,
-                null,
-            )
+        when (accion) {
+            is AssistantAction.Start -> {
+                // Lee el plan de hoy directamente de la base de datos para no depender de si
+                // los flujos de la pantalla ya emitieron (arranques en frío desde el Asistente).
+                val planDeHoy = if (accion.tipos.isEmpty()) viewModel.planDayFor(hoyEpochDay) else null
+                val tiposHoyActivos = planDeHoy?.tipos.orEmpty().filter { it != WorkoutType.DESCANSO }
+                val tipos = accion.tipos.ifEmpty { tiposHoyActivos }
+                if (tipos.isNotEmpty()) {
+                    viewModel.startSession(tipos, planDeHoy?.id, null)
+                }
+                navigateToTrain()
+                onAssistantActionHandled()
+            }
+            is AssistantAction.SessionCommand -> {
+                navigateToTrain()
+                if (activeSession == null) onAssistantActionHandled()
+            }
         }
-        navigateToTrain()
-        onAssistantStartHandled()
     }
 
     Scaffold(
@@ -437,6 +447,8 @@ fun TrenoApp(
                     onDiscardSession = { id -> viewModel.discardSession(id) },
                     onDeleteSession = { id -> viewModel.deleteSession(id) },
                     avisoDescanso = profile?.avisoDescanso ?: true,
+                    assistantCommand = (assistantAction as? AssistantAction.SessionCommand)?.texto,
+                    onAssistantCommandHandled = onAssistantActionHandled,
                 )
             }
             composable(TrenoDestination.Progreso.route) {

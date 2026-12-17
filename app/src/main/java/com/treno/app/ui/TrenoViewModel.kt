@@ -267,6 +267,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun planWeek(desde: Long, hasta: Long) = repository.planWeek(desde, hasta)
 
+    suspend fun planDayFor(fecha: Long) = repository.planDayFor(fecha)
+
     fun events(desde: Long, hasta: Long) = repository.events(desde, hasta)
 
     fun resolutions(desde: Long, hasta: Long) = repository.resolutions(desde, hasta)

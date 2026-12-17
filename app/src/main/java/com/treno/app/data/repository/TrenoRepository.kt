@@ -264,6 +264,9 @@ class TrenoRepository(private val database: TrenoDatabase) {
     // Plan semanal
     fun planWeek(desde: Long, hasta: Long): Flow<List<PlanDayEntity>> = dao.observePlanDays(desde, hasta)
 
+    /** Lectura puntual del plan de un día (para acciones externas como el Asistente). */
+    suspend fun planDayFor(fecha: Long): PlanDayEntity? = dao.planDay(fecha)
+
     suspend fun setPlanDay(fecha: Long, tipos: List<WorkoutType>, notas: String = "") {
         val normalizados = normalizeWorkoutTypes(tipos)
         if (normalizados.isEmpty()) {

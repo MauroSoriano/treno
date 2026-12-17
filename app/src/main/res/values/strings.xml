@@ -2,4 +2,12 @@
     <string name="app_name">Treno</string>
     <string name="shortcut_workout_short">Entrenamiento de hoy</string>
     <string name="shortcut_workout_long">Empezar el entrenamiento de hoy</string>
+    <string name="shortcut_cmd_serie">Serie terminada</string>
+    <string name="shortcut_cmd_skip_rest">Saltar descanso</string>
+    <string name="shortcut_cmd_more_rest">Más descanso</string>
+    <string name="shortcut_cmd_next_exercise">Siguiente ejercicio</string>
+    <string name="shortcut_cmd_prev_exercise">Ejercicio anterior</string>
+    <string name="shortcut_cmd_status">Cómo voy</string>
+    <string name="shortcut_cmd_finish">Finalizar entrenamiento</string>
+    <string name="shortcut_cmd_help">Ayuda de voz</string>
 </resources>

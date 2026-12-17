@@ -24,4 +24,48 @@
         <item>cardio</item>
         <item>movilidad</item>
     </string-array>
+
+    <!-- Órdenes de la sesión en vivo reconocidas por el Asistente (OPEN_APP_FEATURE) -->
+    <string-array name="session_cmd_serie">
+        <item>serie terminada</item>
+        <item>registrar serie</item>
+        <item>siguiente serie</item>
+        <item>terminé la serie</item>
+        <item>acabé la serie</item>
+        <item>serie completada</item>
+    </string-array>
+    <string-array name="session_cmd_skip_rest">
+        <item>saltar descanso</item>
+        <item>omitir descanso</item>
+        <item>saltar el descanso</item>
+    </string-array>
+    <string-array name="session_cmd_more_rest">
+        <item>más descanso</item>
+        <item>ampliar descanso</item>
+        <item>añadir descanso</item>
+    </string-array>
+    <string-array name="session_cmd_next_exercise">
+        <item>siguiente ejercicio</item>
+        <item>cambiar de ejercicio</item>
+        <item>cambiar ejercicio</item>
+    </string-array>
+    <string-array name="session_cmd_prev_exercise">
+        <item>ejercicio anterior</item>
+        <item>volver al ejercicio</item>
+    </string-array>
+    <string-array name="session_cmd_status">
+        <item>cómo voy</item>
+        <item>cuántas series llevo</item>
+        <item>estado de la sesión</item>
+    </string-array>
+    <string-array name="session_cmd_finish">
+        <item>finalizar entrenamiento</item>
+        <item>terminar entrenamiento</item>
+        <item>terminar sesión</item>
+        <item>finalizar sesión</item>
+    </string-array>
+    <string-array name="session_cmd_help">
+        <item>ayuda</item>
+        <item>qué puedo decir</item>
+    </string-array>
 </resources>
