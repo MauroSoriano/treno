@@ -144,7 +144,7 @@ Todos se construyen en la Fase 0 y se documentan en una pantalla **Galería de c
 ### 4.2 Inicio (dashboard)
 
 - Saludo según la hora, estado (Listo / En racha) y avatar.
-- Tres tarjetas de pilar **con datos reales**: anillo, nivel y XP se animan al cambiar.
+- Tres tarjetas de pilar **con datos reales**: anillo, nivel y XP se animan al cambiar. Al tocar una tarjeta se abre una **guía del pilar**: cuánta XP falta para el siguiente nivel, reglas de XP, qué tipos de entrenamiento entran (con ejemplos de la biblioteca) y recomendaciones concretas (con ejercicios) para añadirlos a las rutinas.
 - Tarjeta del entrenamiento de hoy con acción para empezar/continuar.
 - Racha semanal real, sesiones completadas / objetivo y volumen de la semana (kg o t).
 - **Próximo entrenamiento** calculado del plan de los próximos 7 días y **sesiones recientes** limitadas a hoy y ayer, con fecha en cada una y "Ver sesión" → detalle con ejercicios, pesos, reps/minutos, volumen y notas.

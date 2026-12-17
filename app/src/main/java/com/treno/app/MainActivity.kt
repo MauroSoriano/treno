@@ -270,6 +270,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     sesionesRecientes = sesionesRecientes,
                     sessionExercises = allSessionExercises,
                     sets = allSets,
+                    exercises = exercises,
                     entrenando = activeSession != null,
                     hayEntrenoHoy = tiposHoy.any { it != WorkoutType.DESCANSO },
                     onStartWorkout = {

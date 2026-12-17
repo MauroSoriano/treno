@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.treno.app.data.model.Pillar
 import com.treno.app.data.progress.formatXp
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoBorderStrong
@@ -38,6 +40,7 @@ import com.treno.app.ui.theme.TrenoSurface
 import com.treno.app.ui.theme.TrenoText
 
 data class PillarUi(
+    val pillar: Pillar,
     val name: String,
     val level: Int,
     val progress: Float,
@@ -50,7 +53,11 @@ data class PillarUi(
 )
 
 @Composable
-fun PillarCard(pillar: PillarUi, modifier: Modifier = Modifier) {
+fun PillarCard(
+    pillar: PillarUi,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+) {
     val shape = RoundedCornerShape(18.dp)
     // La tarjeta "late" cuando cambian los datos: el anillo, el nivel y la XP se animan.
     val animatedProgress by animateFloatAsState(
@@ -77,6 +84,7 @@ fun PillarCard(pillar: PillarUi, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier
             .clip(shape)
+            .clickable(onClick = onClick)
             .border(
                 width = if (pillar.active) 1.5.dp else 1.dp,
                 color = if (pillar.active) TrenoBorderStrong else TrenoBorder,

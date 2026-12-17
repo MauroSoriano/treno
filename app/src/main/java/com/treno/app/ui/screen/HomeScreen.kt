@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
@@ -63,6 +64,7 @@ import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.ui.components.PillarCard
+import com.treno.app.ui.components.PillarGuideDialog
 import com.treno.app.ui.components.PillarUi
 import com.treno.app.ui.components.SessionDetailDialog
 import com.treno.app.ui.theme.Amber
@@ -102,6 +104,7 @@ fun HomeScreen(
     sesionesRecientes: List<SessionEntity> = emptyList(),
     sessionExercises: List<SessionExerciseEntity> = emptyList(),
     sets: List<SetEntryEntity> = emptyList(),
+    exercises: List<ExerciseEntity> = emptyList(),
     entrenando: Boolean = false,
     hayEntrenoHoy: Boolean = false,
     onStartWorkout: () -> Unit = {},
@@ -114,6 +117,7 @@ fun HomeScreen(
     val exercisesBySession = remember(sessionExercises) { sessionExercises.groupBy { it.sessionId } }
     val setsBySession = remember(sets) { sets.groupBy { it.sessionId } }
     var detalle by remember { mutableStateOf<SessionEntity?>(null) }
+    var guiaPilar by remember { mutableStateOf<Pillar?>(null) }
 
     Column(
         modifier = modifier
@@ -160,7 +164,11 @@ fun HomeScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pillars.forEach { pillar ->
-                PillarCard(pillar = pillar, modifier = Modifier.weight(1f))
+                PillarCard(
+                    pillar = pillar,
+                    modifier = Modifier.weight(1f),
+                    onClick = { guiaPilar = pillar.pillar },
+                )
             }
         }
 
@@ -384,6 +392,15 @@ fun HomeScreen(
             onDismiss = { detalle = null },
         )
     }
+
+    guiaPilar?.let { pilar ->
+        PillarGuideDialog(
+            pillar = pilar,
+            xp = xp.of(pilar),
+            exercises = exercises,
+            onDismiss = { guiaPilar = null },
+        )
+    }
 }
 
 private fun buildPillars(xp: PillarXp): List<PillarUi> {
@@ -400,6 +417,7 @@ private fun buildPillars(xp: PillarXp): List<PillarUi> {
     ): PillarUi {
         val nivel = pillarLevel(xp.of(pilar))
         return PillarUi(
+            pillar = pilar,
             name = nombre,
             level = nivel.level,
             progress = nivel.progress,
