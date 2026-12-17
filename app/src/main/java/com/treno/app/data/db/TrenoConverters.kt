@@ -31,4 +31,12 @@ class TrenoConverters {
 
     @TypeConverter
     fun nameToWorkoutType(value: String): WorkoutType = WorkoutType.valueOf(value)
+
+    @TypeConverter
+    fun workoutTypesToNames(value: List<WorkoutType>): String =
+        value.joinToString(",") { it.name }
+
+    @TypeConverter
+    fun namesToWorkoutTypes(value: String): List<WorkoutType> =
+        if (value.isBlank()) emptyList() else value.split(",").map { WorkoutType.valueOf(it) }
 }

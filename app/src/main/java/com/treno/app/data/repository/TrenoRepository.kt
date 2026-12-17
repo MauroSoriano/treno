@@ -9,6 +9,7 @@ import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.model.normalizeWorkoutTypes
 import kotlinx.coroutines.flow.Flow
 
 /** Capa única de acceso a datos locales: la UI no habla directamente con Room. */
@@ -38,13 +39,18 @@ class TrenoRepository(private val dao: TrenoDao) {
 
     fun planWeek(desde: Long, hasta: Long): Flow<List<PlanDayEntity>> = dao.observePlanDays(desde, hasta)
 
-    suspend fun setPlanDay(fecha: Long, tipo: WorkoutType, notas: String = "") {
+    suspend fun setPlanDay(fecha: Long, tipos: List<WorkoutType>, notas: String = "") {
+        val normalizados = normalizeWorkoutTypes(tipos)
+        if (normalizados.isEmpty()) {
+            dao.deletePlanDay(fecha)
+            return
+        }
         val anterior = dao.planDay(fecha)
         dao.upsertPlanDay(
             PlanDayEntity(
                 id = anterior?.id ?: 0,
                 fecha = fecha,
-                tipo = tipo,
+                tipos = normalizados,
                 notas = notas,
                 plantillaId = anterior?.plantillaId,
             )

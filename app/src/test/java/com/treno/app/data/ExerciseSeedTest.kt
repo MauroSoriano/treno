@@ -4,7 +4,9 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.fromUnitToKg
+import com.treno.app.data.model.displayLabel
 import com.treno.app.data.model.kgTo
+import com.treno.app.data.model.normalizeWorkoutTypes
 import com.treno.app.data.model.step
 import com.treno.app.data.seed.ExerciseSeed
 import org.junit.Assert.assertEquals
@@ -55,5 +57,24 @@ class ExerciseSeedTest {
     fun stepSizes() {
         assertEquals(2.5, WeightUnit.KG.step(), 0.0)
         assertEquals(5.0, WeightUnit.LB.step(), 0.0)
+    }
+
+    @Test
+    fun multiTypeDayKeepsCanonicalOrderWithoutDuplicates() {
+        val resultado = normalizeWorkoutTypes(
+            listOf(WorkoutType.BRAZOS, WorkoutType.PECHO, WorkoutType.BRAZOS)
+        )
+        assertEquals(listOf(WorkoutType.PECHO, WorkoutType.BRAZOS), resultado)
+        assertEquals("Pecho + Brazos", resultado.displayLabel())
+    }
+
+    @Test
+    fun descansoIsExclusive() {
+        assertEquals(
+            listOf(WorkoutType.DESCANSO),
+            normalizeWorkoutTypes(listOf(WorkoutType.PECHO, WorkoutType.DESCANSO)),
+        )
+        assertEquals(emptyList<WorkoutType>(), normalizeWorkoutTypes(emptyList()))
+        assertEquals("Sin planificar", emptyList<WorkoutType>().displayLabel())
     }
 }

@@ -57,6 +57,20 @@ fun WorkoutType.pillar(): Pillar = when (this) {
     else -> Pillar.FUERZA
 }
 
+/**
+ * Un día puede combinar varios tipos (Pecho + Brazos, Hombros + Core…).
+ * Descanso es excluyente: si está presente, el día es solo descanso.
+ * El resultado queda en el orden canónico y sin duplicados.
+ */
+fun normalizeWorkoutTypes(tipos: List<WorkoutType>): List<WorkoutType> {
+    val seleccion = tipos.toSet()
+    if (WorkoutType.DESCANSO in seleccion) return listOf(WorkoutType.DESCANSO)
+    return WorkoutType.entries.filter { it != WorkoutType.DESCANSO && it in seleccion }
+}
+
+fun List<WorkoutType>.displayLabel(): String =
+    if (isEmpty()) "Sin planificar" else joinToString(" + ") { it.label }
+
 private const val KG_PER_LB = 0.45359237
 
 fun Double.kgTo(unit: WeightUnit): Double = if (unit == WeightUnit.KG) this else this / KG_PER_LB

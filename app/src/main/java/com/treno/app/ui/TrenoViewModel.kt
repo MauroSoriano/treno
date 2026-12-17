@@ -51,8 +51,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sets(sessionId: Long) = repository.sets(sessionId)
 
-    fun setPlanDay(fecha: Long, tipo: WorkoutType, notas: String = "") =
-        viewModelScope.launch { repository.setPlanDay(fecha, tipo, notas) }
+    fun setPlanDay(fecha: Long, tipos: List<WorkoutType>, notas: String = "") =
+        viewModelScope.launch { repository.setPlanDay(fecha, tipos, notas) }
 
     fun clearPlanDay(fecha: Long) = viewModelScope.launch { repository.clearPlanDay(fecha) }
 

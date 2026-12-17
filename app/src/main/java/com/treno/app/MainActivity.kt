@@ -117,7 +117,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     val planHoy by remember(hoy.toEpochDay()) {
         viewModel.planWeek(hoy.toEpochDay(), hoy.toEpochDay())
     }.collectAsState(initial = emptyList())
-    val tipoHoy = planHoy.firstOrNull()?.tipo
+    val tiposHoy = planHoy.firstOrNull()?.tipos ?: emptyList()
 
     Scaffold(
         containerColor = TrenoBg,
@@ -185,7 +185,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     unidad = profile?.weightUnit?.label ?: "kg",
                     objetivoSemanal = profile?.weeklyGoal ?: 4,
                     sesionesSemana = sesionesSemana,
-                    tipoHoy = tipoHoy,
+                    tiposHoy = tiposHoy,
                     diaSemanaHoy = hoy.dayOfWeek
                         .getDisplayName(TextStyle.FULL, esLocale)
                         .uppercase(esLocale),
@@ -195,7 +195,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                 PlanScreen(
                     planWeek = viewModel::planWeek,
                     events = viewModel::events,
-                    onSetDay = { fecha, tipo -> viewModel.setPlanDay(fecha, tipo) },
+                    onSetDay = { fecha, tipos -> viewModel.setPlanDay(fecha, tipos) },
                     onClearDay = { fecha -> viewModel.clearPlanDay(fecha) },
                     onAddEvent = { inicio, fin, motivo -> viewModel.addEvent(inicio, fin, motivo) },
                     onDeleteEvent = { id -> viewModel.deleteEvent(id) },

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.model.displayLabel
 import com.treno.app.ui.components.PillarCard
 import com.treno.app.ui.components.PillarUi
 import com.treno.app.ui.theme.Amber
@@ -58,7 +59,7 @@ fun HomeScreen(
     unidad: String = "kg",
     objetivoSemanal: Int = 4,
     sesionesSemana: Int = 0,
-    tipoHoy: WorkoutType? = null,
+    tiposHoy: List<WorkoutType> = emptyList(),
     diaSemanaHoy: String = "",
 ) {
     val pillars = listOf(
@@ -126,16 +127,16 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = tipoHoy?.label ?: "Sin planificar",
+                            text = tiposHoy.displayLabel(),
                             color = TrenoText,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = when (tipoHoy) {
-                                null -> "Toca Plan para asignar tu entrenamiento"
-                                WorkoutType.DESCANSO -> "Descanso planificado · la racha sigue"
+                            text = when {
+                                tiposHoy.isEmpty() -> "Toca Plan para asignar tu entrenamiento"
+                                WorkoutType.DESCANSO in tiposHoy -> "Descanso planificado · la racha sigue"
                                 else -> "Entrenamiento planificado para hoy"
                             },
                             color = TrenoMuted,

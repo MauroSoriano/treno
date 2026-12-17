@@ -36,7 +36,10 @@ data class ExerciseEntity(
     val orden: Int = 0,
 )
 
-/** Un día del plan semanal. La fecha es epochDay (semana de lunes a domingo). */
+/**
+ * Un día del plan semanal. La fecha es epochDay (semana de lunes a domingo).
+ * `tipos` admite varios tipos combinados (ej. Pecho + Brazos) o solo Descanso.
+ */
 @Entity(
     tableName = "plan_days",
     indices = [Index(value = ["fecha"], unique = true)],
@@ -44,7 +47,7 @@ data class ExerciseEntity(
 data class PlanDayEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val fecha: Long,
-    val tipo: WorkoutType,
+    val tipos: List<WorkoutType>,
     val notas: String = "",
     val plantillaId: Long? = null,
 )

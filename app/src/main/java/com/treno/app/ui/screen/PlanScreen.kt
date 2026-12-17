@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.model.displayLabel
+import com.treno.app.data.model.normalizeWorkoutTypes
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.CardioEnd
@@ -72,7 +75,7 @@ private val rangoFormatter = DateTimeFormatter.ofPattern("d MMM", esLocale)
 fun PlanScreen(
     planWeek: (Long, Long) -> Flow<List<PlanDayEntity>>,
     events: (Long, Long) -> Flow<List<UnexpectedEventEntity>>,
-    onSetDay: (Long, WorkoutType) -> Unit,
+    onSetDay: (Long, List<WorkoutType>) -> Unit,
     onClearDay: (Long) -> Unit,
     onAddEvent: (Long, Long, String) -> Unit,
     onDeleteEvent: (Long) -> Unit,
@@ -93,8 +96,8 @@ fun PlanScreen(
 
     val dias = (0L..6L).map { weekStart.plusDays(it) }
     val planPorFecha = planDays.associateBy { it.fecha }
-    val entrenos = planDays.count { it.tipo != WorkoutType.DESCANSO }
-    val descansos = planDays.count { it.tipo == WorkoutType.DESCANSO }
+    val entrenos = planDays.count { WorkoutType.DESCANSO !in it.tipos }
+    val descansos = planDays.count { it.tipos == listOf(WorkoutType.DESCANSO) }
 
     Column(
         modifier = modifier
@@ -156,7 +159,7 @@ fun PlanScreen(
             val plan = planPorFecha[fecha.toEpochDay()]
             DayPlanCard(
                 fecha = fecha,
-                tipo = plan?.tipo,
+                tipos = plan?.tipos ?: emptyList(),
                 esHoy = fecha == hoy,
                 onClick = { editandoDia = fecha },
             )
@@ -210,20 +213,22 @@ fun PlanScreen(
     }
 
     editandoDia?.let { fecha ->
-        val actual = planPorFecha[fecha.toEpochDay()]?.tipo
-        TypePickerDialog(
-            fecha = fecha,
-            seleccionado = actual,
-            onDismiss = { editandoDia = null },
-            onSelect = { tipo ->
-                onSetDay(fecha.toEpochDay(), tipo)
-                editandoDia = null
-            },
-            onClear = {
-                onClearDay(fecha.toEpochDay())
-                editandoDia = null
-            },
-        )
+        val actuales = planPorFecha[fecha.toEpochDay()]?.tipos ?: emptyList()
+        key(fecha) {
+            TypePickerDialog(
+                fecha = fecha,
+                seleccionados = actuales,
+                onDismiss = { editandoDia = null },
+                onSave = { tipos ->
+                    onSetDay(fecha.toEpochDay(), tipos)
+                    editandoDia = null
+                },
+                onClear = {
+                    onClearDay(fecha.toEpochDay())
+                    editandoDia = null
+                },
+            )
+        }
     }
 
     if (mostrandoEvento) {
@@ -240,11 +245,10 @@ fun PlanScreen(
 @Composable
 private fun DayPlanCard(
     fecha: LocalDate,
-    tipo: WorkoutType?,
+    tipos: List<WorkoutType>,
     esHoy: Boolean,
     onClick: () -> Unit,
 ) {
-    val color = tipo?.let(::workoutColor) ?: TrenoMuted
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -278,23 +282,37 @@ private fun DayPlanCard(
             )
         }
         Spacer(Modifier.width(12.dp))
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (tipos.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(TrenoMuted),
+                )
+            } else {
+                tipos.forEach { tipo ->
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(workoutColor(tipo)),
+                    )
+                }
+            }
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = tipo?.label ?: "Sin planificar",
-                color = if (tipo == null) TrenoMuted else TrenoText,
+                text = tipos.displayLabel(),
+                color = if (tipos.isEmpty()) TrenoMuted else TrenoText,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = when (tipo) {
-                    null -> "Toca para asignar entrenamiento o descanso"
-                    WorkoutType.DESCANSO -> "Descanso · no rompe la racha"
+                text = when {
+                    tipos.isEmpty() -> "Toca para asignar entrenamiento o descanso"
+                    tipos == listOf(WorkoutType.DESCANSO) -> "Descanso · no rompe la racha"
+                    tipos.size > 1 -> "${tipos.size} tipos · toca para editar"
                     else -> "Entrenamiento planificado"
                 },
                 color = TrenoMuted,
@@ -308,11 +326,13 @@ private fun DayPlanCard(
 @Composable
 private fun TypePickerDialog(
     fecha: LocalDate,
-    seleccionado: WorkoutType?,
+    seleccionados: List<WorkoutType>,
     onDismiss: () -> Unit,
-    onSelect: (WorkoutType) -> Unit,
+    onSave: (List<WorkoutType>) -> Unit,
     onClear: () -> Unit,
 ) {
+    var seleccion by remember { mutableStateOf(seleccionados.toSet()) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = TrenoSurface,
@@ -325,18 +345,29 @@ private fun TypePickerDialog(
                     color = TrenoMuted,
                     fontSize = 13.sp,
                 )
+                Spacer(Modifier.height(4.dp))
+                Text("Puedes elegir varios tipos a la vez", color = TrenoMuted, fontSize = 12.sp)
             }
         },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 WorkoutType.entries.forEach { tipo ->
-                    val selected = tipo == seleccionado
+                    val selected = tipo in seleccion
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (selected) workoutColor(tipo).copy(alpha = 0.16f) else Color.Transparent)
-                            .clickable { onSelect(tipo) }
+                            .clickable {
+                                seleccion = if (tipo == WorkoutType.DESCANSO) {
+                                    if (selected) emptySet() else setOf(WorkoutType.DESCANSO)
+                                } else {
+                                    val next = seleccion.toMutableSet()
+                                    next.remove(WorkoutType.DESCANSO)
+                                    if (selected) next.remove(tipo) else next.add(tipo)
+                                    next.toSet()
+                                }
+                            }
                             .padding(horizontal = 10.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -358,12 +389,31 @@ private fun TypePickerDialog(
                         }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Descanso es excluyente: si lo eliges, el día queda solo como descanso.",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
             }
         },
         confirmButton = {
-            if (seleccionado != null) {
-                TextButton(onClick = onClear) {
-                    Text("Quitar plan", color = Amber)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (seleccionados.isNotEmpty()) {
+                    TextButton(onClick = onClear) {
+                        Text("Quitar", color = Amber)
+                    }
+                }
+                TextButton(
+                    onClick = { onSave(normalizeWorkoutTypes(seleccion.toList())) },
+                    enabled = seleccion.isNotEmpty(),
+                ) {
+                    Text(
+                        "Guardar",
+                        color = if (seleccion.isEmpty()) TrenoMuted else BrandGreen,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         },
