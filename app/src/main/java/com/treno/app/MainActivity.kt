@@ -253,6 +253,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
         ) {
             composable(TrenoDestination.Inicio.route) {
                 HomeScreen(
+                    nombre = profile?.nombre.orEmpty(),
                     unidad = profile?.weightUnit?.label ?: "kg",
                     weightUnit = profile?.weightUnit ?: WeightUnit.KG,
                     objetivoSemanal = profile?.weeklyGoal ?: 4,
@@ -287,6 +288,11 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                             else -> navigateToTrain()
                         }
                     },
+                    onUpdateSet = { id, pesoKg, unidad, reps, calentamiento ->
+                        viewModel.updateSet(id, pesoKg, unidad, reps, calentamiento)
+                    },
+                    onDeleteSet = { id -> viewModel.deleteSet(id) },
+                    onDeleteSession = { id -> viewModel.deleteSession(id) },
                 )
             }
             composable(TrenoDestination.Plan.route) {
@@ -346,6 +352,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     onMoveSet = { id, delta -> viewModel.moveSet(id, delta) },
                     onFinishSession = { id, notas -> viewModel.finishSession(id, notas) },
                     onDiscardSession = { id -> viewModel.discardSession(id) },
+                    onDeleteSession = { id -> viewModel.deleteSession(id) },
                 )
             }
             composable(TrenoDestination.Progreso.route) {
@@ -356,6 +363,11 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     rachaSemanas = rachaSemanas,
                     weightUnit = profile?.weightUnit ?: WeightUnit.KG,
                     profile = profile,
+                    onUpdateSet = { id, pesoKg, unidad, reps, calentamiento ->
+                        viewModel.updateSet(id, pesoKg, unidad, reps, calentamiento)
+                    },
+                    onDeleteSet = { id -> viewModel.deleteSet(id) },
+                    onDeleteSession = { id -> viewModel.deleteSession(id) },
                 )
             }
             composable(TrenoDestination.Perfil.route) {
@@ -370,6 +382,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     onSaveBody = { pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg ->
                         viewModel.updateBodyData(pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg)
                     },
+                    onSaveName = { nombre -> viewModel.updateName(nombre) },
                 )
             }
             composable(EJERCICIOS_ROUTE) {

@@ -63,6 +63,7 @@ import com.treno.app.data.progress.volumeStatParts
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.sessionVolumeKg
+import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.PillarCard
 import com.treno.app.ui.components.PillarGuideDialog
 import com.treno.app.ui.components.PillarUi
@@ -89,6 +90,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
+    nombre: String = "",
     unidad: String = "kg",
     weightUnit: WeightUnit = WeightUnit.KG,
     objetivoSemanal: Int = 4,
@@ -108,8 +110,13 @@ fun HomeScreen(
     entrenando: Boolean = false,
     hayEntrenoHoy: Boolean = false,
     onStartWorkout: () -> Unit = {},
+    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onDeleteSet: (Long) -> Unit = {},
+    onDeleteSession: (Long) -> Unit = {},
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
+    val nombreVisible = nombre.trim().ifBlank { "Atleta" }
+    val inicial = nombreVisible.first().uppercaseChar().toString()
     val hoyEpochDay = remember { LocalDate.now().toEpochDay() }
     val saludo = remember { greetingForHour(LocalTime.now().hour) }
     val pillars = remember(xp) { buildPillars(xp) }
@@ -118,6 +125,8 @@ fun HomeScreen(
     val setsBySession = remember(sets) { sets.groupBy { it.sessionId } }
     var detalle by remember { mutableStateOf<SessionEntity?>(null) }
     var guiaPilar by remember { mutableStateOf<Pillar?>(null) }
+    var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
+    var editarSerieTimeBased by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -140,7 +149,7 @@ fun HomeScreen(
                     letterSpacing = 1.6.sp,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text("Mauro", color = TrenoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(nombreVisible, color = TrenoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (sesionesSemana >= 3) "En racha · $unidad" else "Listo para entrenar · $unidad",
@@ -156,7 +165,7 @@ fun HomeScreen(
                     .background(Brush.linearGradient(listOf(BrandGreen, CardioEnd))),
                 contentAlignment = Alignment.Center
             ) {
-                Text("M", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(inicial, color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -390,6 +399,31 @@ fun HomeScreen(
             sets = setsBySession[session.id].orEmpty(),
             unit = weightUnit,
             onDismiss = { detalle = null },
+            onEditSet = { set, timeBased ->
+                editarSerieTimeBased = timeBased
+                editarSerie = set
+            },
+            onDeleteSession = {
+                onDeleteSession(session.id)
+                detalle = null
+            },
+        )
+    }
+
+    editarSerie?.let { set ->
+        EditSetDialog(
+            set = set,
+            timeBased = editarSerieTimeBased,
+            unit = weightUnit,
+            onSave = { pesoKg, unidad, reps, calentamiento ->
+                onUpdateSet(set.id, pesoKg, unidad, reps, calentamiento)
+                editarSerie = null
+            },
+            onDelete = {
+                onDeleteSet(set.id)
+                editarSerie = null
+            },
+            onDismiss = { editarSerie = null },
         )
     }
 

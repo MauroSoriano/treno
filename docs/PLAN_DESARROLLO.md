@@ -210,13 +210,14 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 - **Recomendación semanal** (semana seleccionada, por defecto la actual): Fuerza ≥ 2 días distintos/semana, Cardio ≥ 150 min/semana (OMS) y Enfoque ≥ 20 min (orientativo: movilidad/core).
 - **Perfil corporal** (opcional, editable en Perfil): peso, altura, edad, sexo, % de grasa y masa muscular. Calcula IMC con categoría y **gasto diario estimado** de mantenimiento (Mifflin-St Jeor × factor de actividad según los días activos de la semana).
 - Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en cardio/movilidad; al tocarlo se abre su historial sesión a sesión.
+- **Sesiones pasadas editables**: en la ficha de una sesión terminada (desde Inicio, Progreso o Entrenar) se puede tocar una serie para corregir peso, reps/minutos o calentamiento, eliminarla o **borrar la sesión completa** con confirmación. La XP, los récords, el volumen y la racha se recalculan solos.
 - Solo cuentan sesiones terminadas y series de trabajo (calentamientos fuera).
 - Pendiente para más adelante: gráficos por grupo muscular, peso corporal y medidas a lo largo del tiempo.
 - **Aceptación:** gráficos con 1 año de datos en < 1 s; datos coherentes tras editar.
 
 ### 4.10 Métricas corporales
 
-- **Implementado (básico):** datos corporales opcionales en Perfil (peso, altura, edad, sexo, grasa corporal % y masa muscular) guardados en `profile`; se usan en Progreso para IMC, gasto diario estimado y calorías. Medidas (cintura, pecho, brazo) e historial con gráfico de peso corporal quedan pendientes.
+- **Implementado (básico):** nombre visible editable en Perfil (se muestra en Inicio y en el avatar; vacío → «Atleta») y datos corporales opcionales (peso, altura, edad, sexo, grasa corporal % y masa muscular) guardados en `profile`; se usan en Progreso para IMC, gasto diario estimado y calorías. Medidas (cintura, pecho, brazo) e historial con gráfico de peso corporal quedan pendientes.
 - Peso, grasa corporal % y medidas (cintura, pecho, brazo) opcionales.
 - Historial y gráfico de peso corporal.
 - Health Connect (peso/pasos) en fase posterior.

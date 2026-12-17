@@ -65,10 +65,14 @@ fun ProfileScreen(
     onChangeGoal: (Int) -> Unit,
     onOpenExercises: () -> Unit,
     onSaveBody: (pesoKg: Double?, alturaCm: Int?, edad: Int?, sexo: Sexo?, grasaPct: Double?, masaMuscularKg: Double?) -> Unit = { _, _, _, _, _, _ -> },
+    onSaveName: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val unidad = profile?.weightUnit ?: WeightUnit.KG
     val objetivo = profile?.weeklyGoal ?: 4
+    var nombre by remember(profile?.nombre) { mutableStateOf(profile?.nombre.orEmpty()) }
+    var nombreGuardado by remember { mutableStateOf(false) }
+    val focusNombre = LocalFocusManager.current
 
     Column(
         modifier = modifier
@@ -81,6 +85,58 @@ fun ProfileScreen(
         Spacer(Modifier.height(6.dp))
         Text("Ajustes", color = TrenoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(24.dp))
+
+        Section("Tu nombre") {
+            OutlinedTextField(
+                value = nombre,
+                onValueChange = { value ->
+                    nombreGuardado = false
+                    nombre = value.take(40)
+                },
+                placeholder = { Text("Cómo quieres que te llamemos") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(BrandGreen)
+                    .clickable {
+                        focusNombre.clearFocus()
+                        onSaveName(nombre)
+                        nombreGuardado = true
+                    }
+                    .padding(vertical = 13.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (nombreGuardado) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = TrenoBg,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    text = if (nombreGuardado) "Nombre guardado" else "Guardar nombre",
+                    color = TrenoBg,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Se muestra en Inicio. Si lo dejas vacío aparece «Atleta».",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         Section("Unidad de peso") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

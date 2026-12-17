@@ -81,6 +81,7 @@ import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.formatWeight
 import com.treno.app.data.session.sessionVolumeKg
+import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
 import com.treno.app.ui.components.SessionDetailDialog
 import com.treno.app.ui.theme.Amber
@@ -109,6 +110,9 @@ fun ProgressScreen(
     rachaSemanas: Int,
     weightUnit: WeightUnit,
     profile: ProfileEntity? = null,
+    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onDeleteSet: (Long) -> Unit = {},
+    onDeleteSession: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
@@ -135,6 +139,8 @@ fun ProgressScreen(
     var semanaSeleccionada by remember(semanas.size) { mutableIntStateOf(semanas.lastIndex.coerceAtLeast(0)) }
     var detalleSesion by remember { mutableStateOf<SessionEntity?>(null) }
     var detalleRecord by remember { mutableStateOf<ExerciseRecord?>(null) }
+    var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
+    var editarSerieTimeBased by remember { mutableStateOf(false) }
     var mostrarTodosRecords by remember { mutableStateOf(false) }
     val recordsVisibles = if (mostrarTodosRecords) records else records.take(RECORDS_VISIBLES_POR_DEFECTO)
     val semanaSeleccionadaActual = semanas.getOrNull(
@@ -298,6 +304,31 @@ fun ProgressScreen(
             sets = setsPorSesion[session.id].orEmpty(),
             unit = weightUnit,
             onDismiss = { detalleSesion = null },
+            onEditSet = { set, timeBased ->
+                editarSerieTimeBased = timeBased
+                editarSerie = set
+            },
+            onDeleteSession = {
+                onDeleteSession(session.id)
+                detalleSesion = null
+            },
+        )
+    }
+
+    editarSerie?.let { set ->
+        EditSetDialog(
+            set = set,
+            timeBased = editarSerieTimeBased,
+            unit = weightUnit,
+            onSave = { pesoKg, unidad, reps, calentamiento ->
+                onUpdateSet(set.id, pesoKg, unidad, reps, calentamiento)
+                editarSerie = null
+            },
+            onDelete = {
+                onDeleteSet(set.id)
+                editarSerie = null
+            },
+            onDismiss = { editarSerie = null },
         )
     }
 

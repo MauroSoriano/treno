@@ -24,6 +24,8 @@ data class ProfileEntity(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val weeklyGoal: Int = 4,
     val onboardingDone: Boolean = false,
+    @ColumnInfo(defaultValue = "''")
+    val nombre: String = "",
     val pesoKg: Double? = null,
     val alturaCm: Int? = null,
     val edad: Int? = null,

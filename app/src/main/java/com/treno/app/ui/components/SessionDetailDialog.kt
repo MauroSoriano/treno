@@ -2,6 +2,7 @@ package com.treno.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +18,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +53,7 @@ import com.treno.app.data.session.isTimeBased
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
+import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.Good
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
@@ -68,6 +76,8 @@ private data class DetailExercise(
  * Ficha de una sesión terminada: duración, series, volumen, notas y el detalle de cada
  * ejercicio con sus pesos, repeticiones o minutos. Usa la copia (snapshot) de la sesión,
  * así que sigue siendo fiel aunque después se edite la biblioteca.
+ * Si se pasan [onEditSet] / [onDeleteSession], permite corregir series pasadas o borrar
+ * la sesión completa (los récords, la XP y la racha se recalculan solos).
  */
 @Composable
 fun SessionDetailDialog(
@@ -76,7 +86,10 @@ fun SessionDetailDialog(
     sets: List<SetEntryEntity>,
     unit: WeightUnit,
     onDismiss: () -> Unit,
+    onEditSet: ((SetEntryEntity, Boolean) -> Unit)? = null,
+    onDeleteSession: (() -> Unit)? = null,
 ) {
+    var confirmDelete by remember { mutableStateOf(false) }
     val fin = session.finMillis ?: session.inicioMillis
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
     val tipos = session.tipos.ifEmpty { listOf(session.tipo) }
@@ -120,6 +133,36 @@ fun SessionDetailDialog(
         } else {
             formatShortDate(LocalDate.ofEpochDay(diaSesion), esLocale)
         }
+    }
+
+    if (confirmDelete && onDeleteSession != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = TrenoSurface,
+            title = { Text("Borrar sesión", color = TrenoText, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se borrará esta sesión con todas sus series. La XP, los récords y la racha se recalcularán sin ella. Esta acción no se puede deshacer.",
+                    color = TrenoMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDeleteSession()
+                }) {
+                    Text("Borrar", color = Danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text("Cancelar", color = TrenoMuted)
+                }
+            },
+        )
+        return
     }
 
     AlertDialog(
@@ -181,8 +224,21 @@ fun SessionDetailDialog(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         detalle.forEach { ejercicio ->
-                            DetailExerciseBlock(ejercicio = ejercicio, unit = unit)
+                            DetailExerciseBlock(
+                                ejercicio = ejercicio,
+                                unit = unit,
+                                onEditSet = onEditSet,
+                            )
                         }
+                    }
+                    if (onEditSet != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Toca una serie para corregir su peso, repeticiones o minutos.",
+                            color = TrenoMuted,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        )
                     }
                 }
             }
@@ -191,6 +247,15 @@ fun SessionDetailDialog(
             TextButton(onClick = onDismiss) {
                 Text("Cerrar", color = BrandGreen, fontWeight = FontWeight.SemiBold)
             }
+        },
+        dismissButton = if (onDeleteSession != null) {
+            {
+                TextButton(onClick = { confirmDelete = true }) {
+                    Text("Eliminar sesión", color = Danger, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        } else {
+            null
         },
     )
 }
@@ -218,7 +283,11 @@ private fun DetailStat(label: String, value: String, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun DetailExerciseBlock(ejercicio: DetailExercise, unit: WeightUnit) {
+private fun DetailExerciseBlock(
+    ejercicio: DetailExercise,
+    unit: WeightUnit,
+    onEditSet: ((SetEntryEntity, Boolean) -> Unit)? = null,
+) {
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = Modifier
@@ -270,6 +339,13 @@ private fun DetailExerciseBlock(ejercicio: DetailExercise, unit: WeightUnit) {
                             .fillMaxWidth()
                             .clip(rowShape)
                             .background(TrenoSurface3.copy(alpha = 0.6f))
+                            .then(
+                                if (onEditSet != null) {
+                                    Modifier.clickable { onEditSet(set, ejercicio.timeBased) }
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -315,6 +391,15 @@ private fun DetailExerciseBlock(ejercicio: DetailExercise, unit: WeightUnit) {
                                     letterSpacing = 0.5.sp,
                                 )
                             }
+                        }
+                        if (onEditSet != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = "Editar serie",
+                                tint = TrenoMuted,
+                                modifier = Modifier.size(14.dp),
+                            )
                         }
                     }
                 }

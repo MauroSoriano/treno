@@ -92,6 +92,7 @@ import com.treno.app.data.session.restRemainingSeconds
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.data.session.weightInputValue
 import com.treno.app.ui.components.ExerciseThumb
+import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
 import com.treno.app.ui.components.SessionDetailDialog
 import com.treno.app.ui.theme.Amber
@@ -145,6 +146,7 @@ fun TrainScreen(
     onMoveSet: (Long, Int) -> Unit,
     onFinishSession: (Long, String) -> Unit,
     onDiscardSession: (Long) -> Unit,
+    onDeleteSession: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (activeSession == null) {
@@ -158,6 +160,9 @@ fun TrainScreen(
             todayPlanDayId = todayPlanDayId,
             weightUnit = weightUnit,
             onRequestStart = onRequestStart,
+            onUpdateSet = onUpdateSet,
+            onDeleteSet = onDeleteSet,
+            onDeleteSession = onDeleteSession,
             modifier = modifier,
         )
     } else {
@@ -195,10 +200,15 @@ private fun TrainIdleContent(
     todayPlanDayId: Long?,
     weightUnit: WeightUnit,
     onRequestStart: (List<WorkoutType>, Long?) -> Unit,
+    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit,
+    onDeleteSet: (Long) -> Unit,
+    onDeleteSession: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
     var detalle by remember { mutableStateOf<SessionEntity?>(null) }
+    var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
+    var editarSerieTimeBased by remember { mutableStateOf(false) }
     val ejerciciosPorSesion = remember(allSessionExercises) { allSessionExercises.groupBy { it.sessionId } }
     val tiposHoy = todayTypes.filter { it != WorkoutType.DESCANSO }
     val esDescanso = WorkoutType.DESCANSO in todayTypes
@@ -293,6 +303,31 @@ private fun TrainIdleContent(
             sets = setsPorSesion[session.id].orEmpty(),
             unit = weightUnit,
             onDismiss = { detalle = null },
+            onEditSet = { set, timeBased ->
+                editarSerieTimeBased = timeBased
+                editarSerie = set
+            },
+            onDeleteSession = {
+                onDeleteSession(session.id)
+                detalle = null
+            },
+        )
+    }
+
+    editarSerie?.let { set ->
+        EditSetDialog(
+            set = set,
+            timeBased = editarSerieTimeBased,
+            unit = weightUnit,
+            onSave = { pesoKg, unidad, reps, calentamiento ->
+                onUpdateSet(set.id, pesoKg, unidad, reps, calentamiento)
+                editarSerie = null
+            },
+            onDelete = {
+                onDeleteSet(set.id)
+                editarSerie = null
+            },
+            onDismiss = { editarSerie = null },
         )
     }
 }
@@ -1486,144 +1521,6 @@ private fun RestPickerDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cerrar", color = BrandGreen, fontWeight = FontWeight.SemiBold)
-            }
-        },
-    )
-}
-
-@Composable
-private fun EditSetDialog(
-    set: SetEntryEntity,
-    timeBased: Boolean,
-    unit: WeightUnit,
-    onSave: (Double?, WeightUnit, Int?, Boolean) -> Unit,
-    onDelete: () -> Unit,
-    onMove: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var peso by remember { mutableStateOf(if (timeBased) "" else weightInputValue(set.pesoKg, unit)) }
-    var reps by remember { mutableStateOf(set.reps?.toString() ?: "") }
-    var calentamiento by remember { mutableStateOf(set.calentamiento) }
-
-    val pesoKg = when {
-        timeBased -> null
-        peso.isBlank() -> null
-        else -> parseWeightInput(peso, unit)
-    }
-    val pesoInvalido = !timeBased && peso.isNotBlank() && pesoKg == null
-    val repsInt = reps.trim().toIntOrNull()?.takeIf { it > 0 }
-    val valido = repsInt != null && !pesoInvalido
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = TrenoSurface,
-        title = { Text("Editar serie ${set.numeroSerie}", color = TrenoText, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!timeBased) {
-                        OutlinedTextField(
-                            value = peso,
-                            onValueChange = { peso = it },
-                            label = { Text("Peso (${unit.label})") },
-                            singleLine = true,
-                            isError = pesoInvalido,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    OutlinedTextField(
-                        value = reps,
-                        onValueChange = { reps = it.filter(Char::isDigit).take(4) },
-                        label = { Text(if (timeBased) "Minutos" else "Reps") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (pesoInvalido) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Escribe un peso válido, por ejemplo 60 o 60,5.",
-                        color = Danger,
-                        fontSize = 11.sp,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { calentamiento = !calentamiento },
-                ) {
-                    Checkbox(
-                        checked = calentamiento,
-                        onCheckedChange = { calentamiento = it },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = BrandGreen,
-                            uncheckedColor = TrenoMuted,
-                            checkmarkColor = Color(0xFF182108),
-                        ),
-                    )
-                    Column {
-                        Text("Calentamiento", color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("No cuenta para el volumen", color = TrenoMuted, fontSize = 11.sp)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { onMove(-1) },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = null,
-                            tint = TrenoMuted,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Subir", color = TrenoMuted, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { onMove(1) },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = TrenoMuted,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Bajar", color = TrenoMuted, fontSize = 12.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(pesoKg, unit, repsInt, calentamiento) },
-                enabled = valido,
-            ) {
-                Text(
-                    "Guardar",
-                    color = if (valido) BrandGreen else TrenoMuted,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onDelete) {
-                    Text("Eliminar", color = Danger, fontWeight = FontWeight.SemiBold)
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancelar", color = TrenoMuted)
-                }
             }
         },
     )

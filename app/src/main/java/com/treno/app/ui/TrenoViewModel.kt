@@ -118,6 +118,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun completeOnboarding() = viewModelScope.launch { repository.completeOnboarding() }
 
+    fun updateName(nombre: String) = viewModelScope.launch { repository.setProfileName(nombre) }
+
     fun updateBodyData(
         pesoKg: Double?,
         alturaCm: Int?,
@@ -252,5 +254,9 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun discardSession(sessionId: Long) {
         viewModelScope.launch { repository.discardSession(sessionId) }
+    }
+
+    fun deleteSession(sessionId: Long) {
+        viewModelScope.launch { repository.deleteSession(sessionId) }
     }
 }

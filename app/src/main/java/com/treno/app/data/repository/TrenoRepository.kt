@@ -113,6 +113,12 @@ class TrenoRepository(private val database: TrenoDatabase) {
         dao.upsertProfile(current.copy(onboardingDone = true))
     }
 
+    /** Nombre visible del usuario (máx. 40 caracteres, sin espacios sobrantes). */
+    suspend fun setProfileName(nombre: String) {
+        val current = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(current.copy(nombre = nombre.trim().take(40)))
+    }
+
     /** Guarda los datos corporales opcionales (con rangos razonables; fuera de rango se ignora). */
     suspend fun setBodyData(
         pesoKg: Double?,
