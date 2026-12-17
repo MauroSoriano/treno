@@ -52,6 +52,14 @@ fun sessionDurationMinutes(session: SessionEntity): Int {
     return ((ms + 30_000L) / 60_000L).toInt()
 }
 
+/** Duración media en minutos de las sesiones terminadas (null si no hay ninguna). */
+fun averageSessionMinutes(sessions: List<SessionEntity>): Int? {
+    val terminadas = sessions.filter { it.finMillis != null }
+    if (terminadas.isEmpty()) return null
+    val total = terminadas.sumOf { sessionDurationMinutes(it) }
+    return (total.toDouble() / terminadas.size).roundToInt()
+}
+
 /** Calorías activas estimadas de una sesión terminada. */
 fun sessionActiveCalories(session: SessionEntity, pesoKg: Double): Int {
     if (session.finMillis == null) return 0

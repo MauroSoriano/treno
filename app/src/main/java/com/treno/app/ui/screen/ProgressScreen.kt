@@ -64,6 +64,7 @@ import com.treno.app.data.progress.ExerciseRecord
 import com.treno.app.data.progress.PESO_REFERENCIA_KG
 import com.treno.app.data.progress.WeekActivity
 import com.treno.app.data.progress.WeeklyRecommendation
+import com.treno.app.data.progress.averageSessionMinutes
 import com.treno.app.data.progress.bmi
 import com.treno.app.data.progress.bmiCategory
 import com.treno.app.data.progress.bmrMifflin
@@ -74,7 +75,6 @@ import com.treno.app.data.progress.formatOneDecimal
 import com.treno.app.data.progress.formatShortDate
 import com.treno.app.data.progress.formatTime
 import com.treno.app.data.progress.recentDateLabel
-import com.treno.app.data.progress.totalVolumeKg
 import com.treno.app.data.progress.weeklyActivitySeries
 import com.treno.app.data.progress.weeklyRecommendations
 import com.treno.app.data.session.formatElapsed
@@ -120,11 +120,7 @@ fun ProgressScreen(
     val setsTerminadas = remember(allSets, idsTerminadas) {
         allSets.filter { it.sessionId in idsTerminadas }
     }
-    val volumenTotal = remember(setsTerminadas) { totalVolumeKg(setsTerminadas) }
-    val promedioSesion = if (terminadas.isEmpty()) 0.0 else volumenTotal / terminadas.size
-    val promedioTexto = remember(promedioSesion, weightUnit) {
-        if (terminadas.isEmpty()) "—" else formatVolume(promedioSesion, weightUnit)
-    }
+    val tiempoMedioMin = remember(terminadas) { averageSessionMinutes(terminadas) }
     val pesoUsado = profile?.pesoKg ?: PESO_REFERENCIA_KG
     val usandoPesoReferencia = profile?.pesoKg == null
     val semanas = remember(sessions, pesoUsado, hoyEpochDay) {
@@ -184,9 +180,9 @@ fun ProgressScreen(
                     modifier = Modifier.weight(1f),
                 )
                 ProgressStatCard(
-                    label = "Media/sesión",
-                    value = promedioTexto,
-                    suffix = if (terminadas.isEmpty()) "" else " ${weightUnit.label}",
+                    label = "Min/sesión",
+                    value = tiempoMedioMin?.toString() ?: "—",
+                    suffix = if (tiempoMedioMin != null) " min" else "",
                     icon = Icons.Rounded.TrendingUp,
                     iconTint = CardioEnd,
                     modifier = Modifier.weight(1f),

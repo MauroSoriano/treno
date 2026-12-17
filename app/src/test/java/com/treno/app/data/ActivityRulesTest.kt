@@ -71,6 +71,21 @@ class ActivityRulesTest {
     }
 
     @Test
+    fun tiempoMedioPorSesionSoloCuentaTerminadas() {
+        assertNull(com.treno.app.data.progress.averageSessionMinutes(emptyList()))
+        val sesiones = listOf(
+            session(1, "2026-12-14", WorkoutType.PIERNAS, 10, 60),
+            session(2, "2026-12-15", WorkoutType.PECHO, 10, 30),
+            session(3, "2026-12-16", WorkoutType.CARDIO, 10, 45),
+            session(4, "2026-12-17", WorkoutType.PIERNAS, 10, 120, terminada = false), // activa: no
+        )
+        // (60 + 30 + 45) / 3 = 45 min
+        assertEquals(45, com.treno.app.data.progress.averageSessionMinutes(sesiones))
+        // Solo activas → null
+        assertNull(com.treno.app.data.progress.averageSessionMinutes(listOf(sesiones.last())))
+    }
+
+    @Test
     fun caloriasActivasDescuentanElReposo() {
         // Fuerza 5 MET, 70 kg, 60 min: (5-1) × 70 × 1 h = 280 kcal
         assertEquals(280, activeCalories(60.0, 5.0, 70.0))
