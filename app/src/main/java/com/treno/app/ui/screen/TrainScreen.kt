@@ -269,7 +269,7 @@ private fun TrainIdleContent(
         ActivityResultContracts.RequestPermission()
     ) { concedido ->
         if (concedido) {
-            voz.start(false)
+            voz.start()
         } else {
             vozFeedback = "Sin permiso de micrófono no puedo escucharte. Actívalo en los ajustes del sistema."
         }
@@ -329,7 +329,7 @@ private fun TrainIdleContent(
                         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
                     ) {
-                        voz.start(false)
+                        voz.start()
                     } else {
                         permisoMicro.launch(Manifest.permission.RECORD_AUDIO)
                     }
@@ -979,7 +979,7 @@ private fun LiveSessionContent(
     ) { concedido ->
         if (concedido) {
             ejercicioActivoId = activoActual()?.id
-            voz.start(true)
+            voz.start()
         } else {
             vozFeedback = "Sin permiso de micrófono no puedo escucharte. Actívalo en los ajustes del sistema."
         }
@@ -1036,7 +1036,7 @@ private fun LiveSessionContent(
         } else {
             items(sessionExercises, key = { it.id }) { sessionExercise ->
                 val sets = setsPorOrden[sessionExercise.orden].orEmpty()
-                val esActivo = (voz.handsFree || voz.listening || ejercicioActivoId != null) &&
+                val esActivo = (voz.listening || ejercicioActivoId != null) &&
                     activoActual()?.id == sessionExercise.id
                 SessionExerciseCard(
                     sessionExercise = sessionExercise,
@@ -1078,18 +1078,14 @@ private fun LiveSessionContent(
         }
         }
 
-        // Control de voz flotante: un toque activa el modo manos libres.
+        // Control de voz flotante: cada toque escucha una sola orden y luego se apaga.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            val textoVoz = when {
-                voz.listening && voz.handsFree -> "Manos libres · Escuchando…"
-                voz.listening -> "Escuchando…"
-                else -> vozFeedback
-            }
+            val textoVoz = if (voz.listening) "Escuchando… di tu orden (una frase)" else vozFeedback
             if (textoVoz != null) {
                 val bubble = RoundedCornerShape(14.dp)
                 Box(
@@ -1111,14 +1107,14 @@ private fun LiveSessionContent(
                     .background(if (voz.listening) BrandGreen else TrenoSurface)
                     .border(1.5.dp, if (voz.listening) BrandGreen else TrenoBorderStrong, CircleShape)
                     .clickable {
-                        if (voz.listening || voz.handsFree) {
+                        if (voz.listening) {
                             voz.stopAll()
                         } else if (
                             ContextCompat.checkSelfPermission(voiceContext, Manifest.permission.RECORD_AUDIO) ==
                             PackageManager.PERMISSION_GRANTED
                         ) {
                             ejercicioActivoId = activoActual()?.id
-                            voz.start(true)
+                            voz.start()
                         } else {
                             permisoMicro.launch(Manifest.permission.RECORD_AUDIO)
                         }
@@ -1126,8 +1122,8 @@ private fun LiveSessionContent(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Mic,
-                    contentDescription = if (voz.listening) "Detener voz" else "Hablar con Treno (manos libres)",
+                    imageVector = if (voz.listening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                    contentDescription = if (voz.listening) "Detener voz" else "Hablar con Treno",
                     tint = if (voz.listening) Color(0xFF182108) else BrandGreen,
                     modifier = Modifier.size(26.dp),
                 )
@@ -1142,7 +1138,7 @@ private fun LiveSessionContent(
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 Text(
-                    text = if (voz.handsFree) "Toca para parar" else "Manos libres",
+                    text = if (voz.listening) "Toca para parar" else "Toca para hablar",
                     color = TrenoMuted,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
