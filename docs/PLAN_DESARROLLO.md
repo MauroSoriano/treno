@@ -205,7 +205,7 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 ### 4.9 Historial y progreso
 
-- Pantalla **Progreso** real: resumen (sesiones totales, volumen total, racha), gráfica de **volumen de las últimas 8 semanas** (barras por semana, tocables para ver el detalle), **récords por ejercicio** y **historial completo de sesiones** con ficha de detalle.
+- Pantalla **Progreso** real: resumen (sesiones totales, volumen total, racha), gráfica de **volumen de las últimas 8 semanas** (barras por semana, tocables para ver el detalle), **récords por ejercicio** (se muestran 4 y un botón despliega el resto) e **historial completo de sesiones** con ficha de detalle.
 - Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en cardio/movilidad; al tocarlo se abre su historial sesión a sesión.
 - Solo cuentan sesiones terminadas y series de trabajo (calentamientos fuera).
 - Pendiente para más adelante: gráficos por grupo muscular, peso corporal, medidas y repeticiones por sesión.

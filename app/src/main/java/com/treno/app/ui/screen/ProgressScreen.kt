@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
@@ -87,6 +89,7 @@ import java.time.LocalDate
 import java.util.Locale
 
 private const val SEMANAS_GRAFICA = 8
+private const val RECORDS_VISIBLES_POR_DEFECTO = 4
 
 @Composable
 fun ProgressScreen(
@@ -120,6 +123,8 @@ fun ProgressScreen(
     var semanaSeleccionada by remember(semanas.size) { mutableIntStateOf(semanas.lastIndex.coerceAtLeast(0)) }
     var detalleSesion by remember { mutableStateOf<SessionEntity?>(null) }
     var detalleRecord by remember { mutableStateOf<ExerciseRecord?>(null) }
+    var mostrarTodosRecords by remember { mutableStateOf(false) }
+    val recordsVisibles = if (mostrarTodosRecords) records else records.take(RECORDS_VISIBLES_POR_DEFECTO)
 
     LazyColumn(
         modifier = modifier
@@ -205,7 +210,7 @@ fun ProgressScreen(
                 )
             }
         } else {
-            items(records, key = { "record-${it.nombre}" }) { record ->
+            items(recordsVisibles, key = { "record-${it.nombre}" }) { record ->
                 ExerciseRecordCard(
                     record = record,
                     weightUnit = weightUnit,
@@ -213,6 +218,22 @@ fun ProgressScreen(
                     esLocale = esLocale,
                     onClick = { detalleRecord = record },
                 )
+            }
+            if (records.size > RECORDS_VISIBLES_POR_DEFECTO) {
+                item {
+                    val restantes = records.size - RECORDS_VISIBLES_POR_DEFECTO
+                    RecordsToggleButton(
+                        expanded = mostrarTodosRecords,
+                        label = if (mostrarTodosRecords) {
+                            "Ver menos"
+                        } else if (restantes == 1) {
+                            "Ver 1 récord más"
+                        } else {
+                            "Ver los demás récords ($restantes)"
+                        },
+                        onClick = { mostrarTodosRecords = !mostrarTodosRecords },
+                    )
+                }
             }
         }
 
@@ -292,6 +313,31 @@ private fun SectionHeader(icon: ImageVector, title: String, trailing: String) {
         if (trailing.isNotBlank()) {
             Text(trailing, color = TrenoMuted, fontSize = 10.sp)
         }
+    }
+}
+
+@Composable
+private fun RecordsToggleButton(expanded: Boolean, label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(TrenoSurface)
+            .border(1.dp, TrenoBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = TrenoText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = BrandGreen,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
