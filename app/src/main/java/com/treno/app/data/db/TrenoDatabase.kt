@@ -36,7 +36,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         SessionExerciseEntity::class,
         DayPresetEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -200,13 +200,28 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6 → v7: datos corporales opcionales del perfil (peso, altura, edad, sexo,
+         * grasa corporal y masa muscular) para estimar calorías y recomendaciones.
+         */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `pesoKg` REAL")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `alturaCm` INTEGER")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `edad` INTEGER")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `sexo` TEXT")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `grasaCorporalPct` REAL")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `masaMuscularKg` REAL")
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 TrenoDatabase::class.java,
                 "treno.db",
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
                 .also { instance = it }
         }

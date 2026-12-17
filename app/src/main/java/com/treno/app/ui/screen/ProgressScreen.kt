@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.History
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
@@ -57,19 +61,25 @@ import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.displayLabel
 import com.treno.app.data.plan.weekMonday
 import com.treno.app.data.progress.ExerciseRecord
-import com.treno.app.data.progress.WeekVolume
-import com.treno.app.data.progress.epochDayOfMillis
+import com.treno.app.data.progress.PESO_REFERENCIA_KG
+import com.treno.app.data.progress.WeekActivity
+import com.treno.app.data.progress.WeeklyRecommendation
+import com.treno.app.data.progress.bmi
+import com.treno.app.data.progress.bmiCategory
+import com.treno.app.data.progress.bmrMifflin
+import com.treno.app.data.progress.estimatedMaintenanceKcal
 import com.treno.app.data.progress.exerciseRecords
+import com.treno.app.data.progress.formatInteger
+import com.treno.app.data.progress.formatOneDecimal
 import com.treno.app.data.progress.formatShortDate
 import com.treno.app.data.progress.formatTime
 import com.treno.app.data.progress.recentDateLabel
 import com.treno.app.data.progress.totalVolumeKg
-import com.treno.app.data.progress.volumeStatParts
-import com.treno.app.data.progress.weeklyVolumeSeries
+import com.treno.app.data.progress.weeklyActivitySeries
+import com.treno.app.data.progress.weeklyRecommendations
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.formatWeight
-import com.treno.app.data.session.isTimeBased
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.ui.components.ExerciseThumbByName
 import com.treno.app.ui.components.SessionDetailDialog
@@ -98,6 +108,7 @@ fun ProgressScreen(
     allSets: List<SetEntryEntity>,
     rachaSemanas: Int,
     weightUnit: WeightUnit,
+    profile: ProfileEntity? = null,
     modifier: Modifier = Modifier,
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
@@ -110,9 +121,14 @@ fun ProgressScreen(
         allSets.filter { it.sessionId in idsTerminadas }
     }
     val volumenTotal = remember(setsTerminadas) { totalVolumeKg(setsTerminadas) }
-    val volumenPartes = remember(volumenTotal, weightUnit) { volumeStatParts(volumenTotal, weightUnit) }
-    val semanas = remember(sessions, allSets, hoyEpochDay) {
-        weeklyVolumeSeries(sessions, allSets, hoyEpochDay, weeks = SEMANAS_GRAFICA)
+    val promedioSesion = if (terminadas.isEmpty()) 0.0 else volumenTotal / terminadas.size
+    val promedioTexto = remember(promedioSesion, weightUnit) {
+        if (terminadas.isEmpty()) "—" else formatVolume(promedioSesion, weightUnit)
+    }
+    val pesoUsado = profile?.pesoKg ?: PESO_REFERENCIA_KG
+    val usandoPesoReferencia = profile?.pesoKg == null
+    val semanas = remember(sessions, pesoUsado, hoyEpochDay) {
+        weeklyActivitySeries(sessions, pesoUsado, hoyEpochDay, weeks = SEMANAS_GRAFICA)
     }
     val records = remember(allSets, sessionExercises, sessions) {
         exerciseRecords(allSets, sessionExercises, sessions)
@@ -125,6 +141,9 @@ fun ProgressScreen(
     var detalleRecord by remember { mutableStateOf<ExerciseRecord?>(null) }
     var mostrarTodosRecords by remember { mutableStateOf(false) }
     val recordsVisibles = if (mostrarTodosRecords) records else records.take(RECORDS_VISIBLES_POR_DEFECTO)
+    val semanaSeleccionadaActual = semanas.getOrNull(
+        semanaSeleccionada.coerceIn(0, semanas.lastIndex.coerceAtLeast(0))
+    )
 
     LazyColumn(
         modifier = modifier
@@ -146,7 +165,7 @@ fun ProgressScreen(
                 Text("Tu evolución", color = TrenoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Volumen semanal, récords por ejercicio e historial completo.",
+                    "Actividad semanal, calorías estimadas, récords e historial completo.",
                     color = TrenoMuted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -165,9 +184,9 @@ fun ProgressScreen(
                     modifier = Modifier.weight(1f),
                 )
                 ProgressStatCard(
-                    label = "Volumen",
-                    value = volumenPartes.first,
-                    suffix = volumenPartes.second,
+                    label = "Media/sesión",
+                    value = promedioTexto,
+                    suffix = if (terminadas.isEmpty()) "" else " ${weightUnit.label}",
                     icon = Icons.Rounded.TrendingUp,
                     iconTint = CardioEnd,
                     modifier = Modifier.weight(1f),
@@ -184,13 +203,23 @@ fun ProgressScreen(
         }
 
         item {
-            WeeklyVolumeCard(
+            WeeklyActivityCard(
                 semanas = semanas,
                 seleccionada = semanaSeleccionada.coerceIn(0, semanas.lastIndex.coerceAtLeast(0)),
                 weightUnit = weightUnit,
+                pesoUsadoKg = pesoUsado,
+                usandoPesoReferencia = usandoPesoReferencia,
                 hoyEpochDay = hoyEpochDay,
                 esLocale = esLocale,
                 onSelect = { semanaSeleccionada = it },
+            )
+        }
+
+        item {
+            BodyProfileCard(
+                profile = profile,
+                weightUnit = weightUnit,
+                activeDaysThisWeek = semanas.lastOrNull()?.activeDays ?: 0,
             )
         }
 
@@ -391,9 +420,10 @@ private fun ProgressStatCard(
                 Text(
                     value,
                     color = TrenoText,
-                    fontSize = 22.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (suffix.isNotBlank()) {
                     Text(
@@ -412,18 +442,21 @@ private fun ProgressStatCard(
 private fun esLocaleEs(): Locale = Locale.forLanguageTag("es-ES")
 
 @Composable
-private fun WeeklyVolumeCard(
-    semanas: List<WeekVolume>,
+private fun WeeklyActivityCard(
+    semanas: List<WeekActivity>,
     seleccionada: Int,
     weightUnit: WeightUnit,
+    pesoUsadoKg: Double,
+    usandoPesoReferencia: Boolean,
     hoyEpochDay: Long,
     esLocale: Locale,
     onSelect: (Int) -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
     val actual = semanas.getOrNull(seleccionada)
-    val maxVolumen = remember(semanas) { semanas.maxOfOrNull { it.volumeKg } ?: 0.0 }
+    val maxCalorias = remember(semanas) { semanas.maxOfOrNull { it.calories } ?: 0 }
     val esSemanaActual = actual != null && actual.mondayEpochDay == weekMonday(hoyEpochDay)
+    val recomendaciones = remember(actual) { actual?.let { weeklyRecommendations(it) }.orEmpty() }
 
     Surface(
         color = TrenoSurface,
@@ -435,7 +468,7 @@ private fun WeeklyVolumeCard(
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "VOLUMEN SEMANAL",
+                    "ACTIVIDAD SEMANAL",
                     color = TrenoMuted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -446,25 +479,22 @@ private fun WeeklyVolumeCard(
             }
             Spacer(Modifier.height(10.dp))
             if (actual != null) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = if (esSemanaActual) "Esta semana" else weekStartLabel(actual.mondayEpochDay, esLocale),
-                        color = TrenoMuted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
-                }
+                Text(
+                    text = if (esSemanaActual) "Esta semana" else weekStartLabel(actual.mondayEpochDay, esLocale),
+                    color = TrenoMuted,
+                    fontSize = 12.sp,
+                )
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = formatVolume(actual.volumeKg, weightUnit),
+                        text = formatInteger(actual.calories),
                         color = TrenoText,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = weightUnit.label,
+                        text = "kcal activas",
                         color = TrenoMuted,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(bottom = 4.dp),
@@ -473,8 +503,8 @@ private fun WeeklyVolumeCard(
                     Text(
                         text = when (actual.sessionsCount) {
                             0 -> "Sin sesiones"
-                            1 -> "1 sesión"
-                            else -> "${actual.sessionsCount} sesiones"
+                            1 -> "${actual.totalMinutes} min · 1 sesión"
+                            else -> "${actual.totalMinutes} min · ${actual.sessionsCount} sesiones"
                         },
                         color = TrenoMuted,
                         fontSize = 11.sp,
@@ -486,13 +516,17 @@ private fun WeeklyVolumeCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(118.dp),
+                    .height(112.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 semanas.forEachIndexed { index, semana ->
                     val selected = index == seleccionada
-                    val fraccion = if (maxVolumen <= 0.0) 0f else (semana.volumeKg / maxVolumen).toFloat().coerceIn(0f, 1f)
+                    val fraccion = if (maxCalorias <= 0) {
+                        0f
+                    } else {
+                        (semana.calories.toFloat() / maxCalorias.toFloat()).coerceIn(0f, 1f)
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -509,7 +543,7 @@ private fun WeeklyVolumeCard(
                                 .fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
-                            if (semana.volumeKg > 0.0) {
+                            if (semana.calories > 0) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -545,7 +579,207 @@ private fun WeeklyVolumeCard(
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
             )
+
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TrenoBorder),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "RECOMENDACIÓN SEMANAL",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.4.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (actual == null) "" else if (esSemanaActual) "Esta semana" else weekStartLabel(actual.mondayEpochDay, esLocale),
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                recomendaciones.forEach { recomendacion ->
+                    RecommendationRow(recomendacion)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = if (usandoPesoReferencia) {
+                    "Calorías activas estimadas con 70 kg de referencia: añade tu peso en Perfil para ajustarlas."
+                } else {
+                    "Calorías activas estimadas con tu peso (${formatWeight(pesoUsadoKg, weightUnit)} ${weightUnit.label}) según el tipo y la duración de cada sesión."
+                },
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Referencia OMS para adultos: 150 min de cardio y 2 días de fuerza por semana. El enfoque (movilidad/core) es orientativo: 20 min.",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
         }
+    }
+}
+
+@Composable
+private fun RecommendationRow(recomendacion: WeeklyRecommendation) {
+    val accent = when (recomendacion.key) {
+        "strength" -> BrandGreen
+        "cardio" -> CardioEnd
+        else -> FocusEnd
+    }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                recomendacion.label,
+                color = TrenoText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${recomendacion.current}/${recomendacion.target} ${recomendacion.unit}",
+                color = if (recomendacion.done) accent else TrenoMuted,
+                fontSize = 12.sp,
+                fontWeight = if (recomendacion.done) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            if (recomendacion.done) {
+                Spacer(Modifier.width(5.dp))
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = "Objetivo cumplido",
+                    tint = accent,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(TrenoSurface3),
+        ) {
+            if (recomendacion.fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(recomendacion.fraction)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accent),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BodyProfileCard(
+    profile: ProfileEntity?,
+    weightUnit: WeightUnit,
+    activeDaysThisWeek: Int,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val tieneDatos = profile != null && listOf(
+        profile.pesoKg,
+        profile.alturaCm,
+        profile.edad,
+        profile.sexo,
+        profile.grasaCorporalPct,
+        profile.masaMuscularKg,
+    ).any { it != null }
+
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "TU PERFIL CORPORAL",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.4.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            if (!tieneDatos || profile == null) {
+                Text(
+                    "Completa tus datos en Perfil (peso, altura, edad y sexo) para personalizar las calorías, tu IMC y las recomendaciones semanales.",
+                    color = TrenoMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            } else {
+                val imc = bmi(profile.pesoKg, profile.alturaCm)
+                val bmr = bmrMifflin(profile.pesoKg, profile.alturaCm, profile.edad, profile.sexo)
+                val mantenimiento = estimatedMaintenanceKcal(bmr, activeDaysThisWeek)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    profile.pesoKg?.let {
+                        ProfileChip("PESO", "${formatWeight(it, weightUnit)} ${weightUnit.label}")
+                    }
+                    profile.alturaCm?.let { ProfileChip("ALTURA", "$it cm") }
+                    if (imc != null) {
+                        ProfileChip("IMC", "${formatOneDecimal(imc)} · ${bmiCategory(imc)}")
+                    }
+                    profile.edad?.let { ProfileChip("EDAD", "$it años") }
+                    profile.sexo?.let { ProfileChip("SEXO", it.label) }
+                    profile.grasaCorporalPct?.let { ProfileChip("GRASA", "${formatOneDecimal(it)} %") }
+                    profile.masaMuscularKg?.let {
+                        ProfileChip("MÚSCULO", "${formatWeight(it, weightUnit)} ${weightUnit.label}")
+                    }
+                    if (mantenimiento != null) {
+                        ProfileChip("GASTO DIARIO EST.", "~${formatInteger(mantenimiento)} kcal")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "El gasto diario es una estimación de mantenimiento (Mifflin-St Jeor) según los días activos de esta semana. Puedes editar tus datos en Perfil.",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileChip(label: String, value: String) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier
+            .clip(shape)
+            .background(TrenoSurface2)
+            .border(1.dp, TrenoBorder, shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Text(
+            label,
+            color = TrenoMuted,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.7.sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(value, color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

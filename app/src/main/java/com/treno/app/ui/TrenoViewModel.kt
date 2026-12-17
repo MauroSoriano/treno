@@ -14,6 +14,7 @@ import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.model.ExerciseDraft
+import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -116,6 +117,19 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     fun setWeeklyGoal(goal: Int) = viewModelScope.launch { repository.setWeeklyGoal(goal) }
 
     fun completeOnboarding() = viewModelScope.launch { repository.completeOnboarding() }
+
+    fun updateBodyData(
+        pesoKg: Double?,
+        alturaCm: Int?,
+        edad: Int?,
+        sexo: Sexo?,
+        grasaCorporalPct: Double?,
+        masaMuscularKg: Double?,
+    ) {
+        viewModelScope.launch {
+            repository.setBodyData(pesoKg, alturaCm, edad, sexo, grasaCorporalPct, masaMuscularKg)
+        }
+    }
 
     fun planWeek(desde: Long, hasta: Long) = repository.planWeek(desde, hasta)
 

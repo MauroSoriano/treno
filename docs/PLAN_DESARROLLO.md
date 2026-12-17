@@ -205,14 +205,18 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 ### 4.9 Historial y progreso
 
-- Pantalla **Progreso** real: resumen (sesiones totales, volumen total, racha), gráfica de **volumen de las últimas 8 semanas** (barras por semana, tocables para ver el detalle), **récords por ejercicio** (se muestran 4 y un botón despliega el resto) e **historial completo de sesiones** con ficha de detalle.
+- Pantalla **Progreso** real: resumen (sesiones totales, **media de volumen por sesión**, racha), **actividad semanal** de las últimas 8 semanas en **calorías activas estimadas** (barras por semana, tocables para ver el detalle: kcal, minutos y sesiones), **recomendación semanal** frente a la referencia OMS, **tu perfil corporal**, **récords por ejercicio** (se muestran 4 y un botón despliega el resto) e **historial completo de sesiones** con ficha de detalle.
+- **Calorías activas:** `(MET − 1) × peso_kg × horas` con la duración real de la sesión y un MET aproximado por tipo (fuerza 5,0; cuerpo completo 6,0; core 3,8; cardio 8,0; movilidad 2,8; mixto = media). Sin peso en el perfil se usa 70 kg de referencia y se avisa.
+- **Recomendación semanal** (semana seleccionada, por defecto la actual): Fuerza ≥ 2 días distintos/semana, Cardio ≥ 150 min/semana (OMS) y Enfoque ≥ 20 min (orientativo: movilidad/core).
+- **Perfil corporal** (opcional, editable en Perfil): peso, altura, edad, sexo, % de grasa y masa muscular. Calcula IMC con categoría y **gasto diario estimado** de mantenimiento (Mifflin-St Jeor × factor de actividad según los días activos de la semana).
 - Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en cardio/movilidad; al tocarlo se abre su historial sesión a sesión.
 - Solo cuentan sesiones terminadas y series de trabajo (calentamientos fuera).
-- Pendiente para más adelante: gráficos por grupo muscular, peso corporal, medidas y repeticiones por sesión.
+- Pendiente para más adelante: gráficos por grupo muscular, peso corporal y medidas a lo largo del tiempo.
 - **Aceptación:** gráficos con 1 año de datos en < 1 s; datos coherentes tras editar.
 
 ### 4.10 Métricas corporales
 
+- **Implementado (básico):** datos corporales opcionales en Perfil (peso, altura, edad, sexo, grasa corporal % y masa muscular) guardados en `profile`; se usan en Progreso para IMC, gasto diario estimado y calorías. Medidas (cintura, pecho, brazo) e historial con gráfico de peso corporal quedan pendientes.
 - Peso, grasa corporal % y medidas (cintura, pecho, brazo) opcionales.
 - Historial y gráfico de peso corporal.
 - Health Connect (peso/pasos) en fase posterior.

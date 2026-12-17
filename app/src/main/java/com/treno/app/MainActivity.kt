@@ -354,6 +354,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     allSets = allSets,
                     rachaSemanas = rachaSemanas,
                     weightUnit = profile?.weightUnit ?: WeightUnit.KG,
+                    profile = profile,
                 )
             }
             composable(TrenoDestination.Perfil.route) {
@@ -364,6 +365,9 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     onChangeGoal = { viewModel.setWeeklyGoal(it) },
                     onOpenExercises = {
                         navController.navigate(EJERCICIOS_ROUTE) { launchSingleTop = true }
+                    },
+                    onSaveBody = { pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg ->
+                        viewModel.updateBodyData(pesoKg, alturaCm, edad, sexo, grasaPct, masaMuscularKg)
                     },
                 )
             }

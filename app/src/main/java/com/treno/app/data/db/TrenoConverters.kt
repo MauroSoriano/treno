@@ -5,6 +5,7 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 
@@ -53,4 +54,10 @@ class TrenoConverters {
 
     @TypeConverter
     fun nameToEventAction(value: String): EventAction = EventAction.valueOf(value)
+
+    @TypeConverter
+    fun sexoToName(value: Sexo): String = value.name
+
+    @TypeConverter
+    fun nameToSexo(value: String): Sexo = Sexo.valueOf(value)
 }

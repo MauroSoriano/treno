@@ -18,6 +18,7 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
+import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
@@ -110,6 +111,28 @@ class TrenoRepository(private val database: TrenoDatabase) {
     suspend fun completeOnboarding() {
         val current = dao.profile() ?: ProfileEntity()
         dao.upsertProfile(current.copy(onboardingDone = true))
+    }
+
+    /** Guarda los datos corporales opcionales (con rangos razonables; fuera de rango se ignora). */
+    suspend fun setBodyData(
+        pesoKg: Double?,
+        alturaCm: Int?,
+        edad: Int?,
+        sexo: Sexo?,
+        grasaCorporalPct: Double?,
+        masaMuscularKg: Double?,
+    ) {
+        val current = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(
+            current.copy(
+                pesoKg = pesoKg?.takeIf { it in 20.0..400.0 },
+                alturaCm = alturaCm?.takeIf { it in 100..250 },
+                edad = edad?.takeIf { it in 10..110 },
+                sexo = sexo,
+                grasaCorporalPct = grasaCorporalPct?.takeIf { it in 2.0..70.0 },
+                masaMuscularKg = masaMuscularKg?.takeIf { it in 5.0..200.0 },
+            )
+        )
     }
 
     // Plan semanal

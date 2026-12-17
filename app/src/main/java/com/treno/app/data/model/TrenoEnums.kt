@@ -45,6 +45,13 @@ enum class WorkoutType(val label: String) {
     DESCANSO("Descanso"),
 }
 
+/** Sexo declarado en el perfil corporal (opcional; solo se usa para estimar metabolismo basal). */
+enum class Sexo(val label: String) {
+    HOMBRE("Hombre"),
+    MUJER("Mujer"),
+    OTRO("Otro"),
+}
+
 enum class Pillar(val label: String) {
     FUERZA("Fuerza"),
     CARDIO("Cardio"),

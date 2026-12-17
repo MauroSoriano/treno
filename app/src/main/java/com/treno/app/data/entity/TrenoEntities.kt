@@ -9,16 +9,27 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 
-/** Preferencias del usuario. Una sola fila (id = 1). */
+/**
+ * Preferencias y datos corporales del usuario. Una sola fila (id = 1).
+ * Los datos corporales son opcionales: si faltan, Progreso usa un peso de referencia
+ * para estimar calorías y oculta las métricas que no se puedan calcular.
+ */
 @Entity(tableName = "profile")
 data class ProfileEntity(
     @PrimaryKey val id: Int = 1,
     val weightUnit: WeightUnit = WeightUnit.KG,
     val weeklyGoal: Int = 4,
     val onboardingDone: Boolean = false,
+    val pesoKg: Double? = null,
+    val alturaCm: Int? = null,
+    val edad: Int? = null,
+    val sexo: Sexo? = null,
+    val grasaCorporalPct: Double? = null,
+    val masaMuscularKg: Double? = null,
 )
 
 /** Biblioteca de ejercicios: seed + ejercicios creados por el usuario. */
