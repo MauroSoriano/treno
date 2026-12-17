@@ -1,0 +1,101 @@
+package com.treno.app.data.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.PlanDayEntity
+import com.treno.app.data.entity.ProfileEntity
+import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.entity.UnexpectedEventEntity
+import com.treno.app.data.seed.ExerciseSeed
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TrenoDao {
+    // Perfil
+    @Query("SELECT * FROM profile WHERE id = 1")
+    fun observeProfile(): Flow<ProfileEntity?>
+
+    @Query("SELECT * FROM profile WHERE id = 1")
+    suspend fun profile(): ProfileEntity?
+
+    @Upsert
+    suspend fun upsertProfile(profile: ProfileEntity)
+
+    // Ejercicios
+    @Query("SELECT * FROM exercises ORDER BY orden, nombre")
+    fun observeExercises(): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM exercises ORDER BY orden, nombre")
+    suspend fun exercises(): List<ExerciseEntity>
+
+    @Query("SELECT COUNT(*) FROM exercises")
+    suspend fun exerciseCount(): Int
+
+    @Insert
+    suspend fun insertExercises(exercises: List<ExerciseEntity>)
+
+    @Upsert
+    suspend fun upsertExercise(exercise: ExerciseEntity): Long
+
+    // Plan semanal (fechas en epochDay)
+    @Query("SELECT * FROM plan_days WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha")
+    fun observePlanDays(desde: Long, hasta: Long): Flow<List<PlanDayEntity>>
+
+    @Query("SELECT * FROM plan_days WHERE fecha = :fecha")
+    suspend fun planDay(fecha: Long): PlanDayEntity?
+
+    @Upsert
+    suspend fun upsertPlanDay(day: PlanDayEntity)
+
+    @Query("DELETE FROM plan_days WHERE fecha = :fecha")
+    suspend fun deletePlanDay(fecha: Long)
+
+    // Eventos inesperados
+    @Query(
+        "SELECT * FROM unexpected_events WHERE fechaFin >= :desde AND fechaInicio <= :hasta ORDER BY fechaInicio"
+    )
+    fun observeEvents(desde: Long, hasta: Long): Flow<List<UnexpectedEventEntity>>
+
+    @Upsert
+    suspend fun upsertEvent(event: UnexpectedEventEntity): Long
+
+    @Query("DELETE FROM unexpected_events WHERE id = :id")
+    suspend fun deleteEvent(id: Long)
+
+    // Sesiones y series
+    @Query("SELECT * FROM sessions ORDER BY inicioMillis DESC")
+    fun observeSessions(): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM sessions WHERE inicioMillis BETWEEN :desde AND :hasta ORDER BY inicioMillis DESC")
+    fun observeSessionsBetween(desde: Long, hasta: Long): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM sessions WHERE id = :id")
+    suspend fun session(id: Long): SessionEntity?
+
+    @Upsert
+    suspend fun upsertSession(session: SessionEntity): Long
+
+    @Query("DELETE FROM sessions WHERE id = :id")
+    suspend fun deleteSession(id: Long)
+
+    @Query("SELECT * FROM set_entries WHERE sessionId = :sessionId ORDER BY orden, numeroSerie")
+    fun observeSets(sessionId: Long): Flow<List<SetEntryEntity>>
+
+    @Upsert
+    suspend fun upsertSet(set: SetEntryEntity): Long
+
+    @Query("DELETE FROM set_entries WHERE sessionId = :sessionId")
+    suspend fun deleteSets(sessionId: Long)
+
+    /** Primera ejecución: perfil por defecto y catálogo inicial. Idempotente. */
+    @Transaction
+    suspend fun ensureSeed() {
+        if (exerciseCount() == 0) insertExercises(ExerciseSeed.seedList())
+        if (profile() == null) upsertProfile(ProfileEntity())
+    }
+}

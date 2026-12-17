@@ -2,6 +2,7 @@
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
@@ -24,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,15 +42,20 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.treno.app.ui.TrenoViewModel
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.HomeScreen
 import com.treno.app.ui.screen.PlaceholderScreen
+import com.treno.app.ui.screen.ProfileScreen
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
 import com.treno.app.ui.theme.TrenoText
 import com.treno.app.ui.theme.TrenoTheme
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -56,6 +63,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val viewModel: TrenoViewModel = ViewModelProvider(this)[TrenoViewModel::class.java]
         setContent {
             TrenoTheme {
                 var showSplash by remember { mutableStateOf(true) }
@@ -64,7 +72,7 @@ class MainActivity : ComponentActivity() {
                     showSplash = false
                 }
                 Box(Modifier.fillMaxSize()) {
-                    TrenoApp()
+                    TrenoApp(viewModel)
                     if (showSplash) {
                         Box(
                             modifier = Modifier
@@ -87,10 +95,20 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun TrenoApp() {
+fun TrenoApp(viewModel: TrenoViewModel) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+
+    val profile by viewModel.profile.collectAsState()
+    val exercises by viewModel.exercises.collectAsState()
+    val sessions by viewModel.sessions.collectAsState()
+    val weekStart = remember {
+        LocalDate.now().with(DayOfWeek.MONDAY)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+    val weekEnd = weekStart + 7L * 24 * 60 * 60 * 1000
+    val sesionesSemana = sessions.count { it.inicioMillis in weekStart until weekEnd }
 
     Scaffold(
         containerColor = TrenoBg,
@@ -153,7 +171,13 @@ fun TrenoApp() {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            composable(TrenoDestination.Inicio.route) { HomeScreen() }
+            composable(TrenoDestination.Inicio.route) {
+                HomeScreen(
+                    unidad = profile?.weightUnit?.label ?: "kg",
+                    objetivoSemanal = profile?.weeklyGoal ?: 4,
+                    sesionesSemana = sesionesSemana,
+                )
+            }
             composable(TrenoDestination.Plan.route) {
                 PlaceholderScreen("Plan", "Aquí irá el calendario semanal, los tipos de entrenamiento y tus plantillas.")
             }
@@ -164,7 +188,12 @@ fun TrenoApp() {
                 PlaceholderScreen("Progreso", "Aquí verás tus niveles, racha, récords y métricas corporales.")
             }
             composable(TrenoDestination.Perfil.route) {
-                PlaceholderScreen("Perfil", "Aquí podrás ajustar tu objetivo semanal, unidades, recordatorios y backup.")
+                ProfileScreen(
+                    profile = profile,
+                    exerciseCount = exercises.size,
+                    onChangeUnit = { viewModel.setWeightUnit(it) },
+                    onChangeGoal = { viewModel.setWeeklyGoal(it) },
+                )
             }
         }
     }

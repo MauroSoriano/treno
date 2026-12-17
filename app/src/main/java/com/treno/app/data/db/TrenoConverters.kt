@@ -1,0 +1,34 @@
+package com.treno.app.data.db
+
+import androidx.room.TypeConverter
+import com.treno.app.data.model.AvailableUnits
+import com.treno.app.data.model.Equipment
+import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.model.WorkoutType
+
+/** Guarda los enums como texto legible en la base de datos local. */
+class TrenoConverters {
+    @TypeConverter
+    fun weightUnitToName(value: WeightUnit): String = value.name
+
+    @TypeConverter
+    fun nameToWeightUnit(value: String): WeightUnit = WeightUnit.valueOf(value)
+
+    @TypeConverter
+    fun availableUnitsToName(value: AvailableUnits): String = value.name
+
+    @TypeConverter
+    fun nameToAvailableUnits(value: String): AvailableUnits = AvailableUnits.valueOf(value)
+
+    @TypeConverter
+    fun equipmentToName(value: Equipment): String = value.name
+
+    @TypeConverter
+    fun nameToEquipment(value: String): Equipment = Equipment.valueOf(value)
+
+    @TypeConverter
+    fun workoutTypeToName(value: WorkoutType): String = value.name
+
+    @TypeConverter
+    fun nameToWorkoutType(value: String): WorkoutType = WorkoutType.valueOf(value)
+}

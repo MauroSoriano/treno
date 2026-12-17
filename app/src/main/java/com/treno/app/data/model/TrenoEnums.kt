@@ -1,0 +1,67 @@
+package com.treno.app.data.model
+
+/** Unidad que prefiere ver el usuario. El peso siempre se guarda en kg. */
+enum class WeightUnit(val label: String) {
+    KG("kg"),
+    LB("lb"),
+}
+
+/** Unidades en las que un ejercicio o máquina admite peso. */
+enum class AvailableUnits(val label: String) {
+    KG("kg"),
+    LB("lb"),
+    AMBAS("kg / lb"),
+}
+
+enum class Equipment(val label: String) {
+    BARRA("Barra"),
+    MANCUERNAS("Mancuernas"),
+    MAQUINA("Máquina"),
+    POLEA("Polea"),
+    SMITH("Smith"),
+    PRENSA("Prensa"),
+    PESO_CORPORAL("Peso corporal"),
+    KETTLEBELL("Kettlebell"),
+    BANDA("Banda"),
+    CINTA("Cinta"),
+    BICI("Bici"),
+    REMO("Remo"),
+    ELIPTICA("Elíptica"),
+    TRX("TRX"),
+    OTRO("Otro"),
+}
+
+/** Tipos de día del plan. DESCANSO es neutro: no cuenta como sesión ni rompe la racha. */
+enum class WorkoutType(val label: String) {
+    PECHO("Pecho"),
+    ESPALDA("Espalda"),
+    PIERNAS("Piernas"),
+    HOMBROS("Hombros"),
+    BRAZOS("Brazos"),
+    CORE("Core"),
+    CUERPO_COMPLETO("Cuerpo completo"),
+    CARDIO("Cardio"),
+    MOVILIDAD("Movilidad"),
+    DESCANSO("Descanso"),
+}
+
+enum class Pillar(val label: String) {
+    FUERZA("Fuerza"),
+    CARDIO("Cardio"),
+    ENFOQUE("Enfoque"),
+}
+
+fun WorkoutType.pillar(): Pillar = when (this) {
+    WorkoutType.CARDIO -> Pillar.CARDIO
+    WorkoutType.MOVILIDAD, WorkoutType.CORE -> Pillar.ENFOQUE
+    else -> Pillar.FUERZA
+}
+
+private const val KG_PER_LB = 0.45359237
+
+fun Double.kgTo(unit: WeightUnit): Double = if (unit == WeightUnit.KG) this else this / KG_PER_LB
+
+fun Double.fromUnitToKg(unit: WeightUnit): Double = if (unit == WeightUnit.KG) this else this * KG_PER_LB
+
+/** Devuelve el incremento del stepper en la unidad indicada. */
+fun WeightUnit.step(): Double = if (this == WeightUnit.KG) 2.5 else 5.0

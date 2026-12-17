@@ -52,7 +52,12 @@ import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
 
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeScreen(
+    modifier: Modifier = Modifier,
+    unidad: String = "kg",
+    objetivoSemanal: Int = 4,
+    sesionesSemana: Int = 0,
+) {
     val pillars = listOf(
         PillarUi("Fuerza", 4, 0.72f, "1.440 / 2.000 XP", BrandGreenSoft, BrandGreen, BrandGreenTrack, active = true),
         PillarUi("Cardio", 2, 0.45f, "540 / 1.200 XP", CardioStart, CardioEnd, CardioTrack),
@@ -76,7 +81,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(4.dp))
                 Text("Mauro", color = TrenoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text("Listo para entrenar", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("Listo para entrenar · $unidad", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
             Box(
                 modifier = Modifier
@@ -145,7 +150,13 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             StatCard(label = "Racha", value = "3", suffix = " sem", iconTint = Amber, modifier = Modifier.weight(1f))
-            StatCard(label = "Semana", value = "4", suffix = "/4", iconTint = CardioEnd, modifier = Modifier.weight(1f))
+            StatCard(
+                label = "Semana",
+                value = sesionesSemana.toString(),
+                suffix = "/$objetivoSemanal",
+                iconTint = CardioEnd,
+                modifier = Modifier.weight(1f),
+            )
             StatCard(label = "Volumen", value = "12,4", suffix = " t", iconTint = FocusEnd, modifier = Modifier.weight(1f))
         }
 
