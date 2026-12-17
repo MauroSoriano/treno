@@ -9,6 +9,8 @@ import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
+import com.treno.app.data.entity.TypeExerciseEntity
+import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +51,12 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         initialValue = emptyList(),
     )
 
+    val typeExercises: StateFlow<List<TypeExerciseEntity>> = repository.typeExercises.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
     init {
         viewModelScope.launch { repository.initialize() }
     }
@@ -66,6 +74,15 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     fun resolutions(desde: Long, hasta: Long) = repository.resolutions(desde, hasta)
 
     fun sets(sessionId: Long) = repository.sets(sessionId)
+
+    fun addCustomExercise(draft: ExerciseDraft) =
+        viewModelScope.launch { repository.addCustomExercise(draft) }
+
+    fun deleteOwnExercise(id: Long) =
+        viewModelScope.launch { repository.deleteOwnExercise(id) }
+
+    fun toggleTypeExercise(tipo: WorkoutType, exerciseId: Long) =
+        viewModelScope.launch { repository.toggleTypeExercise(tipo, exerciseId) }
 
     fun setPlanDay(fecha: Long, tipos: List<WorkoutType>, notas: String = "") =
         viewModelScope.launch { repository.setPlanDay(fecha, tipos, notas) }

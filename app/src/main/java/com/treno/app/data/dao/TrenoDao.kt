@@ -2,6 +2,7 @@ package com.treno.app.data.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -13,7 +14,9 @@ import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
+import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
+import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.seed.ExerciseSeed
 import com.treno.app.data.seed.StandardPlanSeed
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +48,34 @@ interface TrenoDao {
 
     @Upsert
     suspend fun upsertExercise(exercise: ExerciseEntity): Long
+
+    @Query("SELECT IFNULL(MAX(orden), 0) FROM exercises")
+    suspend fun maxExerciseOrder(): Int
+
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    suspend fun exercise(id: Long): ExerciseEntity?
+
+    @Query("DELETE FROM exercises WHERE id = :id")
+    suspend fun deleteExercise(id: Long)
+
+    // Ejercicios habituales por tipo (seleccionados de la biblioteca)
+    @Query("SELECT * FROM type_exercises ORDER BY tipo, orden, exerciseId")
+    fun observeTypeExercises(): Flow<List<TypeExerciseEntity>>
+
+    @Query("SELECT * FROM type_exercises WHERE tipo = :tipo ORDER BY orden, exerciseId")
+    suspend fun typeExercisesFor(tipo: WorkoutType): List<TypeExerciseEntity>
+
+    @Query("SELECT COUNT(*) FROM type_exercises")
+    suspend fun typeExerciseCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTypeExercise(row: TypeExerciseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTypeExercises(rows: List<TypeExerciseEntity>)
+
+    @Query("DELETE FROM type_exercises WHERE tipo = :tipo AND exerciseId = :exerciseId")
+    suspend fun deleteTypeExercise(tipo: WorkoutType, exerciseId: Long)
 
     // Plan semanal (fechas en epochDay)
     @Query("SELECT * FROM plan_days WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha")
@@ -163,6 +194,14 @@ interface TrenoDao {
                     StandardPlanDayEntity(planId = planId, diaSemana = dia, tipos = tipos)
                 }
             )
+            // Por defecto, cada tipo propone los ejercicios del seed de ese mismo tipo.
+            if (typeExerciseCount() == 0) {
+                insertTypeExercises(
+                    exercises()
+                        .filter { it.tipo != WorkoutType.DESCANSO }
+                        .map { TypeExerciseEntity(tipo = it.tipo, exerciseId = it.id, orden = it.orden) }
+                )
+            }
         }
     }
 

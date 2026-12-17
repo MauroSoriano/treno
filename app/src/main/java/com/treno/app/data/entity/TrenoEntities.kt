@@ -40,6 +40,29 @@ data class ExerciseEntity(
 )
 
 /**
+ * Ejercicios habituales elegidos de la biblioteca para cada tipo de entrenamiento
+ * (Pecho, Espalda, Piernas…). Base para la sesión en vivo.
+ */
+@Entity(
+    tableName = "type_exercises",
+    primaryKeys = ["tipo", "exerciseId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ExerciseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["exerciseId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["exerciseId"])],
+)
+data class TypeExerciseEntity(
+    val tipo: WorkoutType,
+    val exerciseId: Long,
+    val orden: Int = 0,
+)
+
+/**
  * Un día del plan semanal. La fecha es epochDay (semana de lunes a domingo).
  * `tipos` admite varios tipos combinados (ej. Pecho + Brazos) o solo Descanso.
  */

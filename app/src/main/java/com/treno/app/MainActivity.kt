@@ -44,6 +44,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.treno.app.ui.TrenoViewModel
 import com.treno.app.ui.navigation.TrenoDestination
+import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
 import com.treno.app.ui.screen.PlanScreen
 import com.treno.app.ui.screen.PlaceholderScreen
@@ -60,6 +61,8 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
+
+private const val EJERCICIOS_ROUTE = "ejercicios"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,6 +111,7 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     val sessions by viewModel.sessions.collectAsState()
     val standardPlan by viewModel.standardPlan.collectAsState()
     val standardPlanDays by viewModel.standardPlanDays.collectAsState()
+    val typeExercises by viewModel.typeExercises.collectAsState()
     val weekStart = remember {
         LocalDate.now().with(DayOfWeek.MONDAY)
             .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -226,6 +230,21 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     exerciseCount = exercises.size,
                     onChangeUnit = { viewModel.setWeightUnit(it) },
                     onChangeGoal = { viewModel.setWeeklyGoal(it) },
+                    onOpenExercises = {
+                        navController.navigate(EJERCICIOS_ROUTE) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(EJERCICIOS_ROUTE) {
+                ExercisesScreen(
+                    exercises = exercises,
+                    typeExercises = typeExercises,
+                    onBack = { navController.popBackStack() },
+                    onAddExercise = { draft -> viewModel.addCustomExercise(draft) },
+                    onDeleteExercise = { id -> viewModel.deleteOwnExercise(id) },
+                    onToggleTypeExercise = { tipo, exerciseId ->
+                        viewModel.toggleTypeExercise(tipo, exerciseId)
+                    },
                 )
             }
         }

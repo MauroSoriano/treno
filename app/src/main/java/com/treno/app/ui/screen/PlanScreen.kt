@@ -60,15 +60,13 @@ import com.treno.app.data.plan.isActiveTraining
 import com.treno.app.data.plan.isSunday
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
-import com.treno.app.ui.theme.CardioEnd
-import com.treno.app.ui.theme.FocusEnd
-import com.treno.app.ui.theme.StrengthEnd
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoBorderStrong
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
 import com.treno.app.ui.theme.TrenoText
+import com.treno.app.ui.theme.workoutColor
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -982,23 +980,6 @@ private fun DateStepper(label: String, fecha: LocalDate, onChange: (LocalDate) -
             Icon(Icons.Rounded.ChevronRight, contentDescription = "Día siguiente", tint = TrenoText, modifier = Modifier.size(18.dp))
         }
     }
-}
-
-private fun workoutColor(tipo: WorkoutType): Color = when (tipo) {
-    WorkoutType.PECHO,
-    WorkoutType.ESPALDA,
-    WorkoutType.PIERNAS,
-    WorkoutType.HOMBROS,
-    WorkoutType.BRAZOS,
-    WorkoutType.CUERPO_COMPLETO,
-    -> StrengthEnd
-
-    WorkoutType.CORE,
-    WorkoutType.MOVILIDAD,
-    -> FocusEnd
-
-    WorkoutType.CARDIO -> CardioEnd
-    WorkoutType.DESCANSO -> TrenoMuted
 }
 
 private fun rangoSemana(weekStart: LocalDate): String {

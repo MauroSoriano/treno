@@ -10,12 +10,16 @@ import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
+import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.ExerciseDraft
+import com.treno.app.data.model.ExerciseSaveResult
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
+import com.treno.app.data.library.validateExerciseName
 import com.treno.app.data.plan.decodeWeekSnapshot
 import com.treno.app.data.plan.encodeWeekSnapshot
 import com.treno.app.data.plan.isActiveTraining
@@ -33,10 +37,56 @@ class TrenoRepository(private val database: TrenoDatabase) {
     val sessions: Flow<List<SessionEntity>> = dao.observeSessions()
     val standardPlan: Flow<StandardPlanEntity?> = dao.observeStandardPlan()
     val standardPlanDays: Flow<List<StandardPlanDayEntity>> = dao.observeStandardPlanDays()
+    val typeExercises: Flow<List<TypeExerciseEntity>> = dao.observeTypeExercises()
 
     suspend fun initialize() = dao.ensureSeed()
 
     suspend fun allExercises(): List<ExerciseEntity> = dao.exercises()
+
+    // Biblioteca de ejercicios
+    suspend fun addCustomExercise(draft: ExerciseDraft): ExerciseSaveResult {
+        if (draft.tipo == WorkoutType.DESCANSO) return ExerciseSaveResult.TIPO_INVALIDO
+        val nombre = draft.nombre.trim()
+        val existentes = dao.exercises().map { it.nombre }
+        val validacion = validateExerciseName(nombre, existentes)
+        if (validacion != ExerciseSaveResult.GUARDADO) return validacion
+
+        val orden = dao.maxExerciseOrder() + 1
+        dao.upsertExercise(
+            ExerciseEntity(
+                nombre = nombre,
+                tipo = draft.tipo,
+                musculoPrincipal = draft.musculoPrincipal.trim().ifBlank { draft.tipo.label },
+                musculosSecundarios = draft.musculosSecundarios.trim(),
+                equipo = draft.equipo,
+                unidades = draft.unidades,
+                notas = draft.notas.trim(),
+                esPropio = true,
+                orden = orden,
+            )
+        )
+        return ExerciseSaveResult.GUARDADO
+    }
+
+    /** Solo se pueden borrar ejercicios propios; los del seed quedan siempre disponibles. */
+    suspend fun deleteOwnExercise(id: Long): Boolean = database.withTransaction {
+        val ejercicio = dao.exercise(id) ?: return@withTransaction false
+        if (!ejercicio.esPropio) return@withTransaction false
+        dao.deleteExercise(id) // las selecciones por tipo se borran en cascada
+        true
+    }
+
+    // Ejercicios habituales por tipo
+    suspend fun toggleTypeExercise(tipo: WorkoutType, exerciseId: Long) = database.withTransaction {
+        if (tipo == WorkoutType.DESCANSO) return@withTransaction
+        val actuales = dao.typeExercisesFor(tipo)
+        if (actuales.any { it.exerciseId == exerciseId }) {
+            dao.deleteTypeExercise(tipo, exerciseId)
+        } else {
+            val orden = (actuales.maxOfOrNull { it.orden } ?: 0) + 1
+            dao.insertTypeExercise(TypeExerciseEntity(tipo = tipo, exerciseId = exerciseId, orden = orden))
+        }
+    }
 
     // Perfil
     suspend fun setWeightUnit(unit: WeightUnit) {

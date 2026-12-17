@@ -12,11 +12,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +44,7 @@ fun ProfileScreen(
     exerciseCount: Int,
     onChangeUnit: (WeightUnit) -> Unit,
     onChangeGoal: (Int) -> Unit,
+    onOpenExercises: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val unidad = profile?.weightUnit ?: WeightUnit.KG
@@ -107,11 +115,46 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(14.dp))
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(TrenoSurface)
+                .border(1.dp, TrenoBorder, RoundedCornerShape(18.dp))
+                .clickable(onClick = onOpenExercises)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(BrandGreen.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.FitnessCenter, contentDescription = null, tint = BrandGreen)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Ejercicios", color = TrenoText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Biblioteca ($exerciseCount) y habituales por tipo de entreno",
+                    color = TrenoMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = "Abrir ejercicios", tint = TrenoMuted)
+        }
+
+        Spacer(Modifier.height(14.dp))
+
         Section("Datos locales") {
-            Text("$exerciseCount ejercicios en tu biblioteca", color = TrenoText, fontWeight = FontWeight.SemiBold)
+            Text("Todo se guarda en este dispositivo", color = TrenoText, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Todo se guarda en este dispositivo. Los descansos y eventos inesperados no rompen tu racha.",
+                "Los descansos y eventos inesperados no rompen tu racha. Los ejercicios que crees tú también se guardan solo aquí.",
                 color = TrenoMuted,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,

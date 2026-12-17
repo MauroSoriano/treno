@@ -16,6 +16,7 @@ import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
+import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
 
 @Database(
@@ -29,8 +30,9 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         StandardPlanEntity::class,
         StandardPlanDayEntity::class,
         EventResolutionEntity::class,
+        TypeExerciseEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -117,13 +119,39 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 → v4: ejercicios habituales por tipo. De momento se precargan todos los
+         * ejercicios del seed cuyo tipo coincide; el usuario los ajusta desde Ejercicios.
+         */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `type_exercises` (" +
+                        "`tipo` TEXT NOT NULL, " +
+                        "`exerciseId` INTEGER NOT NULL, " +
+                        "`orden` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`tipo`, `exerciseId`), " +
+                        "FOREIGN KEY(`exerciseId`) REFERENCES `exercises`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_type_exercises_exerciseId` " +
+                        "ON `type_exercises` (`exerciseId`)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `type_exercises` (`tipo`, `exerciseId`, `orden`) " +
+                        "SELECT `tipo`, `id`, `orden` FROM `exercises` WHERE `tipo` != 'DESCANSO'"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 TrenoDatabase::class.java,
                 "treno.db",
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 .also { instance = it }
         }
