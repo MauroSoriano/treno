@@ -205,6 +205,12 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 - Temporizador de descanso por ejercicio (60–180 s), con +15 s y saltar.
 - Notas por ejercicio y por sesión.
 - Estado sobrevive si se cierra la app; se puede reanudar.
+- **Comandos de voz** (español, `SpeechRecognizer` del sistema, permiso `RECORD_AUDIO`, `es-ES`):
+  - En Entrenar sin sesión: tarjeta **“Iniciar con la voz”** → «empezar entrenamiento» (tipos de hoy) o «empezar entrenamiento piernas / pecho y brazos / cuerpo completo / cardio / movilidad…» inicia la plantilla recomendada.
+  - En la sesión en vivo: botón flotante de micrófono que activa el modo **manos libres** (vuelve a escuchar tras cada frase o silencio; se muestra “Escuchando…” y el último mensaje; el ejercicio activo se resalta con “ACTIVO POR VOZ” y se desplaza la lista).
+  - Comandos: **peso** («peso 60», «sesenta kilos», «peso 62,5», «sin peso»/«peso corporal»), **repeticiones/minutos** («diez repeticiones», «reps 12», «veinte minutos»), frases combinadas («sesenta kilos diez repeticiones serie terminada»), **serie terminada / registrar serie / siguiente serie** (registra e inicia descanso), **saltar descanso**, **más descanso** (+15 s), **descanso 2 minutos / descanso 120**, **siguiente ejercicio / anterior / ejercicio 3**, **añadir ejercicio press banca** (busca en la biblioteca), **cómo voy** (resumen hablado en pantalla), **ayuda** y **finalizar entrenamiento** (abre el resumen para confirmar).
+  - Números en dígitos o palabras (0–999, decimales con «coma»/«punto»); el peso sin unidad usa la unidad del perfil y «kilos»/«libras» se respetan y convierten a kg.
+  - Depende del reconocedor de voz del dispositivo (Google/offline si hay paquete de idioma); si no está disponible o se deniega el permiso se avisa en pantalla.
 - **Aceptación:** registrar una serie en ≤ 3 toques; timer exacto; reanudar sin perder datos.
 
 ### 4.9 Historial y progreso

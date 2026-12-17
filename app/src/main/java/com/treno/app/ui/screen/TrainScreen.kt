@@ -1,5 +1,9 @@
 package com.treno.app.ui.screen
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +43,8 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
@@ -56,9 +63,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +80,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.library.filterExercises
+import com.treno.app.data.library.normalizeSearch
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.displayLabel
@@ -93,6 +103,10 @@ import com.treno.app.data.session.planSessionExercises
 import com.treno.app.data.session.restRemainingSeconds
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.data.session.weightInputValue
+import com.treno.app.data.voice.VOICE_HELP_IDLE
+import com.treno.app.data.voice.VOICE_HELP_IN_SESSION
+import com.treno.app.data.voice.VoiceCommand
+import com.treno.app.data.voice.parseVoiceCommands
 import com.treno.app.ui.components.ExerciseThumb
 import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
@@ -110,12 +124,14 @@ import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoSurface3
 import com.treno.app.ui.theme.TrenoText
 import com.treno.app.ui.theme.workoutColor
+import com.treno.app.ui.voice.rememberVoiceController
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val TIPOS_ENTRENAMIENTO: List<WorkoutType> =
     WorkoutType.entries.filter { it != WorkoutType.DESCANSO }
@@ -136,6 +152,7 @@ fun TrainScreen(
     todayPlanDayId: Long?,
     weightUnit: WeightUnit,
     onRequestStart: (List<WorkoutType>, Long?) -> Unit,
+    onStartByVoice: (List<WorkoutType>, Long?) -> Unit = { _, _ -> },
     onAddSessionExercise: (Long, Long) -> Unit,
     onRemoveSessionExercise: (Long) -> Unit,
     onUpdateNotes: (Long, String) -> Unit,
@@ -163,6 +180,7 @@ fun TrainScreen(
             todayPlanDayId = todayPlanDayId,
             weightUnit = weightUnit,
             onRequestStart = onRequestStart,
+            onStartByVoice = onStartByVoice,
             onUpdateSet = onUpdateSet,
             onDeleteSet = onDeleteSet,
             onDeleteSession = onDeleteSession,
@@ -204,12 +222,14 @@ private fun TrainIdleContent(
     todayPlanDayId: Long?,
     weightUnit: WeightUnit,
     onRequestStart: (List<WorkoutType>, Long?) -> Unit,
+    onStartByVoice: (List<WorkoutType>, Long?) -> Unit,
     onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit,
     onDeleteSet: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
+    val context = LocalContext.current
     var detalle by remember { mutableStateOf<SessionEntity?>(null) }
     var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
     var editarSerieTimeBased by remember { mutableStateOf(false) }
@@ -223,6 +243,37 @@ private fun TrainIdleContent(
         sessions.filter { it.finMillis != null }.take(6)
     }
     val setsPorSesion = remember(allSets) { allSets.groupBy { it.sessionId } }
+
+    var vozFeedback by remember { mutableStateOf<String?>(null) }
+    val voz = rememberVoiceController(
+        onResult = { texto ->
+            val comandos = parseVoiceCommands(texto, weightUnit, inSession = false)
+            val inicio = comandos.filterIsInstance<VoiceCommand.StartWorkout>().firstOrNull()
+            when {
+                inicio != null -> {
+                    val tipos = inicio.tipos.ifEmpty { tiposHoy }
+                    if (tipos.isEmpty()) {
+                        vozFeedback = "Hoy toca descanso. Di por ejemplo «empezar entrenamiento piernas»."
+                    } else {
+                        onStartByVoice(tipos, if (inicio.tipos.isEmpty()) todayPlanDayId else null)
+                        vozFeedback = "¡Vamos! Entrenamiento de ${tipos.displayLabel()}."
+                    }
+                }
+                comandos.any { it is VoiceCommand.Help } -> vozFeedback = VOICE_HELP_IDLE
+                else -> vozFeedback = "No te he entendido. $VOICE_HELP_IDLE"
+            }
+        },
+        onFeedback = { vozFeedback = it },
+    )
+    val permisoMicro = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { concedido ->
+        if (concedido) {
+            voz.start(false)
+        } else {
+            vozFeedback = "Sin permiso de micrófono no puedo escucharte. Actívalo en los ajustes del sistema."
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -259,6 +310,30 @@ private fun TrainIdleContent(
                 ejerciciosCount = ejerciciosHoy.size,
                 esLocale = esLocale,
                 onStart = { onRequestStart(tiposHoy, todayPlanDayId) },
+            )
+        }
+
+        item {
+            VoiceStartCard(
+                listening = voz.listening,
+                feedback = vozFeedback
+                    ?: if (voz.listening) {
+                        "Escuchando… Di «empezar entrenamiento» o «empezar entrenamiento piernas»."
+                    } else {
+                        null
+                    },
+                onClick = {
+                    if (voz.listening) {
+                        voz.stopAll()
+                    } else if (
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        voz.start(false)
+                    } else {
+                        permisoMicro.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
             )
         }
 
@@ -419,6 +494,66 @@ private fun TodayWorkoutCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceStartCard(
+    listening: Boolean,
+    feedback: String?,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, if (listening) BrandGreen.copy(alpha = 0.5f) else TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onClick),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (listening) BrandGreen else BrandGreen.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = if (listening) "Detener voz" else "Iniciar por voz",
+                        tint = if (listening) Color(0xFF182108) else BrandGreen,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (listening) "Escuchando…" else "Iniciar con la voz",
+                        color = TrenoText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Di «empezar entrenamiento» o «empezar entrenamiento piernas»",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+            if (feedback != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(feedback, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
             }
         }
     }
@@ -641,13 +776,222 @@ private fun LiveSessionContent(
     val totalEjercicios = sessionExercises.size
     val progreso = if (totalEjercicios == 0) 0f else conSeries.toFloat() / totalEjercicios
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(TrenoBg),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    // ---- Voz: borradores compartidos con los campos y ejercicio activo ----
+    val borradoresPeso = remember(session.id) { mutableStateMapOf<Long, String>() }
+    val borradoresReps = remember(session.id) { mutableStateMapOf<Long, String>() }
+    LaunchedEffect(activeSets, sessionExercises) {
+        sessionExercises.forEach { ex ->
+            val ultima = activeSets.lastOrNull { it.orden == ex.orden }
+            if (ultima != null) {
+                if (borradoresPeso[ex.id].isNullOrBlank() && ultima.pesoKg != null) {
+                    borradoresPeso[ex.id] = weightInputValue(ultima.pesoKg, weightUnit)
+                }
+                if (borradoresReps[ex.id].isNullOrBlank() && ultima.reps != null) {
+                    borradoresReps[ex.id] = ultima.reps.toString()
+                }
+            }
+        }
+    }
+    var ejercicioActivoId by remember(session.id) { mutableStateOf<Long?>(null) }
+    var vozFeedback by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val voiceContext = LocalContext.current
+
+    fun activoActual(): SessionExerciseEntity? {
+        ejercicioActivoId?.let { id -> sessionExercises.firstOrNull { it.id == id }?.let { return it } }
+        return sessionExercises.firstOrNull { ex ->
+            activeSets.none { it.orden == ex.orden && !it.calentamiento }
+        } ?: sessionExercises.firstOrNull()
+    }
+
+    fun activarEjercicio(indice: Int): String {
+        if (sessionExercises.isEmpty()) return "La sesión no tiene ejercicios."
+        val i = indice.coerceIn(0, sessionExercises.lastIndex)
+        val ex = sessionExercises[i]
+        ejercicioActivoId = ex.id
+        scope.launch {
+            runCatching { listState.animateScrollToItem(2 + i) }
+        }
+        return "Ejercicio activo: ${ex.nombre} (${i + 1}/$totalEjercicios)."
+    }
+
+    fun manejarVoz(texto: String) {
+        val comandos = parseVoiceCommands(texto, weightUnit, inSession = true)
+        val mensajes = mutableListOf<String>()
+        comandos.forEach { cmd ->
+            val activo = activoActual()
+            when (cmd) {
+                is VoiceCommand.StartWorkout -> mensajes += "Ya estás entrenando."
+                is VoiceCommand.SetWeight -> {
+                    if (activo == null) {
+                        mensajes += "No hay ejercicios en la sesión."
+                    } else if (activo.tipo.isTimeBased()) {
+                        mensajes += "${activo.nombre} va por tiempo; di los minutos."
+                    } else {
+                        ejercicioActivoId = activo.id
+                        borradoresPeso[activo.id] = weightInputValue(cmd.pesoKg, weightUnit)
+                        mensajes += "Peso ${formatWeight(cmd.pesoKg, weightUnit)} ${weightUnit.label} en ${activo.nombre}."
+                    }
+                }
+                VoiceCommand.Bodyweight -> {
+                    if (activo != null) {
+                        ejercicioActivoId = activo.id
+                        borradoresPeso[activo.id] = ""
+                        mensajes += "Sin peso en ${activo.nombre}."
+                    }
+                }
+                is VoiceCommand.SetReps -> {
+                    if (activo == null) {
+                        mensajes += "No hay ejercicios en la sesión."
+                    } else {
+                        ejercicioActivoId = activo.id
+                        borradoresReps[activo.id] = cmd.reps.toString()
+                        mensajes += if (activo.tipo.isTimeBased()) {
+                            "${cmd.reps} min en ${activo.nombre}."
+                        } else {
+                            "${cmd.reps} repeticiones en ${activo.nombre}."
+                        }
+                    }
+                }
+                VoiceCommand.CompleteSet -> {
+                    if (activo == null) {
+                        mensajes += "No hay ejercicios en la sesión."
+                    } else {
+                        val timeBased = activo.tipo.isTimeBased()
+                        val reps = borradoresReps[activo.id]?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+                        val pesoTexto = borradoresPeso[activo.id].orEmpty()
+                        val pesoKg = when {
+                            timeBased -> null
+                            pesoTexto.isBlank() -> null
+                            else -> parseWeightInput(pesoTexto, weightUnit)
+                        }
+                        when {
+                            reps == null -> mensajes += if (timeBased) {
+                                "Di primero los minutos, por ejemplo «veinte minutos»."
+                            } else {
+                                "Di primero las repeticiones, por ejemplo «diez repeticiones»."
+                            }
+                            !timeBased && pesoTexto.isNotBlank() && pesoKg == null ->
+                                mensajes += "No entiendo el peso. Di por ejemplo «peso 60»."
+                            else -> {
+                                ejercicioActivoId = activo.id
+                                onRegisterSet(activo.id, pesoKg, weightUnit, reps, false)
+                                val resumen = if (timeBased) {
+                                    "$reps min"
+                                } else {
+                                    val p = pesoKg?.let { "${formatWeight(it, weightUnit)} ${weightUnit.label}" } ?: "sin peso"
+                                    "$p × $reps reps"
+                                }
+                                mensajes += "Serie registrada en ${activo.nombre}: $resumen. Descanso iniciado."
+                            }
+                        }
+                    }
+                }
+                VoiceCommand.SkipRest -> {
+                    val conDescanso = sessionExercises.firstOrNull { it.id == activo?.id && it.descansoHastaMillis != null }
+                        ?: sessionExercises.firstOrNull { it.descansoHastaMillis != null }
+                    if (conDescanso == null) {
+                        mensajes += "No hay descanso activo."
+                    } else {
+                        onSkipRest(conDescanso.id)
+                        mensajes += "Descanso saltado."
+                    }
+                }
+                VoiceCommand.ExtendRest -> {
+                    val conDescanso = sessionExercises.firstOrNull { it.id == activo?.id && it.descansoHastaMillis != null }
+                        ?: sessionExercises.firstOrNull { it.descansoHastaMillis != null }
+                    if (conDescanso == null) {
+                        mensajes += "No hay descanso activo."
+                    } else {
+                        onExtendRest(conDescanso.id)
+                        mensajes += "+15 s de descanso."
+                    }
+                }
+                is VoiceCommand.SetRest -> {
+                    if (activo == null) {
+                        mensajes += "No hay ejercicios en la sesión."
+                    } else {
+                        ejercicioActivoId = activo.id
+                        onSetRest(activo.id, cmd.segundos)
+                        mensajes += "Descanso de ${cmd.segundos} s para ${activo.nombre}."
+                    }
+                }
+                VoiceCommand.NextExercise -> {
+                    val actual = sessionExercises.indexOfFirst { it.id == activo?.id }
+                    if (actual >= sessionExercises.lastIndex) {
+                        mensajes += if (sessionExercises.isEmpty()) "La sesión no tiene ejercicios." else "Ya estás en el último ejercicio (${activo?.nombre})."
+                    } else {
+                        mensajes += activarEjercicio(actual + 1)
+                    }
+                }
+                VoiceCommand.PreviousExercise -> {
+                    val actual = sessionExercises.indexOfFirst { it.id == activo?.id }
+                    if (actual <= 0) {
+                        mensajes += "Ya estás en el primer ejercicio."
+                    } else {
+                        mensajes += activarEjercicio(actual - 1)
+                    }
+                }
+                is VoiceCommand.SelectExercise -> {
+                    val indice = cmd.numero - 1
+                    if (indice in sessionExercises.indices) {
+                        mensajes += activarEjercicio(indice)
+                    } else {
+                        mensajes += "Solo hay $totalEjercicios ejercicios en la sesión."
+                    }
+                }
+                is VoiceCommand.AddExercise -> {
+                    val buscado = normalizeSearch(cmd.nombre)
+                    val candidato = exercises.firstOrNull {
+                        val n = normalizeSearch(it.nombre)
+                        n.contains(buscado) || buscado.contains(n)
+                    }
+                    when {
+                        candidato == null -> mensajes += "No encontré «${cmd.nombre}» en tu biblioteca."
+                        sessionExercises.any { it.exerciseId == candidato.id } ->
+                            mensajes += "«${candidato.nombre}» ya está en la sesión."
+                        else -> {
+                            onAddSessionExercise(session.id, candidato.id)
+                            mensajes += "Añadido: ${candidato.nombre}."
+                        }
+                    }
+                }
+                VoiceCommand.FinishWorkout -> {
+                    showFinish = true
+                    mensajes += "Abrí el resumen: pulsa Finalizar para terminar o Seguir para continuar."
+                }
+                VoiceCommand.AskStatus -> mensajes +=
+                    "Llevas ${activeSets.size} series, ${formatVolume(volumen, weightUnit)} ${weightUnit.label} y $conSeries de $totalEjercicios ejercicios."
+                VoiceCommand.Help -> mensajes += VOICE_HELP_IN_SESSION
+                is VoiceCommand.Unknown -> mensajes += "No te he entendido. Di «ayuda» para ver los comandos."
+            }
+        }
+        vozFeedback = mensajes.lastOrNull() ?: "Hecho."
+    }
+
+    val voz = rememberVoiceController(
+        onResult = { texto -> manejarVoz(texto) },
+        onFeedback = { vozFeedback = it },
+    )
+    val permisoMicro = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { concedido ->
+        if (concedido) {
+            ejercicioActivoId = activoActual()?.id
+            voz.start(true)
+        } else {
+            vozFeedback = "Sin permiso de micrófono no puedo escucharte. Actívalo en los ajustes del sistema."
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(TrenoBg)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 190.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
         item {
             LiveHeader(
                 inicioMillis = session.inicioMillis,
@@ -692,11 +1036,18 @@ private fun LiveSessionContent(
         } else {
             items(sessionExercises, key = { it.id }) { sessionExercise ->
                 val sets = setsPorOrden[sessionExercise.orden].orEmpty()
+                val esActivo = (voz.handsFree || voz.listening || ejercicioActivoId != null) &&
+                    activoActual()?.id == sessionExercise.id
                 SessionExerciseCard(
                     sessionExercise = sessionExercise,
                     sets = sets,
                     unit = weightUnit,
                     nowMillis = now,
+                    peso = borradoresPeso[sessionExercise.id].orEmpty(),
+                    reps = borradoresReps[sessionExercise.id].orEmpty(),
+                    onPesoChange = { borradoresPeso[sessionExercise.id] = it },
+                    onRepsChange = { borradoresReps[sessionExercise.id] = it },
+                    esActivoVoz = esActivo,
                     onOpenNotes = { notesExercise = sessionExercise },
                     onOpenRest = { restExercise = sessionExercise },
                     onExtendRest = { onExtendRest(sessionExercise.id) },
@@ -724,6 +1075,79 @@ private fun LiveSessionContent(
                 icon = Icons.Rounded.Flag,
                 onClick = { showFinish = true },
             )
+        }
+        }
+
+        // Control de voz flotante: un toque activa el modo manos libres.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            val textoVoz = when {
+                voz.listening && voz.handsFree -> "Manos libres · Escuchando…"
+                voz.listening -> "Escuchando…"
+                else -> vozFeedback
+            }
+            if (textoVoz != null) {
+                val bubble = RoundedCornerShape(14.dp)
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 290.dp)
+                        .padding(bottom = 8.dp)
+                        .clip(bubble)
+                        .background(TrenoSurface)
+                        .border(1.dp, TrenoBorder, bubble)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                ) {
+                    Text(textoVoz, color = TrenoText, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .background(if (voz.listening) BrandGreen else TrenoSurface)
+                    .border(1.5.dp, if (voz.listening) BrandGreen else TrenoBorderStrong, CircleShape)
+                    .clickable {
+                        if (voz.listening || voz.handsFree) {
+                            voz.stopAll()
+                        } else if (
+                            ContextCompat.checkSelfPermission(voiceContext, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            ejercicioActivoId = activoActual()?.id
+                            voz.start(true)
+                        } else {
+                            permisoMicro.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = if (voz.listening) "Detener voz" else "Hablar con Treno (manos libres)",
+                    tint = if (voz.listening) Color(0xFF182108) else BrandGreen,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            val chip = RoundedCornerShape(999.dp)
+            Box(
+                modifier = Modifier
+                    .clip(chip)
+                    .background(TrenoSurface.copy(alpha = 0.9f))
+                    .border(1.dp, TrenoBorder, chip)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = if (voz.handsFree) "Toca para parar" else "Manos libres",
+                    color = TrenoMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 
@@ -990,6 +1414,11 @@ private fun SessionExerciseCard(
     sets: List<SetEntryEntity>,
     unit: WeightUnit,
     nowMillis: Long,
+    peso: String,
+    reps: String,
+    onPesoChange: (String) -> Unit,
+    onRepsChange: (String) -> Unit,
+    esActivoVoz: Boolean = false,
     onOpenNotes: () -> Unit,
     onOpenRest: () -> Unit,
     onExtendRest: () -> Unit,
@@ -1001,20 +1430,6 @@ private fun SessionExerciseCard(
     val timeBased = sessionExercise.tipo.isTimeBased()
     val shape = RoundedCornerShape(18.dp)
     val focus = LocalFocusManager.current
-    var peso by rememberSaveable(sessionExercise.id) { mutableStateOf("") }
-    var reps by rememberSaveable(sessionExercise.id) { mutableStateOf("") }
-
-    val ultima = sets.lastOrNull()
-    LaunchedEffect(ultima?.id) {
-        if (ultima != null) {
-            if (peso.isBlank() && ultima.pesoKg != null) {
-                peso = weightInputValue(ultima.pesoKg, unit)
-            }
-            if (reps.isBlank() && ultima.reps != null) {
-                reps = ultima.reps.toString()
-            }
-        }
-    }
 
     val pesoKg = when {
         timeBased -> null
@@ -1032,12 +1447,36 @@ private fun SessionExerciseCard(
         modifier = Modifier
             .fillMaxWidth()
             .border(
-                1.dp,
-                if (sets.isNotEmpty()) TrenoBorderStrong.copy(alpha = 0.30f) else TrenoBorder,
+                if (esActivoVoz) 1.5.dp else 1.dp,
+                when {
+                    esActivoVoz -> BrandGreen
+                    sets.isNotEmpty() -> TrenoBorderStrong.copy(alpha = 0.30f)
+                    else -> TrenoBorder
+                },
                 shape,
             ),
     ) {
         Column(Modifier.padding(12.dp)) {
+            if (esActivoVoz) {
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(BrandGreen.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = BrandGreen, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "ACTIVO POR VOZ",
+                        color = BrandGreen,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ExerciseThumbByName(
                     nombre = sessionExercise.nombre,
@@ -1178,7 +1617,7 @@ private fun SessionExerciseCard(
                 if (!timeBased) {
                     OutlinedTextField(
                         value = peso,
-                        onValueChange = { peso = it },
+                        onValueChange = onPesoChange,
                         placeholder = { Text("0", fontSize = 14.sp) },
                         suffix = { Text(unit.label, color = TrenoMuted, fontSize = 11.sp) },
                         singleLine = true,
@@ -1190,7 +1629,7 @@ private fun SessionExerciseCard(
                 }
                 OutlinedTextField(
                     value = reps,
-                    onValueChange = { reps = it.filter(Char::isDigit).take(4) },
+                    onValueChange = { valor -> onRepsChange(valor.filter(Char::isDigit).take(4)) },
                     placeholder = { Text(if (timeBased) "0" else "10", fontSize = 14.sp) },
                     suffix = {
                         Text(if (timeBased) "min" else "reps", color = TrenoMuted, fontSize = 11.sp)

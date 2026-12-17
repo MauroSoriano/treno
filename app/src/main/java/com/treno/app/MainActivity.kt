@@ -353,6 +353,9 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                             diaSemana = hoy.dayOfWeek.value - 1,
                         )
                     },
+                    onStartByVoice = { tipos, planDayId ->
+                        viewModel.startSession(tipos, planDayId, null)
+                    },
                     onAddSessionExercise = { sessionId, exerciseId ->
                         viewModel.addSessionExercise(sessionId, exerciseId)
                     },
