@@ -11,6 +11,7 @@ import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
@@ -61,6 +62,9 @@ interface TrenoDao {
     // Ejercicios habituales por tipo (seleccionados de la biblioteca)
     @Query("SELECT * FROM type_exercises ORDER BY tipo, orden, exerciseId")
     fun observeTypeExercises(): Flow<List<TypeExerciseEntity>>
+
+    @Query("SELECT * FROM type_exercises ORDER BY tipo, orden, exerciseId")
+    suspend fun typeExercises(): List<TypeExerciseEntity>
 
     @Query("SELECT * FROM type_exercises WHERE tipo = :tipo ORDER BY orden, exerciseId")
     suspend fun typeExercisesFor(tipo: WorkoutType): List<TypeExerciseEntity>
@@ -159,6 +163,12 @@ interface TrenoDao {
     @Query("SELECT * FROM sessions ORDER BY inicioMillis DESC")
     fun observeSessions(): Flow<List<SessionEntity>>
 
+    @Query("SELECT * FROM sessions WHERE finMillis IS NULL ORDER BY inicioMillis DESC LIMIT 1")
+    fun observeActiveSession(): Flow<SessionEntity?>
+
+    @Query("SELECT * FROM sessions WHERE finMillis IS NULL ORDER BY inicioMillis DESC LIMIT 1")
+    suspend fun activeSession(): SessionEntity?
+
     @Query("SELECT * FROM sessions WHERE inicioMillis BETWEEN :desde AND :hasta ORDER BY inicioMillis DESC")
     fun observeSessionsBetween(desde: Long, hasta: Long): Flow<List<SessionEntity>>
 
@@ -171,11 +181,51 @@ interface TrenoDao {
     @Query("DELETE FROM sessions WHERE id = :id")
     suspend fun deleteSession(id: Long)
 
+    // Ejercicios de la sesión (snapshot)
+    @Query("SELECT * FROM session_exercises WHERE sessionId = :sessionId ORDER BY orden")
+    fun observeSessionExercises(sessionId: Long): Flow<List<SessionExerciseEntity>>
+
+    @Query("SELECT * FROM session_exercises WHERE sessionId = :sessionId ORDER BY orden")
+    suspend fun sessionExercises(sessionId: Long): List<SessionExerciseEntity>
+
+    @Query("SELECT * FROM session_exercises WHERE id = :id")
+    suspend fun sessionExercise(id: Long): SessionExerciseEntity?
+
+    @Insert
+    suspend fun insertSessionExercise(row: SessionExerciseEntity): Long
+
+    @Upsert
+    suspend fun upsertSessionExercise(row: SessionExerciseEntity): Long
+
+    @Query("DELETE FROM session_exercises WHERE id = :id")
+    suspend fun deleteSessionExercise(id: Long)
+
+    @Query("DELETE FROM session_exercises WHERE sessionId = :sessionId")
+    suspend fun deleteSessionExercises(sessionId: Long)
+
     @Query("SELECT * FROM set_entries WHERE sessionId = :sessionId ORDER BY orden, numeroSerie")
     fun observeSets(sessionId: Long): Flow<List<SetEntryEntity>>
 
+    @Query("SELECT * FROM set_entries ORDER BY sessionId, orden, numeroSerie")
+    fun observeAllSets(): Flow<List<SetEntryEntity>>
+
+    @Query("SELECT * FROM set_entries WHERE sessionId = :sessionId ORDER BY orden, numeroSerie")
+    suspend fun setsForSession(sessionId: Long): List<SetEntryEntity>
+
+    @Query("SELECT * FROM set_entries WHERE sessionId = :sessionId AND orden = :orden ORDER BY numeroSerie")
+    suspend fun setsForExercise(sessionId: Long, orden: Int): List<SetEntryEntity>
+
+    @Query("SELECT * FROM set_entries WHERE id = :id")
+    suspend fun setEntry(id: Long): SetEntryEntity?
+
     @Upsert
     suspend fun upsertSet(set: SetEntryEntity): Long
+
+    @Query("DELETE FROM set_entries WHERE id = :id")
+    suspend fun deleteSetEntry(id: Long)
+
+    @Query("DELETE FROM set_entries WHERE sessionId = :sessionId AND orden = :orden")
+    suspend fun deleteSetsForExercise(sessionId: Long, orden: Int)
 
     @Query("DELETE FROM set_entries WHERE sessionId = :sessionId")
     suspend fun deleteSets(sessionId: Long)

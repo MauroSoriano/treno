@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -53,7 +52,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.ExerciseEntity
@@ -68,13 +66,13 @@ import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.seed.ExerciseImages
+import com.treno.app.ui.components.ExerciseThumb
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
-import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
 import com.treno.app.ui.theme.workoutColor
 import java.util.Locale
@@ -527,41 +525,6 @@ private fun LibraryTab(
                 text = "Nuevo ejercicio",
                 icon = true,
                 onClick = onNew,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExerciseThumb(
-    exercise: ExerciseEntity,
-    size: Dp,
-    corner: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(corner)
-    val resId = ExerciseImages.imageFor(exercise.nombre)
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(shape)
-            .background(TrenoSurface2)
-            .border(1.dp, TrenoBorder, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (resId != null) {
-            Image(
-                painter = painterResource(id = resId),
-                contentDescription = "Imagen guía de ${exercise.nombre}",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.FitnessCenter,
-                contentDescription = "Sin imagen guía",
-                tint = workoutColor(exercise.tipo).copy(alpha = 0.75f),
-                modifier = Modifier.size(size * 0.45f),
             )
         }
     }

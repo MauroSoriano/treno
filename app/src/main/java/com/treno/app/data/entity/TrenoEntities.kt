@@ -89,16 +89,51 @@ data class UnexpectedEventEntity(
     val motivo: String,
 )
 
-/** Sesión realizada. Guarda el tipo para que el historial no cambie si se edita el plan. */
+/**
+ * Sesión realizada. Guarda los tipos para que el historial no cambie si se edita el plan.
+ * `tipo` se conserva como tipo principal (compatibilidad y resúmenes rápidos).
+ */
 @Entity(tableName = "sessions")
 data class SessionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val inicioMillis: Long,
     val finMillis: Long? = null,
     val tipo: WorkoutType,
+    @ColumnInfo(defaultValue = "''")
+    val tipos: List<WorkoutType> = emptyList(),
     val planDayId: Long? = null,
     val notas: String = "",
     val completada: Boolean = true,
+)
+
+/**
+ * Copia de un ejercicio dentro de una sesión. Se guarda el nombre y el equipo para que
+ * editar o borrar la biblioteca no altere el historial. `descansoHastaMillis` permite
+ * reanudar el temporizador aunque se cierre la app.
+ */
+@Entity(
+    tableName = "session_exercises",
+    foreignKeys = [
+        ForeignKey(
+            entity = SessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["sessionId"])],
+)
+data class SessionExerciseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    val orden: Int,
+    val exerciseId: Long? = null,
+    val nombre: String,
+    val tipo: WorkoutType,
+    val equipo: Equipment,
+    val notas: String = "",
+    val descansoSegundos: Int = 90,
+    val descansoHastaMillis: Long? = null,
 )
 
 /**

@@ -7,17 +7,24 @@ import com.treno.app.TrenoApplication
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.SessionExerciseEntity
+import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = (app as TrenoApplication).repository
 
@@ -52,6 +59,35 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     val typeExercises: StateFlow<List<TypeExerciseEntity>> = repository.typeExercises.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    val activeSession: StateFlow<SessionEntity?> = repository.activeSession.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
+
+    val activeSessionExercises: StateFlow<List<SessionExerciseEntity>> =
+        repository.activeSession.flatMapLatest { session ->
+            if (session == null) flowOf(emptyList()) else repository.sessionExercises(session.id)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val allSets: StateFlow<List<SetEntryEntity>> = repository.allSets.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    val activeSets: StateFlow<List<SetEntryEntity>> = combine(activeSession, allSets) { session, sets ->
+        if (session == null) emptyList() else sets.filter { it.sessionId == session.id }
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
@@ -112,7 +148,69 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     fun undoResolution(resolutionId: Long) =
         viewModelScope.launch { repository.undoResolution(resolutionId) }
 
-    fun startSession(tipo: WorkoutType, planDayId: Long? = null): Unit {
-        viewModelScope.launch { repository.startSession(tipo, planDayId) }
+    fun startSession(tipos: List<WorkoutType>, planDayId: Long? = null) {
+        viewModelScope.launch { repository.startSession(tipos, planDayId) }
+    }
+
+    fun addSessionExercise(sessionId: Long, exerciseId: Long) {
+        viewModelScope.launch { repository.addSessionExercise(sessionId, exerciseId) }
+    }
+
+    fun removeSessionExercise(sessionExerciseId: Long) {
+        viewModelScope.launch { repository.removeSessionExercise(sessionExerciseId) }
+    }
+
+    fun updateSessionExerciseNotes(sessionExerciseId: Long, notas: String) {
+        viewModelScope.launch { repository.updateSessionExerciseNotes(sessionExerciseId, notas) }
+    }
+
+    fun setSessionExerciseRest(sessionExerciseId: Long, segundos: Int) {
+        viewModelScope.launch { repository.setSessionExerciseRest(sessionExerciseId, segundos) }
+    }
+
+    fun registerSet(
+        sessionExerciseId: Long,
+        pesoKg: Double?,
+        unidad: WeightUnit,
+        reps: Int?,
+        calentamiento: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            repository.registerSet(sessionExerciseId, pesoKg, unidad, reps, calentamiento)
+        }
+    }
+
+    fun updateSet(
+        setId: Long,
+        pesoKg: Double?,
+        unidad: WeightUnit,
+        reps: Int?,
+        calentamiento: Boolean,
+    ) {
+        viewModelScope.launch { repository.updateSet(setId, pesoKg, unidad, reps, calentamiento) }
+    }
+
+    fun deleteSet(setId: Long) {
+        viewModelScope.launch { repository.deleteSet(setId) }
+    }
+
+    fun moveSet(setId: Long, delta: Int) {
+        viewModelScope.launch { repository.moveSet(setId, delta) }
+    }
+
+    fun extendRest(sessionExerciseId: Long) {
+        viewModelScope.launch { repository.extendRest(sessionExerciseId) }
+    }
+
+    fun skipRest(sessionExerciseId: Long) {
+        viewModelScope.launch { repository.skipRest(sessionExerciseId) }
+    }
+
+    fun finishSession(sessionId: Long, notas: String = "") {
+        viewModelScope.launch { repository.finishSession(sessionId, notas) }
+    }
+
+    fun discardSession(sessionId: Long) {
+        viewModelScope.launch { repository.discardSession(sessionId) }
     }
 }

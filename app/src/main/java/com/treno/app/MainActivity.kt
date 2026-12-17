@@ -42,6 +42,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.model.WorkoutType
 import com.treno.app.ui.TrenoViewModel
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.ExercisesScreen
@@ -49,6 +51,7 @@ import com.treno.app.ui.screen.HomeScreen
 import com.treno.app.ui.screen.PlanScreen
 import com.treno.app.ui.screen.PlaceholderScreen
 import com.treno.app.ui.screen.ProfileScreen
+import com.treno.app.ui.screen.TrainScreen
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoMuted
@@ -112,6 +115,10 @@ fun TrenoApp(viewModel: TrenoViewModel) {
     val standardPlan by viewModel.standardPlan.collectAsState()
     val standardPlanDays by viewModel.standardPlanDays.collectAsState()
     val typeExercises by viewModel.typeExercises.collectAsState()
+    val activeSession by viewModel.activeSession.collectAsState()
+    val activeSessionExercises by viewModel.activeSessionExercises.collectAsState()
+    val activeSets by viewModel.activeSets.collectAsState()
+    val allSets by viewModel.allSets.collectAsState()
     val weekStart = remember {
         LocalDate.now().with(DayOfWeek.MONDAY)
             .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -197,6 +204,19 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                     diaSemanaHoy = hoy.dayOfWeek
                         .getDisplayName(TextStyle.FULL, esLocale)
                         .uppercase(esLocale),
+                    entrenando = activeSession != null,
+                    hayEntrenoHoy = tiposHoy.any { it != WorkoutType.DESCANSO },
+                    onStartWorkout = {
+                        val tipos = tiposHoy.filter { it != WorkoutType.DESCANSO }
+                        if (tipos.isNotEmpty()) {
+                            viewModel.startSession(tipos, planHoy.firstOrNull()?.id)
+                        }
+                        navController.navigate(TrenoDestination.Entrenar.route) {
+                            popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
             }
             composable(TrenoDestination.Plan.route) {
@@ -219,7 +239,37 @@ fun TrenoApp(viewModel: TrenoViewModel) {
                 )
             }
             composable(TrenoDestination.Entrenar.route) {
-                PlaceholderScreen("Entrenar", "Aquí podrás iniciar una sesión, registrar series y ver el resumen.")
+                TrainScreen(
+                    activeSession = activeSession,
+                    sessionExercises = activeSessionExercises,
+                    activeSets = activeSets,
+                    allSets = allSets,
+                    sessions = sessions,
+                    exercises = exercises,
+                    typeExercises = typeExercises,
+                    todayTypes = tiposHoy,
+                    todayPlanDayId = planHoy.firstOrNull()?.id,
+                    weightUnit = profile?.weightUnit ?: WeightUnit.KG,
+                    onStartSession = { tipos, planDayId -> viewModel.startSession(tipos, planDayId) },
+                    onAddSessionExercise = { sessionId, exerciseId ->
+                        viewModel.addSessionExercise(sessionId, exerciseId)
+                    },
+                    onRemoveSessionExercise = { id -> viewModel.removeSessionExercise(id) },
+                    onUpdateNotes = { id, notas -> viewModel.updateSessionExerciseNotes(id, notas) },
+                    onSetRest = { id, segundos -> viewModel.setSessionExerciseRest(id, segundos) },
+                    onExtendRest = { id -> viewModel.extendRest(id) },
+                    onSkipRest = { id -> viewModel.skipRest(id) },
+                    onRegisterSet = { id, pesoKg, unidad, reps, calentamiento ->
+                        viewModel.registerSet(id, pesoKg, unidad, reps, calentamiento)
+                    },
+                    onUpdateSet = { id, pesoKg, unidad, reps, calentamiento ->
+                        viewModel.updateSet(id, pesoKg, unidad, reps, calentamiento)
+                    },
+                    onDeleteSet = { id -> viewModel.deleteSet(id) },
+                    onMoveSet = { id, delta -> viewModel.moveSet(id, delta) },
+                    onFinishSession = { id, notas -> viewModel.finishSession(id, notas) },
+                    onDiscardSession = { id -> viewModel.discardSession(id) },
+                )
             }
             composable(TrenoDestination.Progreso.route) {
                 PlaceholderScreen("Progreso", "Aquí verás tus niveles, racha, récords y métricas corporales.")

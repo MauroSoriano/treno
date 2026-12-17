@@ -2,6 +2,7 @@ package com.treno.app.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,9 @@ fun HomeScreen(
     tiposHoy: List<WorkoutType> = emptyList(),
     estadoHoy: DayStatus? = null,
     diaSemanaHoy: String = "",
+    entrenando: Boolean = false,
+    hayEntrenoHoy: Boolean = false,
+    onStartWorkout: () -> Unit = {},
 ) {
     val pillars = listOf(
         PillarUi("Fuerza", 4, 0.72f, "1.440 / 2.000 XP", BrandGreenSoft, BrandGreen, BrandGreenTrack, active = true),
@@ -162,11 +166,20 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(Brush.horizontalGradient(listOf(BrandGreen, Color(0xFF8FCF52))))
+                        .clickable(onClick = onStartWorkout)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Empezar entrenamiento", color = Color(0xFF182108), fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = when {
+                            entrenando -> "Continuar entrenamiento"
+                            hayEntrenoHoy -> "Empezar entrenamiento"
+                            else -> "Elegir entrenamiento"
+                        },
+                        color = Color(0xFF182108),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color(0xFF182108))
                 }
             }

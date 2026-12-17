@@ -7,6 +7,7 @@ import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
@@ -26,6 +27,8 @@ import com.treno.app.data.plan.isActiveTraining
 import com.treno.app.data.plan.isSunday
 import com.treno.app.data.plan.shiftWeekForEvent
 import com.treno.app.data.plan.weekMonday
+import com.treno.app.data.session.nextSetNumber
+import com.treno.app.data.session.planSessionExercises
 import kotlinx.coroutines.flow.Flow
 
 /** Capa única de acceso a datos locales: la UI no habla directamente con Room. */
@@ -38,6 +41,8 @@ class TrenoRepository(private val database: TrenoDatabase) {
     val standardPlan: Flow<StandardPlanEntity?> = dao.observeStandardPlan()
     val standardPlanDays: Flow<List<StandardPlanDayEntity>> = dao.observeStandardPlanDays()
     val typeExercises: Flow<List<TypeExerciseEntity>> = dao.observeTypeExercises()
+    val activeSession: Flow<SessionEntity?> = dao.observeActiveSession()
+    val allSets: Flow<List<SetEntryEntity>> = dao.observeAllSets()
 
     suspend fun initialize() = dao.ensureSeed()
 
@@ -273,21 +278,209 @@ class TrenoRepository(private val database: TrenoDatabase) {
         }
     }
 
-    // Entrenamiento (base para la pantalla de sesión)
+    // Entrenamiento: sesión en vivo
     fun sets(sessionId: Long): Flow<List<SetEntryEntity>> = dao.observeSets(sessionId)
 
-    suspend fun startSession(tipo: WorkoutType, planDayId: Long? = null, inicioMillis: Long = System.currentTimeMillis()): Long =
-        dao.upsertSession(SessionEntity(inicioMillis = inicioMillis, tipo = tipo, planDayId = planDayId))
+    fun sessionExercises(sessionId: Long): Flow<List<SessionExerciseEntity>> =
+        dao.observeSessionExercises(sessionId)
 
-    suspend fun finishSession(sessionId: Long, notas: String = "") {
-        val session = dao.session(sessionId) ?: return
-        dao.upsertSession(session.copy(finMillis = System.currentTimeMillis(), notas = notas, completada = true))
+    /**
+     * Inicia una sesión para los tipos indicados. Si ya hay una sesión activa, la
+     * devuelve tal cual para reanudarla (nunca se pierde lo registrado).
+     */
+    suspend fun startSession(
+        tipos: List<WorkoutType>,
+        planDayId: Long? = null,
+        inicioMillis: Long = System.currentTimeMillis(),
+    ): Long = database.withTransaction {
+        val normalizados = normalizeWorkoutTypes(tipos).filter { it != WorkoutType.DESCANSO }
+        if (normalizados.isEmpty()) return@withTransaction 0L
+        dao.activeSession()?.let { return@withTransaction it.id }
+
+        val sessionId = dao.upsertSession(
+            SessionEntity(
+                inicioMillis = inicioMillis,
+                tipo = normalizados.first(),
+                tipos = normalizados,
+                planDayId = planDayId,
+            )
+        )
+        val ejercicios = planSessionExercises(dao.exercises(), dao.typeExercises(), normalizados)
+        ejercicios.forEachIndexed { index, ejercicio ->
+            dao.insertSessionExercise(
+                SessionExerciseEntity(
+                    sessionId = sessionId,
+                    orden = index,
+                    exerciseId = ejercicio.id,
+                    nombre = ejercicio.nombre,
+                    tipo = ejercicio.tipo,
+                    equipo = ejercicio.equipo,
+                    notas = ejercicio.notas,
+                    descansoSegundos = 90,
+                )
+            )
+        }
+        sessionId
     }
 
-    suspend fun deleteSession(sessionId: Long) {
+    /** Añade un ejercicio de la biblioteca a la sesión activa (snapshot, sin duplicados). */
+    suspend fun addSessionExercise(sessionId: Long, exerciseId: Long): Boolean = database.withTransaction {
+        val session = dao.session(sessionId) ?: return@withTransaction false
+        if (session.finMillis != null) return@withTransaction false
+        val ejercicio = dao.exercise(exerciseId) ?: return@withTransaction false
+        val actuales = dao.sessionExercises(sessionId)
+        if (actuales.any { it.exerciseId == exerciseId }) return@withTransaction false
+        val orden = (actuales.maxOfOrNull { it.orden } ?: -1) + 1
+        dao.insertSessionExercise(
+            SessionExerciseEntity(
+                sessionId = sessionId,
+                orden = orden,
+                exerciseId = ejercicio.id,
+                nombre = ejercicio.nombre,
+                tipo = ejercicio.tipo,
+                equipo = ejercicio.equipo,
+                notas = ejercicio.notas,
+                descansoSegundos = 90,
+            )
+        )
+        true
+    }
+
+    /** Quita un ejercicio de la sesión junto con sus series. */
+    suspend fun removeSessionExercise(sessionExerciseId: Long): Boolean = database.withTransaction {
+        val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return@withTransaction false
+        dao.deleteSetsForExercise(ejercicio.sessionId, ejercicio.orden)
+        dao.deleteSessionExercise(ejercicio.id)
+        true
+    }
+
+    suspend fun updateSessionExerciseNotes(sessionExerciseId: Long, notas: String) {
+        val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return
+        dao.upsertSessionExercise(ejercicio.copy(notas = notas.trim()))
+    }
+
+    suspend fun setSessionExerciseRest(sessionExerciseId: Long, segundos: Int) {
+        val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return
+        dao.upsertSessionExercise(ejercicio.copy(descansoSegundos = segundos.coerceIn(30, 600)))
+    }
+
+    /**
+     * Registra una serie completada y arranca el descanso del ejercicio. El peso se
+     * guarda en kg; [unidad] es la unidad en la que lo escribió el usuario.
+     */
+    suspend fun registerSet(
+        sessionExerciseId: Long,
+        pesoKg: Double?,
+        unidad: WeightUnit,
+        reps: Int?,
+        calentamiento: Boolean = false,
+    ): Long = database.withTransaction {
+        val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return@withTransaction 0L
+        val session = dao.session(ejercicio.sessionId) ?: return@withTransaction 0L
+        if (session.finMillis != null) return@withTransaction 0L
+        val existentes = dao.setsForExercise(ejercicio.sessionId, ejercicio.orden)
+        val numero = nextSetNumber(existentes)
+        val id = dao.upsertSet(
+            SetEntryEntity(
+                sessionId = ejercicio.sessionId,
+                exerciseId = ejercicio.exerciseId,
+                nombreEjercicio = ejercicio.nombre,
+                equipo = ejercicio.equipo,
+                orden = ejercicio.orden,
+                numeroSerie = numero,
+                pesoKg = pesoKg,
+                unidadOriginal = unidad,
+                reps = reps,
+                completada = true,
+                calentamiento = calentamiento,
+            )
+        )
+        dao.upsertSessionExercise(
+            ejercicio.copy(
+                descansoHastaMillis = System.currentTimeMillis() + ejercicio.descansoSegundos * 1000L
+            )
+        )
+        id
+    }
+
+    suspend fun updateSet(
+        setId: Long,
+        pesoKg: Double?,
+        unidad: WeightUnit,
+        reps: Int?,
+        calentamiento: Boolean,
+    ) {
+        val serie = dao.setEntry(setId) ?: return
+        dao.upsertSet(
+            serie.copy(
+                pesoKg = pesoKg,
+                unidadOriginal = unidad,
+                reps = reps,
+                calentamiento = calentamiento,
+            )
+        )
+    }
+
+    /** Borra una serie y renumera las restantes del mismo ejercicio. */
+    suspend fun deleteSet(setId: Long) = database.withTransaction {
+        val serie = dao.setEntry(setId) ?: return@withTransaction
+        dao.deleteSetEntry(setId)
+        val restantes = dao.setsForExercise(serie.sessionId, serie.orden).sortedBy { it.numeroSerie }
+        restantes.forEachIndexed { index, entry ->
+            if (entry.numeroSerie != index + 1) {
+                dao.upsertSet(entry.copy(numeroSerie = index + 1))
+            }
+        }
+    }
+
+    /** Sube o baja una serie una posición dentro del mismo ejercicio. */
+    suspend fun moveSet(setId: Long, delta: Int) = database.withTransaction {
+        val serie = dao.setEntry(setId) ?: return@withTransaction
+        val lista = dao.setsForExercise(serie.sessionId, serie.orden).sortedBy { it.numeroSerie }
+        val index = lista.indexOfFirst { it.id == setId }
+        val destino = index + delta
+        if (index < 0 || destino !in lista.indices) return@withTransaction
+        val vecina = lista[destino]
+        dao.upsertSet(serie.copy(numeroSerie = vecina.numeroSerie))
+        dao.upsertSet(vecina.copy(numeroSerie = serie.numeroSerie))
+    }
+
+    suspend fun extendRest(sessionExerciseId: Long, segundos: Int = 15) {
+        val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return
+        val base = maxOf(ejercicio.descansoHastaMillis ?: 0L, System.currentTimeMillis())
+        dao.upsertSessionExercise(
+            ejercicio.copy(descansoHastaMillis = base + segundos * 1000L)
+        )
+    }
+
+    suspend fun skipRest(sessionExerciseId: Long) {
+        val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return
+        dao.upsertSessionExercise(ejercicio.copy(descansoHastaMillis = null))
+    }
+
+    suspend fun finishSession(sessionId: Long, notas: String = "") = database.withTransaction {
+        val session = dao.session(sessionId) ?: return@withTransaction
+        dao.upsertSession(
+            session.copy(
+                finMillis = System.currentTimeMillis(),
+                notas = notas.trim(),
+                completada = true,
+            )
+        )
+        dao.sessionExercises(sessionId).forEach { ejercicio ->
+            if (ejercicio.descansoHastaMillis != null) {
+                dao.upsertSessionExercise(ejercicio.copy(descansoHastaMillis = null))
+            }
+        }
+    }
+
+    suspend fun discardSession(sessionId: Long) = database.withTransaction {
         dao.deleteSets(sessionId)
+        dao.deleteSessionExercises(sessionId)
         dao.deleteSession(sessionId)
     }
+
+    suspend fun deleteSession(sessionId: Long) = discardSession(sessionId)
 
     suspend fun saveSet(set: SetEntryEntity): Long = dao.upsertSet(set)
 }

@@ -13,6 +13,7 @@ import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
+import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
@@ -31,8 +32,9 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         StandardPlanDayEntity::class,
         EventResolutionEntity::class,
         TypeExerciseEntity::class,
+        SessionExerciseEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -145,13 +147,45 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4 → v5: sesión con varios tipos y snapshot de ejercicios de la sesión.
+         * Las series ya existentes se conservan; los tipos nuevos se rellenan desde `tipo`.
+         */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `sessions` ADD COLUMN `tipos` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL("UPDATE `sessions` SET `tipos` = `tipo` WHERE `tipos` = ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `session_exercises` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`sessionId` INTEGER NOT NULL, " +
+                        "`orden` INTEGER NOT NULL, " +
+                        "`exerciseId` INTEGER, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`tipo` TEXT NOT NULL, " +
+                        "`equipo` TEXT NOT NULL, " +
+                        "`notas` TEXT NOT NULL, " +
+                        "`descansoSegundos` INTEGER NOT NULL, " +
+                        "`descansoHastaMillis` INTEGER, " +
+                        "FOREIGN KEY(`sessionId`) REFERENCES `sessions`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_session_exercises_sessionId` " +
+                        "ON `session_exercises` (`sessionId`)"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 TrenoDatabase::class.java,
                 "treno.db",
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also { instance = it }
         }
