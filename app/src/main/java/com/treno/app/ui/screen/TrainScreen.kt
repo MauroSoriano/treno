@@ -2542,7 +2542,8 @@ private fun FinishSessionDialog(
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    SensacionEntrenamiento.entries.forEach { opcion ->
+                    // De peor a mejor, de izquierda a derecha: Fatal · Mal · Medio · Bien · Excelente.
+                    SensacionEntrenamiento.entries.reversed().forEach { opcion ->
                         val activa = sensacion == opcion
                         val color = sensacionColor(opcion)
                         val chipShape = RoundedCornerShape(10.dp)
