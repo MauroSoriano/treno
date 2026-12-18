@@ -8,9 +8,15 @@ import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
+import com.treno.app.data.entity.MealPlanEntity
+import com.treno.app.data.entity.MealPlanMealEntity
 import com.treno.app.data.entity.MealReminderEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
+import com.treno.app.data.entity.SavedMealEntity
+import com.treno.app.data.entity.SavedMealItemEntity
+import com.treno.app.data.entity.ShoppingItemEntity
+import com.treno.app.data.entity.UserRecipeEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
@@ -63,12 +69,20 @@ data class BackupData(
     val mealItems: List<MealItemEntity> = emptyList(),
     val foodAliases: List<FoodAliasEntity> = emptyList(),
     val mealReminders: List<MealReminderEntity> = emptyList(),
+    val savedMeals: List<SavedMealEntity> = emptyList(),
+    val savedMealItems: List<SavedMealItemEntity> = emptyList(),
+    val mealPlans: List<MealPlanEntity> = emptyList(),
+    val mealPlanMeals: List<MealPlanMealEntity> = emptyList(),
+    val shoppingItems: List<ShoppingItemEntity> = emptyList(),
+    val userRecipes: List<UserRecipeEntity> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = profile == null && exercises.isEmpty() && planDays.isEmpty() &&
             sessions.isEmpty() && sets.isEmpty() && foodItems.isEmpty() &&
             mealEntries.isEmpty() && mealItems.isEmpty() && foodAliases.isEmpty() &&
-            mealReminders.isEmpty()
+            mealReminders.isEmpty() && savedMeals.isEmpty() && savedMealItems.isEmpty() &&
+            mealPlans.isEmpty() && mealPlanMeals.isEmpty() && shoppingItems.isEmpty() &&
+            userRecipes.isEmpty()
 }
 
 /**
@@ -104,7 +118,94 @@ object BackupCodec {
         root.put("mealItems", JSONArray().apply { data.mealItems.forEach { put(encodeMealItem(it)) } })
         root.put("foodAliases", JSONArray().apply { data.foodAliases.forEach { put(encodeFoodAlias(it)) } })
         root.put("mealReminders", JSONArray().apply { data.mealReminders.forEach { put(encodeMealReminder(it)) } })
+        root.put("savedMeals", JSONArray().apply { data.savedMeals.forEach { put(encodeSavedMeal(it)) } })
+        root.put("savedMealItems", JSONArray().apply { data.savedMealItems.forEach { put(encodeSavedMealItem(it)) } })
+        root.put("mealPlans", JSONArray().apply { data.mealPlans.forEach { put(encodeMealPlan(it)) } })
+        root.put("mealPlanMeals", JSONArray().apply { data.mealPlanMeals.forEach { put(encodeMealPlanMeal(it)) } })
+        root.put("shoppingItems", JSONArray().apply { data.shoppingItems.forEach { put(encodeShoppingItem(it)) } })
+        root.put("userRecipes", JSONArray().apply { data.userRecipes.forEach { put(encodeUserRecipe(it)) } })
         return root.toString(2)
+    }
+
+    private fun encodeSavedMeal(m: SavedMealEntity) = JSONObject().apply {
+        put("id", m.id)
+        put("nombre", m.nombre)
+        put("tipoComida", m.tipoComida.name)
+        put("descripcion", m.descripcion)
+        put("createdAt", m.createdAt)
+    }
+
+    private fun encodeSavedMealItem(i: SavedMealItemEntity) = JSONObject().apply {
+        put("id", i.id)
+        put("savedMealId", i.savedMealId)
+        put("foodId", i.foodId ?: JSONObject.NULL)
+        put("nombre", i.nombre)
+        put("cantidad", i.cantidad)
+        put("unidad", i.unidad)
+        put("gramos", i.gramos)
+        put("kcal", i.kcal)
+        put("proteG", i.proteG)
+        put("carbG", i.carbG)
+        put("grasG", i.grasG)
+        put("fibraG", i.fibraG)
+        put("fuente", i.fuente.name)
+        put("createdAt", i.createdAt)
+    }
+
+    private fun encodeMealPlan(p: MealPlanEntity) = JSONObject().apply {
+        put("id", p.id)
+        put("nombre", p.nombre)
+        put("creadoMillis", p.creadoMillis)
+        put("dias", p.dias)
+        put("objetivoKcal", p.objetivoKcal)
+        put("objetivoProteG", p.objetivoProteG)
+        put("objetivoCarbG", p.objetivoCarbG)
+        put("objetivoGrasG", p.objetivoGrasG)
+        put("objetivoFibraG", p.objetivoFibraG)
+    }
+
+    private fun encodeMealPlanMeal(m: MealPlanMealEntity) = JSONObject().apply {
+        put("id", m.id)
+        put("planId", m.planId)
+        put("dia", m.dia)
+        put("orden", m.orden)
+        put("tipoComida", m.tipoComida.name)
+        put("etiqueta", m.etiqueta)
+        put("recetaId", m.recetaId ?: JSONObject.NULL)
+        put("savedMealId", m.savedMealId ?: JSONObject.NULL)
+        put("nombre", m.nombre)
+        put("raciones", m.raciones)
+        put("kcal", m.kcal)
+        put("proteG", m.proteG)
+        put("carbG", m.carbG)
+        put("grasG", m.grasG)
+        put("fibraG", m.fibraG)
+        put("imagen", m.imagen)
+    }
+
+    private fun encodeShoppingItem(i: ShoppingItemEntity) = JSONObject().apply {
+        put("id", i.id)
+        put("nombre", i.nombre)
+        put("categoria", i.categoria)
+        put("cantidadTexto", i.cantidadTexto)
+        put("marcado", i.marcado)
+        put("createdAt", i.createdAt)
+    }
+
+    private fun encodeUserRecipe(r: UserRecipeEntity) = JSONObject().apply {
+        put("id", r.id)
+        put("nombre", r.nombre)
+        put("descripcion", r.descripcion)
+        put("raciones", r.raciones)
+        put("minutos", r.minutos)
+        put("ingredientesTexto", r.ingredientesTexto)
+        put("pasosTexto", r.pasosTexto)
+        put("kcal", r.kcal)
+        put("proteG", r.proteG)
+        put("carbG", r.carbG)
+        put("grasG", r.grasG)
+        put("fibraG", r.fibraG)
+        put("createdAt", r.createdAt)
     }
 
     private fun encodeMealReminder(r: MealReminderEntity) = JSONObject().apply {
@@ -168,6 +269,87 @@ object BackupCodec {
         horaFin = o.nullableInt("horaFin"),
         minutoFin = o.nullableInt("minutoFin"),
         activo = o.optBoolean("activo", true),
+    )
+
+    private fun decodeSavedMeal(o: JSONObject) = SavedMealEntity(
+        id = o.optLong("id", 0),
+        nombre = o.optString("nombre", "Comida"),
+        tipoComida = o.enumOr("tipoComida", com.treno.app.data.model.TipoComida.DESAYUNO),
+        descripcion = o.optString("descripcion", ""),
+        createdAt = o.optLong("createdAt", 0),
+    )
+
+    private fun decodeSavedMealItem(o: JSONObject) = SavedMealItemEntity(
+        id = o.optLong("id", 0),
+        savedMealId = o.optLong("savedMealId", 0),
+        foodId = o.nullableLong("foodId"),
+        nombre = o.optString("nombre", "Alimento"),
+        cantidad = o.optDouble("cantidad", 0.0),
+        unidad = o.optString("unidad", "g"),
+        gramos = o.optDouble("gramos", 0.0),
+        kcal = o.optDouble("kcal", 0.0),
+        proteG = o.optDouble("proteG", 0.0),
+        carbG = o.optDouble("carbG", 0.0),
+        grasG = o.optDouble("grasG", 0.0),
+        fibraG = o.optDouble("fibraG", 0.0),
+        fuente = o.enumOr("fuente", FuenteAlimento.LOCAL),
+        createdAt = o.optLong("createdAt", 0),
+    )
+
+    private fun decodeMealPlan(o: JSONObject) = MealPlanEntity(
+        id = o.optLong("id", 0),
+        nombre = o.optString("nombre", "Plan"),
+        creadoMillis = o.optLong("creadoMillis", 0),
+        dias = o.optInt("dias", 7),
+        objetivoKcal = o.optInt("objetivoKcal", 0),
+        objetivoProteG = o.optInt("objetivoProteG", 0),
+        objetivoCarbG = o.optInt("objetivoCarbG", 0),
+        objetivoGrasG = o.optInt("objetivoGrasG", 0),
+        objetivoFibraG = o.optInt("objetivoFibraG", 0),
+    )
+
+    private fun decodeMealPlanMeal(o: JSONObject) = MealPlanMealEntity(
+        id = o.optLong("id", 0),
+        planId = o.optLong("planId", 0),
+        dia = o.optInt("dia", 0),
+        orden = o.optInt("orden", 0),
+        tipoComida = o.enumOr("tipoComida", com.treno.app.data.model.TipoComida.SNACK),
+        etiqueta = o.optString("etiqueta", ""),
+        recetaId = o.nullableLong("recetaId"),
+        savedMealId = o.nullableLong("savedMealId"),
+        nombre = o.optString("nombre", "Plato"),
+        raciones = o.optDouble("raciones", 1.0),
+        kcal = o.optDouble("kcal", 0.0),
+        proteG = o.optDouble("proteG", 0.0),
+        carbG = o.optDouble("carbG", 0.0),
+        grasG = o.optDouble("grasG", 0.0),
+        fibraG = o.optDouble("fibraG", 0.0),
+        imagen = o.optString("imagen", ""),
+    )
+
+    private fun decodeShoppingItem(o: JSONObject) = ShoppingItemEntity(
+        id = o.optLong("id", 0),
+        nombre = o.optString("nombre", ""),
+        categoria = o.optString("categoria", "Otros"),
+        cantidadTexto = o.optString("cantidadTexto", ""),
+        marcado = o.optBoolean("marcado", false),
+        createdAt = o.optLong("createdAt", 0),
+    )
+
+    private fun decodeUserRecipe(o: JSONObject) = UserRecipeEntity(
+        id = o.optLong("id", 0),
+        nombre = o.optString("nombre", "Receta"),
+        descripcion = o.optString("descripcion", ""),
+        raciones = o.optInt("raciones", 1),
+        minutos = o.optInt("minutos", 15),
+        ingredientesTexto = o.optString("ingredientesTexto", ""),
+        pasosTexto = o.optString("pasosTexto", ""),
+        kcal = o.optInt("kcal", 0),
+        proteG = o.optInt("proteG", 0),
+        carbG = o.optInt("carbG", 0),
+        grasG = o.optInt("grasG", 0),
+        fibraG = o.optInt("fibraG", 0),
+        createdAt = o.optLong("createdAt", 0),
     )
 
     private fun encodeFoodItem(f: FoodItemEntity) = JSONObject().apply {
@@ -463,6 +645,12 @@ object BackupCodec {
             mealItems = root.objects("mealItems").map { decodeMealItem(it) },
             foodAliases = root.objects("foodAliases").map { decodeFoodAlias(it) },
             mealReminders = root.objects("mealReminders").map { decodeMealReminder(it) },
+            savedMeals = root.objects("savedMeals").map { decodeSavedMeal(it) },
+            savedMealItems = root.objects("savedMealItems").map { decodeSavedMealItem(it) },
+            mealPlans = root.objects("mealPlans").map { decodeMealPlan(it) },
+            mealPlanMeals = root.objects("mealPlanMeals").map { decodeMealPlanMeal(it) },
+            shoppingItems = root.objects("shoppingItems").map { decodeShoppingItem(it) },
+            userRecipes = root.objects("userRecipes").map { decodeUserRecipe(it) },
         )
     }.getOrNull()
 

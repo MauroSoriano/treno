@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -22,13 +23,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,13 +56,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.treno.app.data.model.TipoComida
 import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.nutrition.UserRecipeInput
 import com.treno.app.data.nutrition.etiquetaOrigenReceta
 import com.treno.app.data.nutrition.nombrePais
 import com.treno.app.data.nutrition.recetasParaUsuario
 import com.treno.app.data.nutrition.tipoComidaPorHora
 import com.treno.app.data.nutrition.urlVideoReceta
+import com.treno.app.data.nutrition.validarRecetaPropia
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
+import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
@@ -65,10 +74,12 @@ import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
 import java.time.LocalTime
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * Recetario a pantalla completa: lista con filtro por país (por defecto el del perfil) y
- * detalle con foto, macros por ración, ingredientes, pasos, añadir al diario y vídeo en español.
+ * detalle con foto, macros por ración, ingredientes, pasos, añadir al diario, añadir
+ * ingredientes a la compra, vídeo en español y, en recetas propias, eliminarlas.
  */
 @Composable
 internal fun RecipesDialog(
@@ -77,14 +88,21 @@ internal fun RecipesDialog(
     recetaInicialId: Long?,
     onDismiss: () -> Unit,
     onAddToDiary: (TipoComida, Receta) -> Unit,
+    onRefreshRecipes: () -> Unit = {},
+    onAddToShopping: suspend (Receta) -> Int = { 0 },
+    onSaveUserRecipe: suspend (UserRecipeInput) -> Long? = { null },
+    onDeleteUserRecipe: suspend (Long) -> Boolean = { false },
 ) {
     val context = LocalContext.current
-    var seleccionada by remember(recetaInicialId) {
-        mutableStateOf(recetaInicialId?.let { id -> recetas.firstOrNull { it.id == id } })
-    }
+    val scope = rememberCoroutineScope()
+    var seleccionadaId by remember(recetaInicialId) { mutableStateOf(recetaInicialId) }
+    val seleccionada = seleccionadaId?.let { id -> recetas.firstOrNull { it.id == id } }
     var filtro by remember { mutableStateOf(if (pais != null) "MI_PAIS" else "TODOS") }
     var videoError by remember { mutableStateOf<String?>(null) }
     var agregarA by remember { mutableStateOf<Receta?>(null) }
+    var mostrarNueva by remember { mutableStateOf(false) }
+    var confirmarEliminar by remember { mutableStateOf<Receta?>(null) }
+    var aviso by remember { mutableStateOf<String?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -100,13 +118,22 @@ internal fun RecipesDialog(
                 if (rec != null) {
                     RecetaDetalle(
                         receta = rec,
+                        aviso = aviso,
                         videoError = videoError,
                         onBack = {
-                            seleccionada = null
+                            seleccionadaId = null
                             videoError = null
+                            aviso = null
                         },
                         onClose = onDismiss,
                         onAdd = { agregarA = rec },
+                        onAddToShopping = {
+                            scope.launch {
+                                val n = runCatching { onAddToShopping(rec) }.getOrElse { 0 }
+                                aviso = if (n > 0) "Se añadieron $n ingredientes a la lista de la compra." else "No se pudieron añadir ingredientes."
+                            }
+                        },
+                        onDelete = { confirmarEliminar = rec },
                         onVideo = {
                             videoError = null
                             val url = urlVideoReceta(rec, "es")
@@ -126,7 +153,12 @@ internal fun RecipesDialog(
                         pais = pais,
                         filtro = filtro,
                         onFiltro = { filtro = it },
-                        onOpen = { seleccionada = it },
+                        onOpen = { r ->
+                            seleccionadaId = r.id
+                            aviso = null
+                            videoError = null
+                        },
+                        onNueva = { mostrarNueva = true },
                         onClose = onDismiss,
                     )
                 }
@@ -145,6 +177,57 @@ internal fun RecipesDialog(
             },
         )
     }
+
+    if (mostrarNueva) {
+        NuevaRecetaDialog(
+            onDismiss = { mostrarNueva = false },
+            onSave = { input ->
+                val id = runCatching { onSaveUserRecipe(input) }.getOrNull()
+                if (id != null && id > 0L) {
+                    mostrarNueva = false
+                    onRefreshRecipes()
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+    }
+
+    confirmarEliminar?.let { receta ->
+        AlertDialog(
+            onDismissRequest = { confirmarEliminar = null },
+            containerColor = TrenoSurface,
+            title = { Text("Eliminar receta", color = TrenoText, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "¿Seguro que quieres eliminar «${receta.nombre}»? No se puede deshacer.",
+                    color = TrenoMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmarEliminar = null
+                        scope.launch {
+                            runCatching { onDeleteUserRecipe(receta.id) }
+                            seleccionadaId = null
+                            onRefreshRecipes()
+                        }
+                    },
+                ) {
+                    Text("Eliminar", color = Danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarEliminar = null }) {
+                    Text("Cancelar", color = TrenoMuted)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -154,6 +237,7 @@ private fun RecetaLista(
     filtro: String,
     onFiltro: (String) -> Unit,
     onOpen: (Receta) -> Unit,
+    onNueva: () -> Unit,
     onClose: () -> Unit,
 ) {
     Column(
@@ -180,7 +264,7 @@ private fun RecetaLista(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     "RECETARIO",
                     color = BrandGreen,
@@ -189,6 +273,25 @@ private fun RecetaLista(
                     letterSpacing = 1.4.sp,
                 )
                 Text("Recetas con foto y vídeo", color = TrenoText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            }
+            val nuevaShape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .clip(nuevaShape)
+                    .background(TrenoSurface)
+                    .border(1.dp, BrandGreen.copy(alpha = 0.55f), nuevaShape)
+                    .clickable(onClick = onNueva)
+                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = BrandGreen,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(2.dp))
+                Text("Nueva", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -200,6 +303,7 @@ private fun RecetaLista(
             } else {
                 listOf("CO", "MX", "ES").forEach { add(it to (nombrePais(it) ?: it)) }
             }
+            if (recetas.any { it.esPropia }) add("MIAS" to "Mías")
             add("TODOS" to "Todas")
         }
         Row(
@@ -234,9 +338,14 @@ private fun RecetaLista(
             val base = when (filtro) {
                 "TODOS" -> recetas
                 "MI_PAIS" -> recetas.filter { it.pais == pais }
+                "MIAS" -> recetas.filter { it.esPropia }
                 else -> recetas.filter { it.pais == filtro }
             }
-            if (filtro == "TODOS") recetasParaUsuario(base, pais) else base.sortedBy { it.id }
+            when (filtro) {
+                "TODOS" -> recetasParaUsuario(base, pais)
+                "MIAS" -> base.sortedBy { it.nombre }
+                else -> base.sortedBy { it.id }
+            }
         }
 
         Column(
@@ -247,10 +356,10 @@ private fun RecetaLista(
         ) {
             if (filtradas.isEmpty()) {
                 Text(
-                    if (filtro == "MI_PAIS") {
-                        "Aún no hay recetas típicas de tu país en el recetario. Mira «Todas» o los básicos saludables."
-                    } else {
-                        "No hay recetas para este filtro."
+                    when (filtro) {
+                        "MI_PAIS" -> "Aún no hay recetas típicas de tu país en el recetario. Mira «Todas» o los básicos saludables."
+                        "MIAS" -> "Aún no has creado recetas propias. Toca «+ Nueva» para añadir la tuya."
+                        else -> "No hay recetas para este filtro."
                     },
                     color = TrenoMuted,
                     fontSize = 12.sp,
@@ -279,7 +388,7 @@ private fun RecetaCard(receta: Receta, paisUsuario: String?, onClick: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FoodImage(
-            res = imagenDeClave(receta.imagen),
+            res = imagenDeReceta(receta),
             contentDescription = receta.nombre,
             size = 92.dp,
             corner = 14.dp,
@@ -288,6 +397,7 @@ private fun RecetaCard(receta: Receta, paisUsuario: String?, onClick: () -> Unit
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val etiquetaPais = when {
+                    receta.esPropia -> "Propia"
                     receta.pais == null -> receta.cocina.ifBlank { "Básico" }
                     receta.pais == paisUsuario -> "${nombrePais(receta.pais)} · Tu país"
                     else -> nombrePais(receta.pais) ?: receta.pais
@@ -341,10 +451,13 @@ private fun RecetaCard(receta: Receta, paisUsuario: String?, onClick: () -> Unit
 @Composable
 private fun RecetaDetalle(
     receta: Receta,
+    aviso: String?,
     videoError: String?,
     onBack: () -> Unit,
     onClose: () -> Unit,
     onAdd: () -> Unit,
+    onAddToShopping: () -> Unit,
+    onDelete: () -> Unit,
     onVideo: () -> Unit,
 ) {
     Column(
@@ -399,7 +512,7 @@ private fun RecetaDetalle(
         }
         Spacer(Modifier.height(12.dp))
         FoodImage(
-            res = imagenDeClave(receta.imagen),
+            res = imagenDeReceta(receta),
             contentDescription = receta.nombre,
             size = null,
             corner = 18.dp,
@@ -413,12 +526,12 @@ private fun RecetaDetalle(
             Box(
                 modifier = Modifier
                     .clip(shape)
-                    .background(BrandGreen.copy(alpha = 0.14f))
+                    .background(if (receta.esPropia) Amber.copy(alpha = 0.18f) else BrandGreen.copy(alpha = 0.14f))
                     .padding(horizontal = 9.dp, vertical = 3.dp),
             ) {
                 Text(
                     etiquetaOrigenReceta(receta),
-                    color = BrandGreen,
+                    color = if (receta.esPropia) Amber else BrandGreen,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -437,7 +550,6 @@ private fun RecetaDetalle(
         Text(receta.descripcion, color = TrenoMuted, fontSize = 12.sp, lineHeight = 17.sp)
         Spacer(Modifier.height(12.dp))
 
-        // Macros por ración
         val macrosShape = RoundedCornerShape(16.dp)
         Row(
             modifier = Modifier
@@ -506,6 +618,10 @@ private fun RecetaDetalle(
             }
         }
         Spacer(Modifier.height(16.dp))
+        aviso?.let { texto ->
+            Text(texto, color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
+            Spacer(Modifier.height(6.dp))
+        }
         videoError?.let { error ->
             Text(error, color = Amber, fontSize = 11.sp, lineHeight = 15.sp)
             Spacer(Modifier.height(6.dp))
@@ -560,7 +676,29 @@ private fun RecetaDetalle(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = onAddToShopping,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    "Añadir ingredientes a la compra",
+                    color = BrandGreen,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (receta.esPropia) {
+                TextButton(
+                    onClick = onDelete,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                    Text("Eliminar receta", color = Danger, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         Text(
             "El vídeo se abre en YouTube con resultados en español.",
             color = TrenoMuted,
@@ -577,6 +715,191 @@ private fun androidx.compose.foundation.layout.RowScope.MacroDetalle(valor: Stri
         Text(valor, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(label, color = TrenoMuted, fontSize = 9.sp, maxLines = 1)
     }
+}
+
+@Composable
+private fun NuevaRecetaDialog(
+    onDismiss: () -> Unit,
+    onSave: suspend (UserRecipeInput) -> Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    var nombre by remember { mutableStateOf("") }
+    var descripcion by remember { mutableStateOf("") }
+    var raciones by remember { mutableStateOf("2") }
+    var minutos by remember { mutableStateOf("20") }
+    var kcal by remember { mutableStateOf("") }
+    var prote by remember { mutableStateOf("") }
+    var carb by remember { mutableStateOf("") }
+    var grasa by remember { mutableStateOf("") }
+    var fibra by remember { mutableStateOf("") }
+    var ingredientes by remember { mutableStateOf("") }
+    var pasos by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var enviando by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!enviando) onDismiss() },
+        containerColor = TrenoSurface,
+        title = {
+            Column {
+                Text("Nueva receta propia", color = TrenoText, fontWeight = FontWeight.Bold)
+                Text("Se guardará en «Mías» y podrá usarse en el plan", color = TrenoMuted, fontSize = 11.sp)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                OutlinedTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it.take(80) },
+                    label = { Text("Nombre *") },
+                    placeholder = { Text("Ej. Sopa de la abuela") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(7.dp))
+                OutlinedTextField(
+                    value = descripcion,
+                    onValueChange = { descripcion = it.take(120) },
+                    label = { Text("Descripción corta") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(7.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OutlinedTextField(
+                        value = raciones,
+                        onValueChange = { raciones = it.filter(Char::isDigit).take(2) },
+                        label = { Text("Raciones") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = minutos,
+                        onValueChange = { minutos = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Minutos") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = kcal,
+                        onValueChange = { kcal = soloDecimales(it).take(5) },
+                        label = { Text("Kcal/ración *") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1.2f),
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OutlinedTextField(
+                        value = prote,
+                        onValueChange = { prote = soloDecimales(it).take(4) },
+                        label = { Text("Proteína (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = carb,
+                        onValueChange = { carb = soloDecimales(it).take(4) },
+                        label = { Text("Carbos (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = grasa,
+                        onValueChange = { grasa = soloDecimales(it).take(4) },
+                        label = { Text("Grasa (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = fibra,
+                        onValueChange = { fibra = soloDecimales(it).take(4) },
+                        label = { Text("Fibra (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                OutlinedTextField(
+                    value = ingredientes,
+                    onValueChange = { ingredientes = it.take(1200) },
+                    label = { Text("Ingredientes * (uno por línea)") },
+                    placeholder = { Text("2 huevos\n1/2 taza de leche\nSal al gusto") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(7.dp))
+                OutlinedTextField(
+                    value = pasos,
+                    onValueChange = { pasos = it.take(2000) },
+                    label = { Text("Preparación * (un paso por línea)") },
+                    placeholder = { Text("Bate los huevos…\nCuaja en la sartén…") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { texto ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(texto, color = Danger, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val input = UserRecipeInput(
+                        nombre = nombre,
+                        descripcion = descripcion,
+                        raciones = raciones.toIntOrNull() ?: 0,
+                        minutos = minutos.toIntOrNull() ?: 0,
+                        ingredientesTexto = ingredientes,
+                        pasosTexto = pasos,
+                        kcal = parseNumero(kcal)?.let { kotlin.math.round(it).toInt() } ?: 0,
+                        proteG = parseNumero(prote)?.let { kotlin.math.round(it).toInt() } ?: 0,
+                        carbG = parseNumero(carb)?.let { kotlin.math.round(it).toInt() } ?: 0,
+                        grasG = parseNumero(grasa)?.let { kotlin.math.round(it).toInt() } ?: 0,
+                        fibraG = parseNumero(fibra)?.let { kotlin.math.round(it).toInt() } ?: 0,
+                    )
+                    val msg = validarRecetaPropia(input)
+                    if (msg != null) {
+                        error = msg
+                        return@TextButton
+                    }
+                    error = null
+                    enviando = true
+                    scope.launch {
+                        val ok = runCatching { onSave(input) }.getOrElse { false }
+                        enviando = false
+                        if (!ok) error = "No se pudo guardar la receta. Revisa los datos."
+                    }
+                },
+                enabled = !enviando,
+            ) {
+                Text(
+                    if (enviando) "Guardando…" else "Guardar receta",
+                    color = if (enviando) TrenoMuted else BrandGreen,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !enviando) {
+                Text("Cancelar", color = TrenoMuted)
+            }
+        },
+    )
 }
 
 @Composable

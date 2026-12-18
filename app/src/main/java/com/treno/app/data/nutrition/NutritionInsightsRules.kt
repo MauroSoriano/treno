@@ -503,7 +503,7 @@ fun recomendacionesDiarias(
                 detalle = "${etiquetaOrigenReceta(recetaHoy)} · ${recetaHoy.kcal} kcal · ${recetaHoy.minutos} min · ${recetaHoy.descripcion}",
                 etiqueta = "Receta",
                 recetaId = recetaHoy.id,
-                recetaImagen = recetaHoy.imagen,
+                recetaImagen = recetaHoy.imagen.takeIf { it.isNotBlank() },
             )
         }
     } else if (!pais.isNullOrBlank()) {

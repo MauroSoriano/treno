@@ -26,6 +26,8 @@ data class Receta(
     val imagen: String,
     /** Cocina o estilo para recetas que no son de Colombia/México/España (Italiana, India…). */
     val cocina: String = "",
+    /** true si es una receta creada por el usuario (id negativo, foto por nombre). */
+    val esPropia: Boolean = false,
 )
 
 /**
@@ -1105,9 +1107,13 @@ fun recetasParaUsuario(recetas: List<Receta>, pais: String?): List<Receta> =
         }.thenBy { it.id }
     )
 
-/** Etiqueta de origen de una receta: país (Colombia, México, España…) o cocina (Italiana…). */
-fun etiquetaOrigenReceta(receta: Receta): String =
-    receta.pais?.let { nombrePais(it) ?: it } ?: receta.cocina.ifBlank { "Básico" }
+/** Etiqueta de origen de una receta: «Propia», país (Colombia, México…) o cocina (Italiana…). */
+fun etiquetaOrigenReceta(receta: Receta): String = when {
+    receta.esPropia -> "Propia"
+    receta.pais != null -> nombrePais(receta.pais) ?: receta.pais
+    receta.cocina.isNotBlank() -> receta.cocina
+    else -> "Básico"
+}
 
 /**
  * Receta sugerida del día: rota cada día (epochDay) entre TODAS las recetas permitidas, sin

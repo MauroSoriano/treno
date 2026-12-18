@@ -468,3 +468,116 @@ data class EventResolutionEntity(
     val tiposSaltadosSinDia: List<WorkoutType> = emptyList(),
     val snapshotBefore: String = "",
 )
+
+/** Comida frecuente guardada («mi desayuno habitual»): nombre + alimentos que la componen. */
+@Entity(tableName = "saved_meals")
+data class SavedMealEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nombre: String,
+    val tipoComida: TipoComida = TipoComida.DESAYUNO,
+    val descripcion: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "saved_meal_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = SavedMealEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["savedMealId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["savedMealId"])],
+)
+data class SavedMealItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val savedMealId: Long,
+    val foodId: Long? = null,
+    val nombre: String,
+    val cantidad: Double,
+    val unidad: String,
+    val gramos: Double,
+    val kcal: Double,
+    val proteG: Double,
+    val carbG: Double,
+    val grasG: Double,
+    val fibraG: Double,
+    val fuente: FuenteAlimento = FuenteAlimento.LOCAL,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Plan de comidas guardado (1 o 7 días) con sus objetivos diarios. */
+@Entity(tableName = "meal_plans")
+data class MealPlanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nombre: String = "",
+    val creadoMillis: Long = System.currentTimeMillis(),
+    val dias: Int,
+    val objetivoKcal: Int,
+    val objetivoProteG: Int,
+    val objetivoCarbG: Int,
+    val objetivoGrasG: Int,
+    val objetivoFibraG: Int,
+)
+
+@Entity(
+    tableName = "meal_plan_meals",
+    foreignKeys = [
+        ForeignKey(
+            entity = MealPlanEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["planId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["planId"])],
+)
+data class MealPlanMealEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val planId: Long,
+    val dia: Int,
+    val orden: Int,
+    val tipoComida: TipoComida,
+    val etiqueta: String,
+    val recetaId: Long? = null,
+    val savedMealId: Long? = null,
+    val nombre: String,
+    val raciones: Double,
+    val kcal: Double,
+    val proteG: Double,
+    val carbG: Double,
+    val grasG: Double,
+    val fibraG: Double,
+    val imagen: String = "",
+)
+
+/** Ítem de la lista de la compra (agrupado por categoría, con casilla para marcar). */
+@Entity(tableName = "shopping_items")
+data class ShoppingItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nombre: String,
+    val categoria: String,
+    val cantidadTexto: String,
+    val marcado: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Receta propia del usuario (ingredientes y pasos como texto separado por saltos de línea). */
+@Entity(tableName = "user_recipes")
+data class UserRecipeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nombre: String,
+    val descripcion: String,
+    val raciones: Int,
+    val minutos: Int,
+    val ingredientesTexto: String,
+    val pasosTexto: String,
+    val kcal: Int,
+    val proteG: Int,
+    val carbG: Int,
+    val grasG: Int,
+    val fibraG: Int,
+    val createdAt: Long = System.currentTimeMillis(),
+)

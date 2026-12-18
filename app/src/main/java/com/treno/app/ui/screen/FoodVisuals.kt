@@ -17,6 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.treno.app.R
+import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.normalizarAlimento
 import com.treno.app.ui.theme.TrenoBorder
 
@@ -417,6 +418,11 @@ fun imagenAlimento(nombre: String): Int {
     reglas.firstOrNull { (claves, _) -> claves.any { coincidePalabra(n, it) } }?.let { return it.second }
     return R.drawable.food_ensalada
 }
+
+/** Foto de una receta: su clave local si la tiene o, para recetas propias, por su nombre. */
+@DrawableRes
+fun imagenDeReceta(receta: Receta): Int =
+    if (receta.imagen.startsWith("food_")) imagenDeClave(receta.imagen) else imagenAlimento(receta.nombre)
 
 /** Miniatura cuadrada con la foto de un alimento. */
 @Composable

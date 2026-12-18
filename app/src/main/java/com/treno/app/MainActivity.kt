@@ -69,6 +69,8 @@ import com.treno.app.ui.components.StartWorkoutRequest
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
+import com.treno.app.ui.screen.PlanActions
+import com.treno.app.ui.screen.RecipesActions
 import com.treno.app.ui.screen.NutritionScreen
 import com.treno.app.ui.screen.OnboardingScreen
 import com.treno.app.ui.screen.PlanScreen
@@ -618,6 +620,29 @@ fun TrenoApp(
                     onAddRecipeToDiary = { fecha, tipo, receta ->
                         viewModel.addRecipeToDiary(fecha, tipo, receta)
                     },
+                    recipesActions = RecipesActions(
+                        loadUserRecipes = { viewModel.userRecipes() },
+                        addUserRecipe = { input -> viewModel.addUserRecipe(input) },
+                        deleteUserRecipe = { id -> viewModel.deleteUserRecipe(id) },
+                        addRecipeToShopping = { receta -> viewModel.addRecipeToShopping(receta) },
+                    ),
+                    planActions = PlanActions(
+                        loadSavedMeals = { viewModel.savedMeals() },
+                        saveMealAsSaved = { fecha, tipo, nombre -> viewModel.saveMealAsSaved(fecha, tipo, nombre) },
+                        deleteSavedMeal = { id -> viewModel.deleteSavedMeal(id) },
+                        registerSavedMeal = { fecha, tipo, id -> viewModel.registerSavedMeal(fecha, tipo, id) },
+                        loadPlan = { viewModel.currentPlan() },
+                        generatePlan = { dias, perfil -> viewModel.generateMealPlan(dias, perfil) },
+                        deletePlan = { viewModel.deleteCurrentPlan() },
+                        swapMeal = { mealId, perfil -> viewModel.swapPlanMeal(mealId, perfil) },
+                        addPlanMealToDiary = { fecha, mealId -> viewModel.addPlanMealToDiary(fecha, mealId) },
+                        loadShopping = { viewModel.shoppingItems() },
+                        generateShoppingFromPlan = { viewModel.generateShoppingFromPlan() },
+                        toggleShopping = { id, marcado -> viewModel.setShoppingItemChecked(id, marcado) },
+                        deleteShopping = { id -> viewModel.deleteShoppingItem(id) },
+                        deleteCheckedShopping = { viewModel.deleteCheckedShoppingItems() },
+                        clearShopping = { viewModel.clearShoppingItems() },
+                    ),
                 )
             }
             composable(EJERCICIOS_ROUTE) {

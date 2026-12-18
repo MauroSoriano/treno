@@ -61,7 +61,9 @@ Cada alimento y plato de la biblioteca local tiene su **propia foto** (el buñue
 
 También puedes activar **recordatorios de comidas** desde Nutrición: se generan franjas según las comidas al día de tu perfil y, si ya tienes historial, a las horas a las que sueles comer; cada franja se puede editar (hora de inicio y un **rango horario opcional** de fin) y silenciar por separado. Todo lo que elijas en tu perfil (país, objetivo, comidas al día, restricciones…) se conserva y se usa para las recomendaciones, el plato del día y los avisos.
 
-Próximamente: planes de comida semanales, lista de la compra, recetas propias, comidas guardadas y código de barras.
+En **Plan y compras** puedes generar un **plan de 1 o 7 días** ajustado a tu objetivo, a las comidas al día de tu perfil y a tus restricciones y alimentos evitados: usa recetas de cualquier cocina y las **comidas guardadas**, propone raciones (0,5, 1, 1,5 o 2) para acercar kcal y macros a tu objetivo y varía los platos entre días. Cada comida del plan se puede **cambiar** por otra alternativa, **añadir al diario** o abrir su receta; el plan se puede regenerar o borrar. En el diario, el marcador de cada comida la **guarda como comida frecuente** («mi desayuno habitual») para registrarla después en un toque desde **Guardadas**. La pestaña **Compra** genera la **lista de la compra** a partir de tu plan (o añadiendo los ingredientes de una receta desde el recetario), agrupada por categorías, con cantidades sumadas, casillas para marcar lo que ya tienes y opciones para quitar lo marcado o vaciar la lista. En el **Recetario** también puedes crear tus **recetas propias** (nombre, raciones, minutos, kcal y macros por ración, ingredientes y preparación): se guardan en «Mías», se pueden añadir al diario o a la compra, aparecen en el plan y se pueden eliminar.
+
+Próximamente: código de barras con la cámara y exportación CSV de nutrición.
 
 ---
 

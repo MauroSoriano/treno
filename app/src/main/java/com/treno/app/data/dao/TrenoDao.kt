@@ -15,9 +15,15 @@ import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
+import com.treno.app.data.entity.MealPlanEntity
+import com.treno.app.data.entity.MealPlanMealEntity
 import com.treno.app.data.entity.MealReminderEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
+import com.treno.app.data.entity.SavedMealEntity
+import com.treno.app.data.entity.SavedMealItemEntity
+import com.treno.app.data.entity.ShoppingItemEntity
+import com.treno.app.data.entity.UserRecipeEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
@@ -171,6 +177,103 @@ interface TrenoDao {
 
     @Query("DELETE FROM meal_reminders")
     suspend fun deleteAllMealReminders()
+
+    // Comidas guardadas
+    @Query("SELECT * FROM saved_meals ORDER BY createdAt DESC")
+    suspend fun allSavedMeals(): List<SavedMealEntity>
+
+    @Query("SELECT * FROM saved_meal_items")
+    suspend fun allSavedMealItems(): List<SavedMealItemEntity>
+
+    @Insert
+    suspend fun insertSavedMeal(meal: SavedMealEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavedMealsRaw(rows: List<SavedMealEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavedMealItemsRaw(rows: List<SavedMealItemEntity>)
+
+    @Query("DELETE FROM saved_meals WHERE id = :id")
+    suspend fun deleteSavedMeal(id: Long)
+
+    @Query("DELETE FROM saved_meals")
+    suspend fun deleteAllSavedMeals()
+
+    // Plan de comidas
+    @Query("SELECT * FROM meal_plans ORDER BY id DESC LIMIT 1")
+    suspend fun currentMealPlan(): MealPlanEntity?
+
+    @Query("SELECT * FROM meal_plans")
+    suspend fun allMealPlans(): List<MealPlanEntity>
+
+    @Query("SELECT * FROM meal_plan_meals ORDER BY dia, orden")
+    suspend fun allMealPlanMeals(): List<MealPlanMealEntity>
+
+    @Query("SELECT * FROM meal_plan_meals WHERE planId = :planId ORDER BY dia, orden")
+    suspend fun mealPlanMeals(planId: Long): List<MealPlanMealEntity>
+
+    @Query("SELECT * FROM meal_plan_meals WHERE id = :id LIMIT 1")
+    suspend fun mealPlanMeal(id: Long): MealPlanMealEntity?
+
+    @Insert
+    suspend fun insertMealPlan(plan: MealPlanEntity): Long
+
+    @Insert
+    suspend fun insertMealPlanMeals(rows: List<MealPlanMealEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMealPlansRaw(rows: List<MealPlanEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMealPlanMealsRaw(rows: List<MealPlanMealEntity>)
+
+    @Update
+    suspend fun updateMealPlanMeal(meal: MealPlanMealEntity)
+
+    @Query("DELETE FROM meal_plans WHERE id = :id")
+    suspend fun deleteMealPlan(id: Long)
+
+    @Query("DELETE FROM meal_plans")
+    suspend fun deleteAllMealPlans()
+
+    // Lista de la compra
+    @Query("SELECT * FROM shopping_items ORDER BY categoria, nombre")
+    suspend fun allShoppingItems(): List<ShoppingItemEntity>
+
+    @Insert
+    suspend fun insertShoppingItems(rows: List<ShoppingItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertShoppingItemsRaw(rows: List<ShoppingItemEntity>)
+
+    @Query("UPDATE shopping_items SET marcado = :marcado WHERE id = :id")
+    suspend fun setShoppingItemChecked(id: Long, marcado: Boolean)
+
+    @Query("DELETE FROM shopping_items WHERE id = :id")
+    suspend fun deleteShoppingItem(id: Long)
+
+    @Query("DELETE FROM shopping_items WHERE marcado = 1")
+    suspend fun deleteCheckedShoppingItems()
+
+    @Query("DELETE FROM shopping_items")
+    suspend fun deleteAllShoppingItems()
+
+    // Recetas propias
+    @Query("SELECT * FROM user_recipes ORDER BY createdAt DESC")
+    suspend fun allUserRecipes(): List<UserRecipeEntity>
+
+    @Insert
+    suspend fun insertUserRecipe(recipe: UserRecipeEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertUserRecipesRaw(rows: List<UserRecipeEntity>)
+
+    @Query("DELETE FROM user_recipes WHERE id = :id")
+    suspend fun deleteUserRecipe(id: Long)
+
+    @Query("DELETE FROM user_recipes")
+    suspend fun deleteAllUserRecipes()
 
     @Update
     suspend fun updateMealEntry(entry: MealEntryEntity)

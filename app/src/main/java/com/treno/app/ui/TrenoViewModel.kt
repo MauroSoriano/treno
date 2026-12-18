@@ -38,7 +38,11 @@ import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.nutrition.MealInterpretation
 import com.treno.app.data.nutrition.NutritionInsights
+import com.treno.app.data.nutrition.PlanGuardado
 import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.nutrition.ComidaGuardada
+import com.treno.app.data.nutrition.UserRecipeInput
+import com.treno.app.data.entity.ShoppingItemEntity
 import com.treno.app.data.reminder.MealReminderConfig
 import com.treno.app.data.reminder.MealReminderSlot
 import com.treno.app.data.entity.FoodItemEntity
@@ -353,6 +357,78 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) {
             repository.addRecipeToDiary(fecha, tipoComida, receta)
         }
+
+    // ---- Recetario propio, comidas guardadas, plan de comidas y lista de la compra (N4) ----
+
+    suspend fun userRecipes(): List<Receta> = withContext(Dispatchers.IO) { repository.userRecipes() }
+
+    suspend fun addUserRecipe(input: UserRecipeInput): Long? = withContext(Dispatchers.IO) {
+        repository.addUserRecipe(input)
+    }
+
+    suspend fun deleteUserRecipe(recetaId: Long): Boolean = withContext(Dispatchers.IO) {
+        repository.deleteUserRecipe(recetaId)
+    }
+
+    suspend fun addRecipeToShopping(receta: Receta): Int = withContext(Dispatchers.IO) {
+        repository.addRecipeToShopping(receta)
+    }
+
+    suspend fun savedMeals(): List<ComidaGuardada> = withContext(Dispatchers.IO) { repository.savedMeals() }
+
+    suspend fun saveMealAsSaved(fecha: Long, tipoComida: TipoComida, nombre: String): Long? =
+        withContext(Dispatchers.IO) {
+            repository.saveMealAsSaved(fecha, tipoComida, nombre)
+        }
+
+    suspend fun deleteSavedMeal(id: Long) = withContext(Dispatchers.IO) { repository.deleteSavedMeal(id) }
+
+    suspend fun registerSavedMeal(fecha: Long, tipoComida: TipoComida, savedMealId: Long): Int =
+        withContext(Dispatchers.IO) {
+            repository.registerSavedMeal(fecha, tipoComida, savedMealId)
+        }
+
+    suspend fun currentPlan(): PlanGuardado? = withContext(Dispatchers.IO) { repository.currentPlan() }
+
+    suspend fun generateMealPlan(dias: Int, profile: ProfileEntity?): PlanGuardado? =
+        withContext(Dispatchers.IO) {
+            repository.generateMealPlan(dias, profile)
+        }
+
+    suspend fun deleteCurrentPlan() = withContext(Dispatchers.IO) { repository.deleteCurrentPlan() }
+
+    suspend fun swapPlanMeal(mealId: Long, profile: ProfileEntity?): Boolean =
+        withContext(Dispatchers.IO) {
+            repository.swapPlanMeal(mealId, profile)
+        }
+
+    suspend fun addPlanMealToDiary(fecha: Long, mealId: Long): Long = withContext(Dispatchers.IO) {
+        repository.addPlanMealToDiary(fecha, mealId)
+    }
+
+    suspend fun shoppingItems(): List<ShoppingItemEntity> = withContext(Dispatchers.IO) {
+        repository.shoppingItems()
+    }
+
+    suspend fun generateShoppingFromPlan(): Int = withContext(Dispatchers.IO) {
+        repository.generateShoppingFromPlan()
+    }
+
+    suspend fun setShoppingItemChecked(id: Long, marcado: Boolean) = withContext(Dispatchers.IO) {
+        repository.setShoppingItemChecked(id, marcado)
+    }
+
+    suspend fun deleteShoppingItem(id: Long) = withContext(Dispatchers.IO) {
+        repository.deleteShoppingItem(id)
+    }
+
+    suspend fun deleteCheckedShoppingItems() = withContext(Dispatchers.IO) {
+        repository.deleteCheckedShoppingItems()
+    }
+
+    suspend fun clearShoppingItems() = withContext(Dispatchers.IO) {
+        repository.clearShoppingItems()
+    }
 
     fun saveNutritionProfile(
         pais: String?,

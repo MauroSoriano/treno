@@ -17,8 +17,14 @@ import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealReminderEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
+import com.treno.app.data.entity.MealPlanEntity
+import com.treno.app.data.entity.MealPlanMealEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
+import com.treno.app.data.entity.SavedMealEntity
+import com.treno.app.data.entity.SavedMealItemEntity
+import com.treno.app.data.entity.ShoppingItemEntity
+import com.treno.app.data.entity.UserRecipeEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
@@ -47,8 +53,14 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         MealItemEntity::class,
         FoodAliasEntity::class,
         MealReminderEntity::class,
+        SavedMealEntity::class,
+        SavedMealItemEntity::class,
+        MealPlanEntity::class,
+        MealPlanMealEntity::class,
+        ShoppingItemEntity::class,
+        UserRecipeEntity::class,
     ],
-    version = 22,
+    version = 23,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -519,6 +531,106 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v22 → v23: comidas guardadas, plan de comidas (planes + comidas del plan), lista de la
+         * compra y recetas propias del usuario.
+         */
+        private val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_meals` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`tipoComida` TEXT NOT NULL, " +
+                        "`descripcion` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_meal_items` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`savedMealId` INTEGER NOT NULL, " +
+                        "`foodId` INTEGER, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`cantidad` REAL NOT NULL, " +
+                        "`unidad` TEXT NOT NULL, " +
+                        "`gramos` REAL NOT NULL, " +
+                        "`kcal` REAL NOT NULL, " +
+                        "`proteG` REAL NOT NULL, " +
+                        "`carbG` REAL NOT NULL, " +
+                        "`grasG` REAL NOT NULL, " +
+                        "`fibraG` REAL NOT NULL, " +
+                        "`fuente` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`savedMealId`) REFERENCES `saved_meals`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_meal_items_savedMealId` ON `saved_meal_items` (`savedMealId`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `meal_plans` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`creadoMillis` INTEGER NOT NULL, " +
+                        "`dias` INTEGER NOT NULL, " +
+                        "`objetivoKcal` INTEGER NOT NULL, " +
+                        "`objetivoProteG` INTEGER NOT NULL, " +
+                        "`objetivoCarbG` INTEGER NOT NULL, " +
+                        "`objetivoGrasG` INTEGER NOT NULL, " +
+                        "`objetivoFibraG` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `meal_plan_meals` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`planId` INTEGER NOT NULL, " +
+                        "`dia` INTEGER NOT NULL, " +
+                        "`orden` INTEGER NOT NULL, " +
+                        "`tipoComida` TEXT NOT NULL, " +
+                        "`etiqueta` TEXT NOT NULL, " +
+                        "`recetaId` INTEGER, " +
+                        "`savedMealId` INTEGER, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`raciones` REAL NOT NULL, " +
+                        "`kcal` REAL NOT NULL, " +
+                        "`proteG` REAL NOT NULL, " +
+                        "`carbG` REAL NOT NULL, " +
+                        "`grasG` REAL NOT NULL, " +
+                        "`fibraG` REAL NOT NULL, " +
+                        "`imagen` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`planId`) REFERENCES `meal_plans`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_meal_plan_meals_planId` ON `meal_plan_meals` (`planId`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `shopping_items` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`categoria` TEXT NOT NULL, " +
+                        "`cantidadTexto` TEXT NOT NULL, " +
+                        "`marcado` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `user_recipes` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`descripcion` TEXT NOT NULL, " +
+                        "`raciones` INTEGER NOT NULL, " +
+                        "`minutos` INTEGER NOT NULL, " +
+                        "`ingredientesTexto` TEXT NOT NULL, " +
+                        "`pasosTexto` TEXT NOT NULL, " +
+                        "`kcal` INTEGER NOT NULL, " +
+                        "`proteG` INTEGER NOT NULL, " +
+                        "`carbG` INTEGER NOT NULL, " +
+                        "`grasG` INTEGER NOT NULL, " +
+                        "`fibraG` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -531,7 +643,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
                     MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
-                    MIGRATION_21_22,
+                    MIGRATION_21_22, MIGRATION_22_23,
                 )
                 .build()
                 .also { instance = it }

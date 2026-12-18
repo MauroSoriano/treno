@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Restaurant
@@ -155,6 +156,8 @@ fun NutritionScreen(
     onSaveReminders: suspend (activo: Boolean, slots: List<MealReminderSlot>) -> Unit = { _, _ -> },
     onAddRecipeToDiary: suspend (fecha: Long, tipoComida: TipoComida, receta: Receta) -> Long =
         { _, _, _ -> 0L },
+    recipesActions: RecipesActions = RecipesActions(),
+    planActions: PlanActions = PlanActions(),
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
@@ -197,12 +200,20 @@ fun NutritionScreen(
     var recetaInicialId by remember { mutableStateOf<Long?>(null) }
     var mostrarRecordatorios by remember { mutableStateOf(false) }
     var recordatorioConfig by remember { mutableStateOf<MealReminderConfig?>(null) }
+    // Recetario propio, plan de comidas y comidas guardadas (N4)
+    var recetasPropias by remember { mutableStateOf<List<Receta>>(emptyList()) }
+    var mostrarPlan by remember { mutableStateOf(false) }
+    var comidaAGuardar by remember { mutableStateOf<TipoComida?>(null) }
     val permisoNotificaciones = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* Si se concede o no, el recordatorio queda guardado; la notificación depende del permiso. */ }
 
     LaunchedEffect(fechaSel, refreshKey) {
         diary = runCatching { onLoadDay(fechaSel) }.getOrElse { DayDiary(fechaSel) }
+    }
+
+    LaunchedEffect(refreshKey) {
+        recetasPropias = runCatching { recipesActions.loadUserRecipes() }.getOrElse { emptyList() }
     }
 
     LaunchedEffect(profile, refreshKey, hoyEpochDay, completa) {
@@ -682,6 +693,7 @@ fun NutritionScreen(
                         MealBlockCard(
                             bloque = bloque,
                             onEdit = { itemParaEditar = it },
+                            onSaveAsFrequent = { comidaAGuardar = bloque.meal.tipoComida },
                             onDelete = { item ->
                                 scope.launch {
                                     onDeleteMealItem(item.id)
@@ -723,6 +735,12 @@ fun NutritionScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ActionTile(
+                    title = "Plan y compras",
+                    subtitle = "Plan, guardadas y compra",
+                    onClick = { mostrarPlan = true },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionTile(
                     title = "Recetario",
                     subtitle = "Platos con foto y vídeo",
                     onClick = {
@@ -731,19 +749,20 @@ fun NutritionScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                ActionTile(
-                    title = "Recordatorios",
-                    subtitle = "Avisos por comida",
-                    onClick = {
-                        scope.launch {
-                            recordatorioConfig = runCatching { onLoadReminderConfig() }
-                                .getOrElse { MealReminderConfig() }
-                            mostrarRecordatorios = true
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
             }
+            Spacer(Modifier.height(10.dp))
+            ActionTile(
+                title = "Recordatorios",
+                subtitle = "Avisos por comida",
+                onClick = {
+                    scope.launch {
+                        recordatorioConfig = runCatching { onLoadReminderConfig() }
+                            .getOrElse { MealReminderConfig() }
+                        mostrarRecordatorios = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 
@@ -905,7 +924,7 @@ fun NutritionScreen(
 
     if (mostrarRecetario) {
         RecipesDialog(
-            recetas = RecipeBook.recetas,
+            recetas = RecipeBook.recetas + recetasPropias,
             pais = profile?.pais,
             recetaInicialId = recetaInicialId,
             onDismiss = { mostrarRecetario = false },
@@ -917,6 +936,45 @@ fun NutritionScreen(
                         feedback = "«${receta.nombre}» añadido a ${tipo.label.lowercase(esLocale)} (1 ración · ${receta.kcal} kcal)."
                     } else {
                         feedback = "No se pudo añadir la receta al diario."
+                    }
+                }
+            },
+            onRefreshRecipes = { refreshKey += 1 },
+            onAddToShopping = { receta -> recipesActions.addRecipeToShopping(receta) },
+            onSaveUserRecipe = { input -> recipesActions.addUserRecipe(input) },
+            onDeleteUserRecipe = { recetaId -> recipesActions.deleteUserRecipe(recetaId) },
+        )
+    }
+
+    if (mostrarPlan) {
+        MealPlanDialog(
+            profile = profile,
+            recetas = RecipeBook.recetas + recetasPropias,
+            fechaHoy = hoyEpochDay,
+            actions = planActions,
+            onDismiss = { mostrarPlan = false },
+            onOpenRecipe = { id ->
+                mostrarPlan = false
+                recetaInicialId = id
+                mostrarRecetario = true
+            },
+            onRefresh = { refreshKey += 1 },
+        )
+    }
+
+    comidaAGuardar?.let { tipo ->
+        SaveMealDialog(
+            tipoComida = tipo,
+            nombreInicial = "${tipo.label} habitual",
+            onDismiss = { comidaAGuardar = null },
+            onSave = { nombre ->
+                scope.launch {
+                    val id = runCatching { planActions.saveMealAsSaved(fechaSel, tipo, nombre) }.getOrNull()
+                    comidaAGuardar = null
+                    feedback = if (id != null) {
+                        "«$nombre» guardada como comida frecuente."
+                    } else {
+                        "No se pudo guardar la comida."
                     }
                 }
             },
@@ -1108,6 +1166,7 @@ private fun ActionTile(
 private fun MealBlockCard(
     bloque: MealBlock,
     onEdit: (MealItemEntity) -> Unit,
+    onSaveAsFrequent: () -> Unit,
     onDelete: (MealItemEntity) -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
@@ -1128,6 +1187,21 @@ private fun MealBlockCard(
                     letterSpacing = 1.1.sp,
                     modifier = Modifier.weight(1f),
                 )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(onClick = onSaveAsFrequent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.BookmarkAdd,
+                        contentDescription = "Guardar ${bloque.meal.tipoComida.label} como comida frecuente",
+                        tint = TrenoMuted,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
                 Text(
                     "${kcalEntera(bloque.totalKcal)} kcal",
                     color = TrenoText,

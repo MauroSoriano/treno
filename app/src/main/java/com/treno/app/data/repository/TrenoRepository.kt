@@ -13,9 +13,15 @@ import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
+import com.treno.app.data.entity.MealPlanEntity
+import com.treno.app.data.entity.MealPlanMealEntity
 import com.treno.app.data.entity.MealReminderEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
+import com.treno.app.data.entity.SavedMealEntity
+import com.treno.app.data.entity.SavedMealItemEntity
+import com.treno.app.data.entity.ShoppingItemEntity
+import com.treno.app.data.entity.UserRecipeEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
@@ -42,38 +48,55 @@ import com.treno.app.data.model.normalizeWorkoutTypes
 import java.time.Instant
 import com.treno.app.data.nutrition.AssistantConfirmItem
 import com.treno.app.data.nutrition.AssistantFoodItem
+import com.treno.app.data.nutrition.ComidaGuardada
 import com.treno.app.data.nutrition.CustomFoodInput
 import com.treno.app.data.nutrition.DayDiary
 import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodDataSource
 import com.treno.app.data.nutrition.FoodSearchResult
+import com.treno.app.data.nutrition.ItemCompra
 import com.treno.app.data.nutrition.MealInterpretation
 import com.treno.app.data.nutrition.MealTotals
 import com.treno.app.data.nutrition.NutritionInsights
 import com.treno.app.data.nutrition.OpenFoodFactsSource
 import com.treno.app.data.nutrition.ParsedFood
 import com.treno.app.data.nutrition.PeriodoPromedio
+import com.treno.app.data.nutrition.PlanGuardado
+import com.treno.app.data.nutrition.PlatoPlan
 import com.treno.app.data.nutrition.RecipeBook
 import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.nutrition.UserRecipeInput
+import com.treno.app.data.nutrition.aReceta
+import com.treno.app.data.nutrition.agregarIngredientes
 import com.treno.app.data.nutrition.buildDayDiary
 import com.treno.app.data.nutrition.calcularPromedio
 import com.treno.app.data.nutrition.calcularProyeccion
 import com.treno.app.data.nutrition.calcularRacha
 import com.treno.app.data.nutrition.construirDiasNutricion
 import com.treno.app.data.nutrition.filtrarMisAlimentos
+import com.treno.app.data.nutrition.generarPlan
 import com.treno.app.data.nutrition.gramosPara
+import com.treno.app.data.nutrition.lineasNoVacias
 import com.treno.app.data.nutrition.macroPorGramos
 import com.treno.app.data.nutrition.normalizarAlimento
 import com.treno.app.data.nutrition.nutritionTargetFor
 import com.treno.app.data.nutrition.parseMealPhrase
 import com.treno.app.data.nutrition.parsearFragmento
+import com.treno.app.data.nutrition.platoDesdeComidaGuardada
+import com.treno.app.data.nutrition.platoDesdeReceta
+import com.treno.app.data.nutrition.racionesParaObjetivo
 import com.treno.app.data.nutrition.rankFoods
+import com.treno.app.data.nutrition.recetaPermitida
 import com.treno.app.data.nutrition.recomendacionesDiarias
 import com.treno.app.data.nutrition.recomendacionesSemanales
 import com.treno.app.data.nutrition.redondear1
 import com.treno.app.data.nutrition.resolverAlimento
+import com.treno.app.data.nutrition.siguienteAlternativa
+import com.treno.app.data.nutrition.claveDeComida
 import com.treno.app.data.nutrition.tipoComidaPorHora
+import com.treno.app.data.nutrition.validarRecetaPropia
 import com.treno.app.data.nutrition.variantesBusqueda
+import kotlin.math.roundToInt
 import com.treno.app.data.reminder.MealReminderConfig
 import com.treno.app.data.reminder.MealReminderSlot
 import com.treno.app.data.reminder.aEntidad
@@ -670,7 +693,7 @@ class TrenoRepository(
             alimentos = alimentos,
             entrenoHoy = entrenoHoy,
             fuerzaHoy = fuerzaHoy,
-            recetario = RecipeBook.recetas,
+            recetario = RecipeBook.recetas + recetasUsuarioComoReceta(),
             hoy = hoy,
         )
         val pesos = dao.allBodyEntries()
@@ -699,6 +722,354 @@ class TrenoRepository(
             recomendacionesSemana = recSemana,
         )
     }
+
+    // ---- Comidas guardadas, recetario propio, plan de comidas y lista de la compra (N4) ----
+
+    private suspend fun recetasUsuarioComoReceta(): List<Receta> = dao.allUserRecipes().map { it.aReceta() }
+
+    suspend fun userRecipes(): List<Receta> = withContext(Dispatchers.IO) { recetasUsuarioComoReceta() }
+
+    suspend fun addUserRecipe(input: UserRecipeInput): Long? = database.withTransaction {
+        if (validarRecetaPropia(input) != null) return@withTransaction null
+        dao.insertUserRecipe(
+            UserRecipeEntity(
+                nombre = input.nombre.trim().take(80),
+                descripcion = input.descripcion.trim().take(160).ifBlank { "Receta propia" },
+                raciones = input.raciones.coerceIn(1, 20),
+                minutos = input.minutos.coerceIn(1, 600),
+                ingredientesTexto = lineasNoVacias(input.ingredientesTexto).joinToString("\n"),
+                pasosTexto = lineasNoVacias(input.pasosTexto).joinToString("\n"),
+                kcal = input.kcal.coerceIn(1, 5000),
+                proteG = input.proteG.coerceAtLeast(0),
+                carbG = input.carbG.coerceAtLeast(0),
+                grasG = input.grasG.coerceAtLeast(0),
+                fibraG = input.fibraG.coerceAtLeast(0),
+            )
+        )
+    }
+
+    suspend fun deleteUserRecipe(recetaId: Long): Boolean = database.withTransaction {
+        if (recetaId >= 0) return@withTransaction false
+        dao.deleteUserRecipe(-recetaId)
+        true
+    }
+
+    // Comidas guardadas
+    suspend fun savedMeals(): List<ComidaGuardada> = withContext(Dispatchers.IO) {
+        val comidas = dao.allSavedMeals()
+        val items = dao.allSavedMealItems().groupBy { it.savedMealId }
+        comidas.map { c ->
+            ComidaGuardada(
+                id = c.id,
+                nombre = c.nombre,
+                tipoComida = c.tipoComida,
+                descripcion = c.descripcion,
+                items = items[c.id].orEmpty().sortedBy { it.id },
+            )
+        }
+    }
+
+    /** Guarda los alimentos de una comida del diario como comida frecuente («mi desayuno habitual»). */
+    suspend fun saveMealAsSaved(fecha: Long, tipoComida: TipoComida, nombre: String): Long? = database.withTransaction {
+        val comida = dao.mealEntryFor(fecha, tipoComida) ?: return@withTransaction null
+        val items = dao.mealItemsForMeal(comida.id)
+        if (items.isEmpty()) return@withTransaction null
+        val ahora = System.currentTimeMillis()
+        val limpio = nombre.trim().take(60).ifBlank { "${tipoComida.label} habitual" }
+        val id = dao.insertSavedMeal(
+            SavedMealEntity(
+                nombre = limpio,
+                tipoComida = tipoComida,
+                descripcion = comida.descripcion.take(120),
+                createdAt = ahora,
+            )
+        )
+        dao.insertSavedMealItemsRaw(
+            items.map { item ->
+                SavedMealItemEntity(
+                    savedMealId = id,
+                    foodId = item.foodId,
+                    nombre = item.nombre,
+                    cantidad = item.cantidad,
+                    unidad = item.unidad,
+                    gramos = item.gramos,
+                    kcal = item.kcal,
+                    proteG = item.proteG,
+                    carbG = item.carbG,
+                    grasG = item.grasG,
+                    fibraG = item.fibraG,
+                    fuente = item.fuente,
+                    createdAt = ahora,
+                )
+            }
+        )
+        id
+    }
+
+    suspend fun deleteSavedMeal(id: Long) = database.withTransaction { dao.deleteSavedMeal(id) }
+
+    /** Registra una comida guardada en un toque en la fecha y comida indicadas. Devuelve los alimentos añadidos. */
+    suspend fun registerSavedMeal(fecha: Long, tipoComida: TipoComida, savedMealId: Long): Int = database.withTransaction {
+        val guardada = dao.allSavedMeals().firstOrNull { it.id == savedMealId } ?: return@withTransaction 0
+        val items = dao.allSavedMealItems().filter { it.savedMealId == savedMealId }
+        if (items.isEmpty()) return@withTransaction 0
+        val ahora = System.currentTimeMillis()
+        val comida = insertarOActualizarComidaDia(
+            fecha, tipoComida, OrigenComida.GUARDADA, guardada.nombre.take(120), ahora,
+        )
+        for (item in items) {
+            dao.insertMealItem(
+                MealItemEntity(
+                    mealId = comida.id,
+                    foodId = item.foodId,
+                    nombre = item.nombre,
+                    cantidad = item.cantidad,
+                    unidad = item.unidad,
+                    gramos = item.gramos,
+                    kcal = item.kcal,
+                    proteG = item.proteG,
+                    carbG = item.carbG,
+                    grasG = item.grasG,
+                    fibraG = item.fibraG,
+                    fuente = item.fuente,
+                    createdAt = ahora,
+                )
+            )
+            item.foodId?.let { fid -> dao.markFoodUsed(fid, ahora) }
+        }
+        items.size
+    }
+
+    private suspend fun insertarOActualizarComidaDia(
+        fecha: Long,
+        tipoComida: TipoComida,
+        origen: OrigenComida,
+        descripcion: String,
+        ahora: Long,
+    ): MealEntryEntity {
+        val existente = dao.mealEntryFor(fecha, tipoComida)
+        return if (existente != null) {
+            val previa = existente.descripcion.trim()
+            val nueva = when {
+                descripcion.isBlank() -> previa
+                previa.isBlank() || previa == descripcion -> descripcion
+                else -> (previa + " · " + descripcion).take(300)
+            }
+            val actualizada = existente.copy(
+                descripcion = nueva,
+                origen = if (existente.origen == OrigenComida.MANUAL) origen else existente.origen,
+            )
+            dao.updateMealEntry(actualizada)
+            actualizada
+        } else {
+            MealEntryEntity(
+                fecha = fecha,
+                tipoComida = tipoComida,
+                horaMillis = ahora,
+                descripcion = descripcion.take(200),
+                origen = origen,
+                createdAt = ahora,
+            ).let { it.copy(id = dao.insertMealEntry(it)) }
+        }
+    }
+
+    // Plan de comidas
+    private suspend fun platosDisponibles(profile: ProfileEntity?): List<PlatoPlan> {
+        val restricciones = profile?.restriccionesNutricion.orEmpty()
+        val evitados = profile?.alimentosEvitados.orEmpty()
+        val recetas = (RecipeBook.recetas + recetasUsuarioComoReceta())
+            .filter { recetaPermitida(it, restricciones, evitados) }
+            .map { platoDesdeReceta(it) }
+        val itemsPorGuardada = dao.allSavedMealItems().groupBy { it.savedMealId }
+        val guardadas = dao.allSavedMeals().map { c ->
+            val items = itemsPorGuardada[c.id].orEmpty()
+            platoDesdeComidaGuardada(
+                savedMealId = c.id,
+                nombre = c.nombre,
+                tipoComida = c.tipoComida,
+                kcal = items.sumOf { it.kcal }.roundToInt(),
+                proteG = items.sumOf { it.proteG }.roundToInt(),
+                carbG = items.sumOf { it.carbG }.roundToInt(),
+                grasG = items.sumOf { it.grasG }.roundToInt(),
+                fibraG = items.sumOf { it.fibraG }.roundToInt(),
+            )
+        }
+        return recetas + guardadas
+    }
+
+    suspend fun currentPlan(): PlanGuardado? = withContext(Dispatchers.IO) {
+        val plan = dao.currentMealPlan() ?: return@withContext null
+        PlanGuardado(plan, dao.mealPlanMeals(plan.id))
+    }
+
+    /** Genera (y guarda, sustituyendo el anterior) un plan de 1 o 7 días según el perfil. */
+    suspend fun generateMealPlan(dias: Int, profile: ProfileEntity?): PlanGuardado? = database.withTransaction {
+        val target = nutritionTargetFor(profile) ?: return@withTransaction null
+        val platos = platosDisponibles(profile)
+        if (platos.isEmpty()) return@withTransaction null
+        val nDias = if (dias <= 1) 1 else 7
+        val generado = generarPlan(
+            objetivoKcal = target.kcal,
+            objetivoProteG = target.proteinG,
+            objetivoCarbG = target.carbsG,
+            objetivoGrasG = target.fatG,
+            objetivoFibraG = target.fiberG,
+            comidasPorDia = profile?.comidasPorDia ?: 3,
+            dias = nDias,
+            platos = platos,
+            semilla = java.time.LocalDate.now().toEpochDay(),
+        )
+        if (generado.isEmpty()) return@withTransaction null
+        dao.deleteAllMealPlans()
+        val ahora = System.currentTimeMillis()
+        val planId = dao.insertMealPlan(
+            MealPlanEntity(
+                nombre = if (nDias == 1) "Plan de 1 día" else "Plan de 7 días",
+                creadoMillis = ahora,
+                dias = nDias,
+                objetivoKcal = target.kcal,
+                objetivoProteG = target.proteinG,
+                objetivoCarbG = target.carbsG,
+                objetivoGrasG = target.fatG,
+                objetivoFibraG = target.fiberG,
+            )
+        )
+        val filas = mutableListOf<MealPlanMealEntity>()
+        for (dia in generado) {
+            dia.comidas.forEachIndexed { orden, comida ->
+                filas += MealPlanMealEntity(
+                    planId = planId,
+                    dia = dia.dia,
+                    orden = orden,
+                    tipoComida = comida.tipoComida,
+                    etiqueta = comida.etiqueta,
+                    recetaId = comida.plato.recetaId,
+                    savedMealId = comida.plato.savedMealId,
+                    nombre = comida.plato.nombre,
+                    raciones = redondear1(comida.raciones),
+                    kcal = redondear1(comida.kcal),
+                    proteG = redondear1(comida.proteG),
+                    carbG = redondear1(comida.carbG),
+                    grasG = redondear1(comida.grasG),
+                    fibraG = redondear1(comida.fibraG),
+                    imagen = comida.plato.imagen,
+                )
+            }
+        }
+        dao.insertMealPlanMeals(filas)
+        val plan = dao.currentMealPlan()!!
+        PlanGuardado(plan, dao.mealPlanMeals(plan.id))
+    }
+
+    suspend fun deleteCurrentPlan() = database.withTransaction { dao.deleteAllMealPlans() }
+
+    /** Cambia una comida del plan por otra alternativa del mismo tipo y recalcula su ración. */
+    suspend fun swapPlanMeal(mealId: Long, profile: ProfileEntity?): Boolean = database.withTransaction {
+        val meal = dao.mealPlanMeal(mealId) ?: return@withTransaction false
+        val plan = dao.currentMealPlan() ?: return@withTransaction false
+        val platos = platosDisponibles(profile)
+        val usadosHoy = dao.mealPlanMeals(plan.id)
+            .filter { it.dia == meal.dia && it.id != meal.id }
+            .map { claveDeComida(it) }
+            .toSet()
+        val alternativa = siguienteAlternativa(meal, platos, usadosHoy) ?: return@withTransaction false
+        val raciones = racionesParaObjetivo(alternativa.kcal, meal.kcal)
+        dao.updateMealPlanMeal(
+            meal.copy(
+                recetaId = alternativa.recetaId,
+                savedMealId = alternativa.savedMealId,
+                nombre = alternativa.nombre,
+                raciones = raciones,
+                kcal = redondear1(alternativa.kcal * raciones),
+                proteG = redondear1(alternativa.proteG * raciones),
+                carbG = redondear1(alternativa.carbG * raciones),
+                grasG = redondear1(alternativa.grasG * raciones),
+                fibraG = redondear1(alternativa.fibraG * raciones),
+                imagen = alternativa.imagen,
+            )
+        )
+        true
+    }
+
+    /** Añade una comida del plan al diario de [fecha] con sus raciones. Devuelve el id del alimento. */
+    suspend fun addPlanMealToDiary(fecha: Long, mealId: Long): Long = database.withTransaction {
+        val meal = dao.mealPlanMeal(mealId) ?: return@withTransaction 0L
+        val ahora = System.currentTimeMillis()
+        val comida = insertarOActualizarComidaDia(
+            fecha, meal.tipoComida, OrigenComida.PLAN, "Plan: ${meal.nombre}".take(120), ahora,
+        )
+        dao.insertMealItem(
+            MealItemEntity(
+                mealId = comida.id,
+                foodId = null,
+                nombre = meal.nombre.take(80),
+                cantidad = redondear1(meal.raciones),
+                unidad = "ración",
+                gramos = redondear1(100.0 * meal.raciones),
+                kcal = redondear1(meal.kcal),
+                proteG = redondear1(meal.proteG),
+                carbG = redondear1(meal.carbG),
+                grasG = redondear1(meal.grasG),
+                fibraG = redondear1(meal.fibraG),
+                fuente = if (meal.recetaId != null && meal.recetaId < 0) FuenteAlimento.USUARIO else FuenteAlimento.RECETA,
+                createdAt = ahora,
+            )
+        )
+    }
+
+    // Lista de la compra
+    suspend fun shoppingItems(): List<ShoppingItemEntity> = withContext(Dispatchers.IO) { dao.allShoppingItems() }
+
+    private suspend fun insertarItemsCompra(items: List<ItemCompra>) {
+        if (items.isEmpty()) return
+        val ahora = System.currentTimeMillis()
+        dao.insertShoppingItems(
+            items.map {
+                ShoppingItemEntity(
+                    nombre = it.nombre,
+                    categoria = it.categoria,
+                    cantidadTexto = it.cantidadTexto,
+                    createdAt = ahora,
+                )
+            }
+        )
+    }
+
+    /** Genera la lista de la compra a partir de todas las comidas del plan guardado (sustituye la lista). */
+    suspend fun generateShoppingFromPlan(): Int = database.withTransaction {
+        val plan = dao.currentMealPlan() ?: return@withTransaction 0
+        val comidas = dao.mealPlanMeals(plan.id)
+        val recetas = (RecipeBook.recetas + recetasUsuarioComoReceta()).associateBy { it.id }
+        val entradas = mutableListOf<Pair<String, Double>>()
+        for (meal in comidas) {
+            val receta = meal.recetaId?.let { recetas[it] } ?: continue
+            val factor = meal.raciones / receta.raciones.coerceAtLeast(1)
+            receta.ingredientes.forEach { ing -> entradas += ing to factor }
+        }
+        val items = agregarIngredientes(entradas)
+        if (items.isEmpty()) return@withTransaction 0
+        dao.deleteAllShoppingItems()
+        insertarItemsCompra(items)
+        items.size
+    }
+
+    /** Añade los ingredientes de una receta (receta entera) a la lista de la compra. */
+    suspend fun addRecipeToShopping(receta: Receta): Int = database.withTransaction {
+        val items = agregarIngredientes(receta.ingredientes.map { it to 1.0 })
+        if (items.isEmpty()) return@withTransaction 0
+        insertarItemsCompra(items)
+        items.size
+    }
+
+    suspend fun setShoppingItemChecked(id: Long, marcado: Boolean) = database.withTransaction {
+        dao.setShoppingItemChecked(id, marcado)
+    }
+
+    suspend fun deleteShoppingItem(id: Long) = database.withTransaction { dao.deleteShoppingItem(id) }
+
+    suspend fun deleteCheckedShoppingItems() = database.withTransaction { dao.deleteCheckedShoppingItems() }
+
+    suspend fun clearShoppingItems() = database.withTransaction { dao.deleteAllShoppingItems() }
 
     // Biblioteca de ejercicios
     suspend fun addCustomExercise(draft: ExerciseDraft): ExerciseSaveResult {
@@ -1539,6 +1910,12 @@ class TrenoRepository(
         mealItems = dao.allMealItems(),
         foodAliases = dao.allFoodAliases(),
         mealReminders = dao.allMealReminders(),
+        savedMeals = dao.allSavedMeals(),
+        savedMealItems = dao.allSavedMealItems(),
+        mealPlans = dao.allMealPlans(),
+        mealPlanMeals = dao.allMealPlanMeals(),
+        shoppingItems = dao.allShoppingItems(),
+        userRecipes = dao.allUserRecipes(),
     )
 
     suspend fun exportBackupJson(): String = BackupCodec.encode(exportBackupData())
@@ -1571,6 +1948,12 @@ class TrenoRepository(
         if (data.mealItems.isNotEmpty()) dao.insertMealItemsRaw(data.mealItems)
         if (data.foodAliases.isNotEmpty()) dao.insertFoodAliasesRaw(data.foodAliases)
         if (data.mealReminders.isNotEmpty()) dao.insertMealRemindersRaw(data.mealReminders)
+        if (data.userRecipes.isNotEmpty()) dao.insertUserRecipesRaw(data.userRecipes)
+        if (data.savedMeals.isNotEmpty()) dao.insertSavedMealsRaw(data.savedMeals)
+        if (data.savedMealItems.isNotEmpty()) dao.insertSavedMealItemsRaw(data.savedMealItems)
+        if (data.mealPlans.isNotEmpty()) dao.insertMealPlansRaw(data.mealPlans)
+        if (data.mealPlanMeals.isNotEmpty()) dao.insertMealPlanMealsRaw(data.mealPlanMeals)
+        if (data.shoppingItems.isNotEmpty()) dao.insertShoppingItemsRaw(data.shoppingItems)
         data.profile?.let { dao.insertProfiles(listOf(it)) }
         dao.ensureSeed()
         ensureFoodSeed()
@@ -1602,6 +1985,10 @@ class TrenoRepository(
         dao.deleteAllMealEntries()
         dao.deleteAllFoodAliases()
         dao.deleteAllMealReminders()
+        dao.deleteAllSavedMeals()
+        dao.deleteAllMealPlans()
+        dao.deleteAllShoppingItems()
+        dao.deleteAllUserRecipes()
         dao.deleteAllFoodItems()
     }
 
