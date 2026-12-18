@@ -5,6 +5,8 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.AvailableUnits.AMBAS
 import com.treno.app.data.model.AvailableUnits.KG
 import com.treno.app.data.model.AvailableUnits.LB
+import com.treno.app.data.model.TipoRegistro
+import com.treno.app.data.model.defaultTipoRegistro
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.Equipment.BANDA
 import com.treno.app.data.model.Equipment.BARRA
@@ -43,6 +45,7 @@ object ExerciseSeed {
             equipo: Equipment,
             unidades: AvailableUnits = AMBAS,
             notas: String = "",
+            registro: TipoRegistro = defaultTipoRegistro(tipo, nombre),
         ): ExerciseEntity {
             orden++
             return ExerciseEntity(
@@ -55,6 +58,7 @@ object ExerciseSeed {
                 notas = notas,
                 esPropio = false,
                 orden = orden,
+                tipoRegistro = registro,
             )
         }
 
@@ -118,8 +122,8 @@ object ExerciseSeed {
 
             // Core
             ex("Abdominales crunch", CORE, "Abdominales", "", PESO_CORPORAL, KG),
-            ex("Plancha", CORE, "Core", "Hombros", PESO_CORPORAL, KG, "Se mide en minutos."),
-            ex("Plancha lateral", CORE, "Oblicuos", "Core", PESO_CORPORAL, KG),
+            ex("Plancha", CORE, "Core", "Hombros", PESO_CORPORAL, KG, "Se mide en minutos.", TipoRegistro.TIEMPO),
+            ex("Plancha lateral", CORE, "Oblicuos", "Core", PESO_CORPORAL, KG, "Se mide en minutos.", TipoRegistro.TIEMPO),
             ex("Elevación de piernas", CORE, "Abdominales bajos", "", PESO_CORPORAL, KG),
             ex("Rueda abdominal", CORE, "Core", "Hombros", PESO_CORPORAL, KG),
             ex("Dead bug", CORE, "Core", "", PESO_CORPORAL, KG),

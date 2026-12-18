@@ -91,6 +91,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
                 notas = draft.notas.trim(),
                 esPropio = true,
                 orden = orden,
+                tipoRegistro = draft.tipoRegistro,
             )
         )
         return ExerciseSaveResult.GUARDADO
@@ -609,6 +610,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
                     equipo = ejercicio.equipo,
                     notas = ejercicio.notas,
                     descansoSegundos = 90,
+                    tipoRegistro = ejercicio.tipoRegistro,
                 )
             )
         }
@@ -633,6 +635,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
                 equipo = ejercicio.equipo,
                 notas = ejercicio.notas,
                 descansoSegundos = 90,
+                tipoRegistro = ejercicio.tipoRegistro,
             )
         )
         true

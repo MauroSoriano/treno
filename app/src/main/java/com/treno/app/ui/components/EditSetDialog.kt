@@ -62,13 +62,14 @@ fun EditSetDialog(
     onMove: ((Int) -> Unit)? = null,
 ) {
     var peso by remember { mutableStateOf(if (timeBased) "" else weightInputValue(set.pesoKg, unit)) }
+    var unidadSel by remember { mutableStateOf(unit) }
     var reps by remember { mutableStateOf(set.reps?.toString() ?: "") }
     var calentamiento by remember { mutableStateOf(set.calentamiento) }
 
     val pesoKg = when {
         timeBased -> null
         peso.isBlank() -> null
-        else -> parseWeightInput(peso, unit)
+        else -> parseWeightInput(peso, unidadSel)
     }
     val pesoInvalido = !timeBased && peso.isNotBlank() && pesoKg == null
     val repsInt = reps.trim().toIntOrNull()?.takeIf { it > 0 }
@@ -80,16 +81,29 @@ fun EditSetDialog(
         title = { Text("Editar serie ${set.numeroSerie}", color = TrenoText, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (!timeBased) {
                         OutlinedTextField(
                             value = peso,
                             onValueChange = { peso = it },
-                            label = { Text("Peso (${unit.label})") },
+                            placeholder = { Text("0") },
                             singleLine = true,
                             isError = pesoInvalido,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
+                        )
+                        WeightUnitToggle(
+                            selected = unidadSel,
+                            onSelect = { nueva ->
+                                if (nueva != unidadSel) {
+                                    val kg = parseWeightInput(peso, unidadSel)
+                                    if (kg != null) peso = weightInputValue(kg, nueva)
+                                    unidadSel = nueva
+                                }
+                            },
                         )
                     }
                     OutlinedTextField(
@@ -168,7 +182,7 @@ fun EditSetDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(pesoKg, unit, repsInt, calentamiento) },
+                onClick = { onSave(pesoKg, unidadSel, repsInt, calentamiento) },
                 enabled = valido,
             ) {
                 Text(

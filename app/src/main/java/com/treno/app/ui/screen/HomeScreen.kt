@@ -59,7 +59,7 @@ import com.treno.app.data.progress.formatTime
 import com.treno.app.data.progress.greetingForHour
 import com.treno.app.data.progress.pillarLevel
 import com.treno.app.data.progress.recentDateLabel
-import com.treno.app.data.progress.volumeStatParts
+import com.treno.app.data.progress.strengthStatParts
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.sessionVolumeKg
@@ -100,7 +100,7 @@ fun HomeScreen(
     diaSemanaHoy: String = "",
     xp: PillarXp = PillarXp.Zero,
     rachaSemanas: Int = 0,
-    volumenSemanaKg: Double = 0.0,
+    fuerzaSemanaKg: Double? = null,
     proximoTipos: List<WorkoutType> = emptyList(),
     proximoDia: String = "",
     sesionesRecientes: List<SessionEntity> = emptyList(),
@@ -120,7 +120,7 @@ fun HomeScreen(
     val hoyEpochDay = remember { LocalDate.now().toEpochDay() }
     val saludo = remember { greetingForHour(LocalTime.now().hour) }
     val pillars = remember(xp) { buildPillars(xp) }
-    val volumen = remember(volumenSemanaKg, weightUnit) { volumeStatParts(volumenSemanaKg, weightUnit) }
+    val fuerza = remember(fuerzaSemanaKg, weightUnit) { strengthStatParts(fuerzaSemanaKg, weightUnit) }
     val exercisesBySession = remember(sessionExercises) { sessionExercises.groupBy { it.sessionId } }
     val setsBySession = remember(sets) { sets.groupBy { it.sessionId } }
     var detalle by remember { mutableStateOf<SessionEntity?>(null) }
@@ -275,9 +275,9 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f),
             )
             StatCard(
-                label = "Volumen",
-                value = volumen.first,
-                suffix = volumen.second,
+                label = "Fuerza",
+                value = fuerza.first,
+                suffix = fuerza.second,
                 icon = Icons.Rounded.FitnessCenter,
                 iconTint = FocusEnd,
                 modifier = Modifier.weight(1f),

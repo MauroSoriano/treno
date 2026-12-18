@@ -45,6 +45,27 @@ enum class WorkoutType(val label: String) {
     DESCANSO("Descanso"),
 }
 
+/**
+ * Cómo se registra cada serie de un ejercicio en la sesión en vivo:
+ * REPETICIONES (peso + reps) o TIEMPO (minutos, p. ej. cardio, movilidad o planchas).
+ */
+enum class TipoRegistro(val label: String, val ayuda: String) {
+    REPETICIONES("Por repeticiones", "Peso y repeticiones, como en una serie normal."),
+    TIEMPO("Por tiempo", "Se registran minutos (cardio, movilidad, isométricos…)."),
+}
+
+/**
+ * Tipo de registro por defecto según el tipo de entrenamiento y el nombre del ejercicio.
+ * Cardio y movilidad van por tiempo; los isométricos de core (planchas) también.
+ * Se usa en el seed, las migraciones y como respaldo de backups antiguos.
+ */
+fun defaultTipoRegistro(tipo: WorkoutType, nombre: String = ""): TipoRegistro {
+    if (tipo == WorkoutType.CARDIO || tipo == WorkoutType.MOVILIDAD) return TipoRegistro.TIEMPO
+    val n = nombre.trim().lowercase(java.util.Locale.ROOT)
+    if (n == "plancha" || n == "plancha lateral") return TipoRegistro.TIEMPO
+    return TipoRegistro.REPETICIONES
+}
+
 /** Sexo declarado en el perfil corporal (opcional; solo se usa para estimar metabolismo basal). */
 enum class Sexo(val label: String) {
     HOMBRE("Hombre"),

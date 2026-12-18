@@ -1,8 +1,10 @@
 package com.treno.app.data.session
 
 import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.TypeExerciseEntity
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.fromUnitToKg
@@ -55,6 +57,11 @@ fun planSessionExercises(
 /** Cardio y movilidad se registran por minutos; el resto, por peso y repeticiones. */
 fun WorkoutType.isTimeBased(): Boolean =
     this == WorkoutType.CARDIO || this == WorkoutType.MOVILIDAD
+
+/** El registro real manda: cada ejercicio decide si va por tiempo (minutos) o repeticiones. */
+fun ExerciseEntity.isTimeBased(): Boolean = tipoRegistro == TipoRegistro.TIEMPO
+
+fun SessionExerciseEntity.isTimeBased(): Boolean = tipoRegistro == TipoRegistro.TIEMPO
 
 fun SetEntryEntity.isWorkingSet(): Boolean = completada && !calentamiento
 

@@ -150,7 +150,7 @@ Todos se construyen en la Fase 0 y se documentan en una pantalla **Galería de c
 - Saludo según la hora, estado (Listo / En racha) y avatar.
 - Tres tarjetas de pilar **con datos reales**: anillo, nivel y XP se animan al cambiar. Al tocar una tarjeta se abre una **guía del pilar**: cuánta XP falta para el siguiente nivel, reglas de XP, qué tipos de entrenamiento entran (con ejemplos de la biblioteca) y recomendaciones concretas (con ejercicios) para añadirlos a las rutinas.
 - Tarjeta del entrenamiento de hoy con acción para empezar/continuar.
-- Racha semanal real, sesiones completadas / objetivo y volumen de la semana (kg o t).
+- Racha semanal real, sesiones completadas / objetivo y **nivel de fuerza promedio** de la semana: media del 1RM estimado (Epley) de la mejor serie de cada ejercicio de fuerza hecho esta semana (excluye ejercicios por tiempo, sin peso o con más de 12 reps), siempre en la unidad de la cuenta.
 - **Próximo entrenamiento** calculado del plan de los próximos 7 días y **sesiones recientes** limitadas a hoy y ayer, con fecha en cada una y "Ver sesión" → detalle con ejercicios, pesos, reps/minutos, volumen y notas.
 - **Objetivo semanal** configurable y próximo entrenamiento.
 - **Aceptación:** al terminar una sesión, el inicio se actualiza sin recargar.
@@ -201,6 +201,11 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 
 - Iniciar desde el plan o "entrenamiento rápido".
 - Lista de ejercicios; cada serie: **peso, unidad, reps, completada, RIR opcional**.
+- **Tipo de registro por ejercicio** (`tipoRegistro`, BD v13): cada ejercicio de la biblioteca decide cómo se registra en la sesión en vivo, no solo por su tipo de entrenamiento:
+  - **Por repeticiones** (peso + reps): fuerza, core por reps, cuerpo completo y ejercicios propios que se registren así.
+  - **Por tiempo** (minutos, sin campo de peso): todo **Cardio** (cinta de correr, bici estática, remoergómetro, elíptica, escaladora, saltar la cuerda), toda **Movilidad** (estiramientos, flow de yoga, foam roll…) y los isométricos de core **Plancha** y **Plancha lateral**.
+  - Al crear un ejercicio propio se elige “Tipo de registro en la sesión” (se propone por tiempo para Cardio/Movilidad y por repeticiones para el resto, y se puede cambiar). Los ejercicios ya existentes se migraron a v13 con esta clasificación y la ficha del ejercicio muestra su registro.
+- **Selector de unidad al registrar peso**: en los ejercicios con peso, junto al campo de peso hay un selector compacto **kg / lb** para escribir esa serie en la unidad que use la máquina (por defecto la de la cuenta). Se guarda el peso canónico en kg (`unidadOriginal` conserva la unidad elegida) y en la sesión, resumen, estadísticas, récords, historial y detalle de sesión siempre se muestra convertido a la unidad de la cuenta. El diálogo de editar serie también permite cambiar la unidad.
 - Añadir/quitar/reordenar series; marcar calentamiento.
 - Temporizador de descanso por ejercicio (60–180 s), con +15 s y saltar.
 - Notas por ejercicio y por sesión.
@@ -230,11 +235,11 @@ Un día de entrenamiento = tipo + lista ordenada de ejercicios.
 - **Grasa y músculo automáticos en tarjeta viva**: el formulario de Datos corporales ya no pide grasa ni músculo; solo peso, altura, edad, sexo y medidas (cuello, cintura, cadera, pecho, brazo). Una tarjeta «Grasa y músculo» calcula y actualiza en vivo el % de grasa (US Navy con cintura, cuello y altura; cadera también en mujeres; o Deurenberg con IMC, edad y sexo si faltan medidas) y la masa muscular (masa libre de grasa × 0,52) al cambiar cualquier campo.
 - **Edición manual en popup**: botón «Editar grasa y músculo a mano» abre un diálogo para fijar uno o ambos valores; se guardan con `composicionManual = true` (BD v12), se muestran con la etiqueta “Ajustado a mano” y se conservan al guardar medidas. “Volver a estimar” limpia la marca y recalcula con las fórmulas.
 - **Evolución corporal**: cada guardado de datos corporales registra/actualiza la medición de hoy en `body_entries`; en Progreso se muestran chips por métrica (peso, grasa, músculo, cintura, pecho, brazo, cadera, cuello), gráfica de líneas con último valor y cambio desde la primera medición, y la lista de mediciones (seis por defecto, con “Ver todas las mediciones” / “Ver menos”). Cada medición se puede **editar o eliminar** desde su propia ficha (no altera el perfil actual).
-- Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en cardio/movilidad; al tocarlo se abre su historial sesión a sesión.
+- Por ejercicio: mejor serie (peso × reps), **1RM estimado** (Epley, reps ≤ 12), nº de sesiones, última vez y récord de minutos en los ejercicios por tiempo (cardio, movilidad, planchas…); al tocarlo se abre su historial sesión a sesión. Los pesos se muestran siempre en la unidad de la cuenta.
 - **Sesiones pasadas editables**: en la ficha de una sesión terminada (desde Inicio, Progreso o Entrenar) se puede tocar una serie para corregir peso, reps/minutos o calentamiento, eliminarla o **borrar la sesión completa** con confirmación. La XP, los récords, el volumen y la racha se recalculan solos.
 - **Volumen por grupo muscular**: barras horizontales por tipo de entrenamiento con el volumen acumulado y nº de series de trabajo de todas las sesiones terminadas (sin calentamientos).
 - **Series y reps por sesión**: gráfica de barras de las últimas 10 sesiones terminadas con series de trabajo y reps totales, destacando la última; muestra la última sesión y la media por sesión.
-- **Aviso de nuevo récord (PR)**: al finalizar una sesión se comparan las series de trabajo con las sesiones terminadas anteriores; si se supera el mejor peso de un ejercicio (o los minutos en cardio/movilidad) se envía una notificación local «¡Nuevo récord en Treno!» con hasta 3 récords. La primera vez que se hace un ejercicio no se considera nuevo récord.
+- **Aviso de nuevo récord (PR)**: al finalizar una sesión se comparan las series de trabajo con las sesiones terminadas anteriores; si se supera el mejor peso de un ejercicio (o los minutos en los ejercicios por tiempo) se envía una notificación local «¡Nuevo récord en Treno!» con hasta 3 récords. La primera vez que se hace un ejercicio no se considera nuevo récord.
 - Solo cuentan sesiones terminadas y series de trabajo (calentamientos fuera).
 - **Aceptación:** gráficos con 1 año de datos en < 1 s; datos coherentes tras editar.
 
@@ -279,8 +284,9 @@ Nutrición (foto, texto y recetario), cuentas y sincronización en la nube, soci
 
 ### 5.1 Unidades
 
-- El usuario elige **kg o lb** en ajustes.
-- Se guarda siempre el **peso canónico en kg** (Double).
+- El usuario elige **kg o lb** en ajustes (unidad de la cuenta: se usa para mostrar todos los pesos en Inicio, Progreso, récords, historial y detalle de sesión).
+- Al registrar una serie con peso se puede elegir **kg o lb** solo para ese registro con el selector junto al campo de peso (por ejemplo, una máquina en libras aunque la cuenta esté en kg); se guarda en kg canónicos y se muestra en la unidad de la cuenta.
+- Se guarda siempre el **peso canónico en kg** (Double), con `unidadOriginal` para saber en qué unidad se escribió.
 - Cada ejercicio declara sus **unidades disponibles**: `KG`, `LB` o `AMBAS` (por ejemplo, una máquina con pila en libras).
 - Si el ejercicio solo admite una unidad distinta a la elegida, Treno **convierte automáticamente** y muestra el valor en la unidad elegida; conserva el valor original para auditoría.
 - Conversión: `1 kg = 2.2046226218 lb`; el redondeo se aplica solo al mostrar (1 decimal).
@@ -333,14 +339,14 @@ Pesos con 1 decimal; volumen agregado sin decimales; porcentajes enteros.
 |---|---|
 | `UserProfile` | id, nombre, avatar, fecha nac., sexo, alturaCm, objetivo, experiencia, **objetivoSemanal (4 por defecto)**, unidad |
 | `Equipment` | id, nombre, categoría |
-| `Exercise` | id, nombre, grupo muscular, secundarios, equipmentId, **unidadesDisponibles (KG/LB/AMBAS)**, notas, esCustom |
+| `Exercise` | id, nombre, grupo muscular, secundarios, equipmentId, **unidadesDisponibles (KG/LB/AMBAS)**, **tipoRegistro (REPETICIONES/TIEMPO)**, notas, esCustom |
 | `WorkoutType` | id, nombre, color, icono |
 | `WorkoutTemplate` | id, nombre, typeId, notas, duración estimada |
 | `TemplateExercise` | id, templateId, exerciseId, orden, series objetivo, reps min/max, descanso |
 | `PlannedWorkout` | id, fecha, typeId, templateId?, estado (planificado/completado/descanso) |
 | `CalendarEvent` | id, inicio, fin, motivo, protegeRacha |
 | `WorkoutSession` | id, plannedWorkoutId?, typeId, inicio, fin, notas, esfuerzo percibido |
-| `SessionExercise` | id, sessionId, exerciseId, orden, notas |
+| `SessionExercise` | id, sessionId, exerciseId, orden, **tipoRegistro (copia del ejercicio)**, notas |
 | `SetEntry` | id, sessionExerciseId, nº serie, pesoKg, unidadIntroducida, reps, rir?, calentamiento, completada |
 | `BodyMetric` | id, fecha, pesoKg, grasa %, medidas |
 | `PillarProgress` | pilar, xp total (derivado o cacheado) |
@@ -508,7 +514,7 @@ Duración estimada para **1 desarrollador a tiempo parcial**; ajustable.
 - **QA en emulador (API 37) sobre el build release ofuscado**:
   - Actualización sobre la app debug (release re-firmado con la clave debug solo para la prueba): datos existentes intactos, BD v12, sin crashes; sesión con plantilla recomendada (60 kg × 10 → 600 kg), descanso con “Saltar”, finalizar y resumen; segunda sesión con 70 kg × 10 → notificación de canal `records` «¡Nuevo récord en Treno!» («Sentadilla con barra: 70 kg × 10 reps»); Progreso con barras de volumen por tipo, gráfica de series/reps por sesión (2 sesiones, 1 serie · 10 reps) y evolución corporal; Perfil con tarjeta viva y popup de grasa/músculo manual.
   - Instalación limpia con el APK release real: onboarding 3 pasos (nombre, objetivo 5 días, kg), Inicio con racha 0 y semana 0/5; Datos corporales (80 kg, 178 cm, 30 años, 38/84/95/100/36) → tarjeta viva 25,6 % / 31 kg (US Navy), “Datos guardados”, Progreso con “1 medición”; “Exportar backup (JSON)” abre el selector del sistema con `treno-backup-2026-12-17.json`.
-  - Tests JVM: **106 OK**.
+  - Tests JVM: **106 OK** (al cerrar el release). Tras el bloque de tipo de registro por ejercicio, Inicio con fuerza promedio y selector kg/lb: **112 OK** y BD v13 (migración v12→v13: 14 ejercicios por tiempo —6 cardio, 6 movilidad, 2 planchas— y 57 por repeticiones; `session_exercises.tipoRegistro` copiado).
 - **Pendiente fuera de este bloque**: keystore real fuera del repo; subir un AAB al testing interno de Play Console para registrar App Actions del Asistente si se quiere “Hey Google…”; publicar `docs/PRIVACIDAD.md` como política pública; QA en teléfono físico (fabricantes con gestión agresiva de batería para recordatorios).
 
 ---

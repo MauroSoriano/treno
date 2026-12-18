@@ -64,7 +64,9 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.model.defaultTipoRegistro
 import com.treno.app.data.seed.ExerciseImages
 import com.treno.app.ui.components.ExerciseThumb
 import com.treno.app.ui.theme.BrandGreen
@@ -802,6 +804,7 @@ private fun ExerciseDetailDialog(
                 }
                 DetailRow("Equipo / máquina", exercise.equipo.label)
                 DetailRow("Unidades", exercise.unidades.label)
+                DetailRow("Registro en sesión", exercise.tipoRegistro.label)
                 if (exercise.notas.isNotBlank()) {
                     DetailRow("Notas", exercise.notas)
                 }
@@ -850,6 +853,9 @@ private fun AddExerciseDialog(
     var notas by remember { mutableStateOf("") }
     var tipo by remember {
         mutableStateOf(if (initialTipo == WorkoutType.DESCANSO) WorkoutType.PECHO else initialTipo)
+    }
+    var tipoRegistro by remember {
+        mutableStateOf(defaultTipoRegistro(if (initialTipo == WorkoutType.DESCANSO) WorkoutType.PECHO else initialTipo))
     }
     var equipo by remember { mutableStateOf(Equipment.MAQUINA) }
     var unidades by remember { mutableStateOf(AvailableUnits.AMBAS) }
@@ -911,10 +917,31 @@ private fun AddExerciseDialog(
                             text = option.label,
                             selected = tipo == option,
                             color = workoutColor(option),
-                            onClick = { tipo = option },
+                            onClick = {
+                                tipo = option
+                                tipoRegistro = defaultTipoRegistro(option)
+                            },
                         )
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                FieldLabel("Tipo de registro en la sesión")
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TipoRegistro.entries.forEach { option ->
+                        ChoiceChip(
+                            text = option.label,
+                            selected = tipoRegistro == option,
+                            color = BrandGreen,
+                            onClick = { tipoRegistro = option },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(tipoRegistro.ayuda, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
                 Spacer(Modifier.height(14.dp))
                 FieldLabel("Equipo / máquina")
                 Spacer(Modifier.height(6.dp))
@@ -971,6 +998,7 @@ private fun AddExerciseDialog(
                             equipo = equipo,
                             unidades = unidades,
                             notas = notas,
+                            tipoRegistro = tipoRegistro,
                         )
                     )
                     onDismiss()

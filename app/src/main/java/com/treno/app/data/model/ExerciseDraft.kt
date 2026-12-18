@@ -9,6 +9,7 @@ data class ExerciseDraft(
     val equipo: Equipment = Equipment.MAQUINA,
     val unidades: AvailableUnits = AvailableUnits.AMBAS,
     val notas: String = "",
+    val tipoRegistro: TipoRegistro = defaultTipoRegistro(tipo, nombre),
 )
 
 /** Resultado de guardar un ejercicio propio en la biblioteca. */

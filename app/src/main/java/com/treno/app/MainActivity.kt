@@ -49,7 +49,7 @@ import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.progress.epochDayOfMillis
 import com.treno.app.data.progress.pillarXpForSets
 import com.treno.app.data.progress.recentSessions
-import com.treno.app.data.progress.weekVolumeKg
+import com.treno.app.data.progress.averageStrengthOneRmKg
 import com.treno.app.data.progress.weeklyStreak
 import com.treno.app.data.voice.AssistantAction
 import com.treno.app.data.voice.parseAssistantAction
@@ -223,9 +223,9 @@ fun TrenoApp(
             weeklyGoal = profile?.weeklyGoal ?: 4,
         )
     }
-    val volumenSemanaKg = remember(allSets, sessions, hoyEpochDay) {
+    val fuerzaSemanaKg = remember(allSets, allSessionExercises, sessions, hoyEpochDay) {
         val lunes = hoy.with(DayOfWeek.MONDAY).toEpochDay()
-        weekVolumeKg(allSets, sessions, lunes)
+        averageStrengthOneRmKg(allSets, allSessionExercises, sessions, lunes)
     }
     val sesionesRecientes = remember(sessions, hoyEpochDay) {
         recentSessions(sessions, hoyEpochDay, days = 2)
@@ -355,7 +355,7 @@ fun TrenoApp(
                         .uppercase(esLocale),
                     xp = xp,
                     rachaSemanas = rachaSemanas,
-                    volumenSemanaKg = volumenSemanaKg,
+                    fuerzaSemanaKg = fuerzaSemanaKg,
                     proximoTipos = proximoPlan?.tipos.orEmpty(),
                     proximoDia = proximoDia,
                     sesionesRecientes = sesionesRecientes,

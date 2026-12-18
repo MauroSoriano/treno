@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.displayLabel
@@ -104,7 +105,7 @@ fun SessionDetailDialog(
                     tipo = ex.tipo,
                     equipo = ex.equipo.label,
                     sets = setsPorOrden[ex.orden].orEmpty().sortedBy { it.numeroSerie },
-                    timeBased = ex.tipo.isTimeBased(),
+                    timeBased = ex.tipoRegistro == TipoRegistro.TIEMPO,
                 )
             }
         } else {

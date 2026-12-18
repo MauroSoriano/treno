@@ -6,6 +6,7 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 
@@ -60,4 +61,10 @@ class TrenoConverters {
 
     @TypeConverter
     fun nameToSexo(value: String): Sexo = Sexo.valueOf(value)
+
+    @TypeConverter
+    fun tipoRegistroToName(value: TipoRegistro): String = value.name
+
+    @TypeConverter
+    fun nameToTipoRegistro(value: String): TipoRegistro = TipoRegistro.valueOf(value)
 }

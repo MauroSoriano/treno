@@ -38,7 +38,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         DayPresetEntity::class,
         BodyEntryEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -283,6 +283,38 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v12 → v13: tipo de registro por ejercicio (repeticiones o tiempo). Cardio y
+         * movilidad pasan a tiempo, igual que las planchas de core; el resto sigue por
+         * repeticiones. Se replica en la copia de cada ejercicio dentro de las sesiones.
+         */
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `exercises` ADD COLUMN `tipoRegistro` TEXT NOT NULL DEFAULT 'REPETICIONES'"
+                )
+                db.execSQL(
+                    "UPDATE `exercises` SET `tipoRegistro` = 'TIEMPO' " +
+                        "WHERE `tipo` IN ('CARDIO', 'MOVILIDAD')"
+                )
+                db.execSQL(
+                    "UPDATE `exercises` SET `tipoRegistro` = 'TIEMPO' " +
+                        "WHERE LOWER(TRIM(`nombre`)) IN ('plancha', 'plancha lateral')"
+                )
+                db.execSQL(
+                    "ALTER TABLE `session_exercises` ADD COLUMN `tipoRegistro` TEXT NOT NULL DEFAULT 'REPETICIONES'"
+                )
+                db.execSQL(
+                    "UPDATE `session_exercises` SET `tipoRegistro` = 'TIEMPO' " +
+                        "WHERE `tipo` IN ('CARDIO', 'MOVILIDAD')"
+                )
+                db.execSQL(
+                    "UPDATE `session_exercises` SET `tipoRegistro` = 'TIEMPO' " +
+                        "WHERE LOWER(TRIM(`nombre`)) IN ('plancha', 'plancha lateral')"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -292,7 +324,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                 .addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                    MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
+                    MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                 )
                 .build()
                 .also { instance = it }

@@ -10,8 +10,10 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.model.defaultTipoRegistro
 
 /**
  * Preferencias y datos corporales del usuario. Una sola fila (id = 1).
@@ -90,6 +92,9 @@ data class ExerciseEntity(
     val notas: String = "",
     val esPropio: Boolean = false,
     val orden: Int = 0,
+    /** Cómo se registra en la sesión en vivo: por repeticiones (peso + reps) o por tiempo (min). */
+    @ColumnInfo(defaultValue = "'REPETICIONES'")
+    val tipoRegistro: TipoRegistro = defaultTipoRegistro(tipo, nombre),
 )
 
 /**
@@ -211,6 +216,9 @@ data class SessionExerciseEntity(
     val notas: String = "",
     val descansoSegundos: Int = 90,
     val descansoHastaMillis: Long? = null,
+    /** Copia del tipo de registro del ejercicio para que el historial no cambie si se edita. */
+    @ColumnInfo(defaultValue = "'REPETICIONES'")
+    val tipoRegistro: TipoRegistro = defaultTipoRegistro(tipo, nombre),
 )
 
 /**

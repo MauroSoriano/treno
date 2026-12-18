@@ -4,11 +4,13 @@ import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.model.Pillar
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.kgTo
 import com.treno.app.data.plan.weekMonday
 import com.treno.app.data.session.estimatedOneRmKg
+import com.treno.app.data.session.formatWeight
 import com.treno.app.data.session.isTimeBased
 import java.time.Instant
 import java.time.LocalDate
@@ -52,12 +54,23 @@ private const val CORE_XP_BASE = 10
  *   Una sesión típica de 12–18 series de trabajo ronda 250–450 XP.
  * - Cardio: 5 XP por minuto → 30 min = 150 XP.
  * - Enfoque: 8 XP por minuto de movilidad → 15 min = 120 XP; core suma como fuerza 10..22 XP/serie.
+ * - Si el ejercicio va [timeBased] (minutos): cardio 5 XP/min y el resto (movilidad, planchas,
+ *   isométricos) 8 XP/min, sea cual sea su tipo de entrenamiento.
  */
-fun xpForWorkingSet(tipoEjercicio: WorkoutType, pesoKg: Double?, reps: Int?): Int {
+fun xpForWorkingSet(
+    tipoEjercicio: WorkoutType,
+    pesoKg: Double?,
+    reps: Int?,
+    timeBased: Boolean = tipoEjercicio.isTimeBased(),
+): Int {
     if (reps == null || reps <= 0) return 0
+    if (timeBased) {
+        return when (pillarForExerciseType(tipoEjercicio)) {
+            Pillar.CARDIO -> reps * CARDIO_XP_PER_MINUTE
+            else -> reps * FOCUS_XP_PER_MINUTE
+        }
+    }
     return when (tipoEjercicio) {
-        WorkoutType.CARDIO -> reps * CARDIO_XP_PER_MINUTE
-        WorkoutType.MOVILIDAD -> reps * FOCUS_XP_PER_MINUTE
         WorkoutType.CORE -> CORE_XP_BASE + reps.coerceAtMost(STRENGTH_XP_MAX_REPS)
         else -> STRENGTH_XP_BASE +
             ((pesoKg ?: 0.0) / 10.0).toInt().coerceIn(0, STRENGTH_XP_MAX_WEIGHT) +
@@ -79,7 +92,7 @@ fun pillarXpForSets(
     sessions: List<SessionEntity> = emptyList(),
 ): PillarXp {
     if (sets.isEmpty()) return PillarXp.Zero
-    val tipoPorEjercicio = sessionExercises.associate { (it.sessionId to it.orden) to it.tipo }
+    val snapshotPorEjercicio = sessionExercises.associateBy { (it.sessionId to it.orden) }
     val tipoPorSesion = sessions.associate { it.id to it.tipo }
     // Si se pasa la lista de sesiones, solo cuentan las terminadas (la sesión activa no da XP aún).
     val sesionesTerminadas = sessions.filter { it.finMillis != null }.map { it.id }.toSet()
@@ -89,10 +102,12 @@ fun pillarXpForSets(
     for (set in sets) {
         if (!set.completada || set.calentamiento) continue
         if (sessions.isNotEmpty() && set.sessionId !in sesionesTerminadas) continue
-        val tipo = tipoPorEjercicio[set.sessionId to set.orden]
+        val snapshot = snapshotPorEjercicio[set.sessionId to set.orden]
+        val tipo = snapshot?.tipo
             ?: tipoPorSesion[set.sessionId]
             ?: WorkoutType.CUERPO_COMPLETO
-        val xp = xpForWorkingSet(tipo, set.pesoKg, set.reps)
+        val timeBased = snapshot?.tipoRegistro == TipoRegistro.TIEMPO
+        val xp = xpForWorkingSet(tipo, set.pesoKg, set.reps, timeBased = timeBased)
         if (xp <= 0) continue
         when (pillarForExerciseType(tipo)) {
             Pillar.FUERZA -> fuerza += xp
@@ -261,6 +276,48 @@ fun weekVolumeKg(
         .sumOf { (it.pesoKg ?: 0.0) * (it.reps ?: 0).toDouble() }
 }
 
+/**
+ * Nivel de fuerza promedio de la semana para Inicio: media del 1RM estimado (Epley) de la
+ * mejor serie de cada ejercicio de fuerza hecho en sesiones terminadas de la semana
+ * (lunes..domingo). Excluye ejercicios por tiempo (cardio, movilidad, planchas) y series
+ * sin peso o con más de 12 reps (donde Epley no es fiable). Null si no hay datos.
+ */
+fun averageStrengthOneRmKg(
+    sets: List<SetEntryEntity>,
+    sessionExercises: List<SessionExerciseEntity>,
+    sessions: List<SessionEntity>,
+    mondayEpochDay: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Double? {
+    val domingo = mondayEpochDay + 6
+    val terminadas = sessions
+        .filter { it.finMillis != null && epochDayOfMillis(it.inicioMillis, zone) in mondayEpochDay..domingo }
+        .associateBy { it.id }
+    if (terminadas.isEmpty()) return null
+    val snapshot = sessionExercises.associateBy { it.sessionId to it.orden }
+    val mejorPorEjercicio = mutableMapOf<String, Double>()
+    sets.forEach { set ->
+        if (!set.completada || set.calentamiento) return@forEach
+        val sesion = terminadas[set.sessionId] ?: return@forEach
+        val ex = snapshot[set.sessionId to set.orden]
+        val timeBased = ex?.let { it.tipoRegistro == TipoRegistro.TIEMPO } ?: sesion.tipo.isTimeBased()
+        if (timeBased) return@forEach
+        val e1rm = estimatedOneRmKg(set.pesoKg, set.reps) ?: return@forEach
+        val actual = mejorPorEjercicio[set.nombreEjercicio]
+        if (actual == null || e1rm > actual) mejorPorEjercicio[set.nombreEjercicio] = e1rm
+    }
+    if (mejorPorEjercicio.isEmpty()) return null
+    return mejorPorEjercicio.values.average()
+}
+
+/** Texto para la tarjeta de fuerza de Inicio: (valor, sufijo) en la unidad de la cuenta. */
+fun strengthStatParts(oneRmKg: Double?, unit: WeightUnit): Pair<String, String> =
+    if (oneRmKg == null || oneRmKg <= 0.0) {
+        "—" to ""
+    } else {
+        formatWeight(oneRmKg, unit) to " ${unit.label}"
+    }
+
 /** Etiqueta de fecha relativa para las sesiones recientes: "Hoy · jue 17 dic" / "Ayer · mié 16 dic". */
 fun recentDateLabel(inicioMillis: Long, todayEpochDay: Long, locale: Locale, zone: ZoneId = ZoneId.systemDefault()): String {
     val dia = Instant.ofEpochMilli(inicioMillis).atZone(zone).toLocalDate()
@@ -380,7 +437,7 @@ fun exerciseRecords(
             val primera = lista.first()
             val snapshot = ejercicioPorClave[primera.sessionId to primera.orden]
             val tipo = snapshot?.tipo ?: sesionesTerminadas[primera.sessionId]?.tipo ?: WorkoutType.CUERPO_COMPLETO
-            val timeBased = tipo.isTimeBased()
+            val timeBased = snapshot?.tipoRegistro == TipoRegistro.TIEMPO
             val equipo = snapshot?.equipo?.label ?: primera.equipo.label
             val conPeso = lista.filter { (it.pesoKg ?: 0.0) > 0.0 }
             val bestWeight = if (timeBased) null else conPeso.maxWithOrNull(
@@ -414,7 +471,7 @@ fun exerciseRecords(
 }
 
 fun isTimeBasedExercise(sessionExercise: SessionExerciseEntity?): Boolean =
-    sessionExercise?.tipo?.isTimeBased() ?: false
+    sessionExercise?.tipoRegistro == TipoRegistro.TIEMPO
 
 // ---- Extras de progreso: volumen por grupo muscular, esfuerzo por sesión y nuevos récords ----
 
@@ -512,9 +569,9 @@ fun newPrsForSession(
 ): List<NewPr> {
     val terminadas = sessions.filter { it.finMillis != null }.associateBy { it.id }
     val actual = terminadas[sessionId] ?: return emptyList()
-    val tipoPorEjercicio = sessionExercises.associate { (it.sessionId to it.orden) to it.tipo }
-    fun tipoDe(set: SetEntryEntity): WorkoutType =
-        tipoPorEjercicio[set.sessionId to set.orden] ?: terminadas[set.sessionId]?.tipo ?: actual.tipo
+    val snapshotPorEjercicio = sessionExercises.associateBy { (it.sessionId to it.orden) }
+    fun timeBasedDe(set: SetEntryEntity): Boolean =
+        snapshotPorEjercicio[set.sessionId to set.orden]?.tipoRegistro == TipoRegistro.TIEMPO
 
     val trabajo = sets.filter { it.completada && !it.calentamiento && (it.reps ?: 0) > 0 }
     val deAhora = trabajo.filter { it.sessionId == sessionId }
@@ -523,10 +580,10 @@ fun newPrsForSession(
 
     val prs = mutableListOf<NewPr>()
     deAhora.groupBy { it.nombreEjercicio }.forEach { (nombre, lista) ->
-        val tipo = tipoDe(lista.first())
+        val timeBased = timeBasedDe(lista.first())
         val previos = anteriores.filter { it.nombreEjercicio == nombre }
         if (previos.isEmpty()) return@forEach
-        if (tipo.isTimeBased()) {
+        if (timeBased) {
             val maxAhora = lista.maxOf { it.reps ?: 0 }
             val maxAntes = previos.maxOf { it.reps ?: 0 }
             if (maxAhora > maxAntes) prs += NewPr(nombre = nombre, minutos = maxAhora)

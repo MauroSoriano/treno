@@ -18,8 +18,10 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.model.defaultTipoRegistro
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -144,6 +146,7 @@ object BackupCodec {
         put("notas", e.notas)
         put("esPropio", e.esPropio)
         put("orden", e.orden)
+        put("tipoRegistro", e.tipoRegistro.name)
     }
 
     private fun encodeTypeExercise(t: TypeExerciseEntity) = JSONObject().apply {
@@ -218,6 +221,7 @@ object BackupCodec {
         put("notas", e.notas)
         put("descansoSegundos", e.descansoSegundos)
         put("descansoHastaMillis", e.descansoHastaMillis ?: JSONObject.NULL)
+        put("tipoRegistro", e.tipoRegistro.name)
     }
 
     private fun encodeSet(s: SetEntryEntity) = JSONObject().apply {
@@ -324,18 +328,28 @@ object BackupCodec {
         composicionManual = o.optBoolean("composicionManual", false),
     )
 
-    private fun decodeExercise(o: JSONObject) = ExerciseEntity(
-        id = o.optLong("id", 0),
-        nombre = o.optString("nombre", "Ejercicio").ifBlank { "Ejercicio" },
-        tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO),
-        musculoPrincipal = o.optString("musculoPrincipal", ""),
-        musculosSecundarios = o.optString("musculosSecundarios", ""),
-        equipo = o.enumOr("equipo", Equipment.OTRO),
-        unidades = o.enumOr("unidades", AvailableUnits.AMBAS),
-        notas = o.optString("notas", ""),
-        esPropio = o.optBoolean("esPropio", false),
-        orden = o.optInt("orden", 0),
-    )
+    private fun decodeExercise(o: JSONObject): ExerciseEntity {
+        val tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO)
+        val nombre = o.optString("nombre", "Ejercicio").ifBlank { "Ejercicio" }
+        val registro = if (o.has("tipoRegistro")) {
+            o.enumOr("tipoRegistro", defaultTipoRegistro(tipo, nombre))
+        } else {
+            defaultTipoRegistro(tipo, nombre)
+        }
+        return ExerciseEntity(
+            id = o.optLong("id", 0),
+            nombre = nombre,
+            tipo = tipo,
+            musculoPrincipal = o.optString("musculoPrincipal", ""),
+            musculosSecundarios = o.optString("musculosSecundarios", ""),
+            equipo = o.enumOr("equipo", Equipment.OTRO),
+            unidades = o.enumOr("unidades", AvailableUnits.AMBAS),
+            notas = o.optString("notas", ""),
+            esPropio = o.optBoolean("esPropio", false),
+            orden = o.optInt("orden", 0),
+            tipoRegistro = registro,
+        )
+    }
 
     private fun decodeTypeExercise(o: JSONObject) = TypeExerciseEntity(
         tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO),
@@ -398,18 +412,28 @@ object BackupCodec {
         completada = o.optBoolean("completada", true),
     )
 
-    private fun decodeSessionExercise(o: JSONObject) = SessionExerciseEntity(
-        id = o.optLong("id", 0),
-        sessionId = o.optLong("sessionId", 0),
-        orden = o.optInt("orden", 0),
-        exerciseId = o.nullableLong("exerciseId"),
-        nombre = o.optString("nombre", ""),
-        tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO),
-        equipo = o.enumOr("equipo", Equipment.OTRO),
-        notas = o.optString("notas", ""),
-        descansoSegundos = o.optInt("descansoSegundos", 90),
-        descansoHastaMillis = o.nullableLong("descansoHastaMillis"),
-    )
+    private fun decodeSessionExercise(o: JSONObject): SessionExerciseEntity {
+        val tipo = o.enumOr("tipo", WorkoutType.CUERPO_COMPLETO)
+        val nombre = o.optString("nombre", "")
+        val registro = if (o.has("tipoRegistro")) {
+            o.enumOr("tipoRegistro", defaultTipoRegistro(tipo, nombre))
+        } else {
+            defaultTipoRegistro(tipo, nombre)
+        }
+        return SessionExerciseEntity(
+            id = o.optLong("id", 0),
+            sessionId = o.optLong("sessionId", 0),
+            orden = o.optInt("orden", 0),
+            exerciseId = o.nullableLong("exerciseId"),
+            nombre = nombre,
+            tipo = tipo,
+            equipo = o.enumOr("equipo", Equipment.OTRO),
+            notas = o.optString("notas", ""),
+            descansoSegundos = o.optInt("descansoSegundos", 90),
+            descansoHastaMillis = o.nullableLong("descansoHastaMillis"),
+            tipoRegistro = registro,
+        )
+    }
 
     private fun decodeSet(o: JSONObject) = SetEntryEntity(
         id = o.optLong("id", 0),

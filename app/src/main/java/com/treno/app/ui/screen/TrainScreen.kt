@@ -111,6 +111,7 @@ import com.treno.app.ui.components.ExerciseThumb
 import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
 import com.treno.app.ui.components.SessionDetailDialog
+import com.treno.app.ui.components.WeightUnitToggle
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
@@ -832,7 +833,7 @@ private fun LiveSessionContent(
                 is VoiceCommand.SetWeight -> {
                     if (activo == null) {
                         mensajes += "No hay ejercicios en la sesión."
-                    } else if (activo.tipo.isTimeBased()) {
+                    } else if (activo.isTimeBased()) {
                         mensajes += "${activo.nombre} va por tiempo; di los minutos."
                     } else {
                         ejercicioActivoId = activo.id
@@ -853,7 +854,7 @@ private fun LiveSessionContent(
                     } else {
                         ejercicioActivoId = activo.id
                         borradoresReps[activo.id] = cmd.reps.toString()
-                        mensajes += if (activo.tipo.isTimeBased()) {
+                        mensajes += if (activo.isTimeBased()) {
                             "${cmd.reps} min en ${activo.nombre}."
                         } else {
                             "${cmd.reps} repeticiones en ${activo.nombre}."
@@ -864,7 +865,7 @@ private fun LiveSessionContent(
                     if (activo == null) {
                         mensajes += "No hay ejercicios en la sesión."
                     } else {
-                        val timeBased = activo.tipo.isTimeBased()
+                        val timeBased = activo.isTimeBased()
                         val reps = borradoresReps[activo.id]?.trim()?.toIntOrNull()?.takeIf { it > 0 }
                         val pesoTexto = borradoresPeso[activo.id].orEmpty()
                         val pesoKg = when {
@@ -1200,7 +1201,6 @@ private fun LiveSessionContent(
     editingSet?.let { set ->
         val timeBased = sessionExercises
             .firstOrNull { it.orden == set.orden }
-            ?.tipo
             ?.isTimeBased()
             ?: false
         EditSetDialog(
@@ -1441,14 +1441,17 @@ private fun SessionExerciseCard(
     onEditSet: (SetEntryEntity) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val timeBased = sessionExercise.tipo.isTimeBased()
+    val timeBased = sessionExercise.isTimeBased()
     val shape = RoundedCornerShape(18.dp)
     val focus = LocalFocusManager.current
+    // Unidad en la que se escribe el peso de esta serie: por defecto la de la cuenta,
+    // pero se puede cambiar a la otra solo para este registro (se guarda en kg canónicos).
+    var unidadPeso by remember(sessionExercise.id) { mutableStateOf(unit) }
 
     val pesoKg = when {
         timeBased -> null
         peso.isBlank() -> null
-        else -> parseWeightInput(peso, unit)
+        else -> parseWeightInput(peso, unidadPeso)
     }
     val pesoInvalido = !timeBased && peso.isNotBlank() && pesoKg == null
     val repsInt = reps.trim().toIntOrNull()?.takeIf { it > 0 }
@@ -1633,12 +1636,21 @@ private fun SessionExerciseCard(
                         value = peso,
                         onValueChange = onPesoChange,
                         placeholder = { Text("0", fontSize = 14.sp) },
-                        suffix = { Text(unit.label, color = TrenoMuted, fontSize = 11.sp) },
                         singleLine = true,
                         isError = pesoInvalido,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         textStyle = fieldTextStyle,
                         modifier = Modifier.weight(1f),
+                    )
+                    WeightUnitToggle(
+                        selected = unidadPeso,
+                        onSelect = { nueva ->
+                            if (nueva != unidadPeso) {
+                                val kg = parseWeightInput(peso, unidadPeso)
+                                if (kg != null) onPesoChange(weightInputValue(kg, nueva))
+                                unidadPeso = nueva
+                            }
+                        },
                     )
                 }
                 OutlinedTextField(
@@ -1660,8 +1672,8 @@ private fun SessionExerciseCard(
                         .background(if (puedeRegistrar) BrandGreen else TrenoSurface3)
                         .clickable(enabled = puedeRegistrar) {
                             onRegisterSet(
-                                if (timeBased) null else parseWeightInput(peso, unit),
-                                unit,
+                                if (timeBased) null else parseWeightInput(peso, unidadPeso),
+                                unidadPeso,
                                 repsInt,
                             )
                             focus.clearFocus()
