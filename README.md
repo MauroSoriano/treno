@@ -55,7 +55,9 @@ Con cualquier alimento puedes **anotar comidas en tu diario**: elige desayuno, a
 
 También puedes **contarle lo que comiste por texto o voz**: escribe o dicta una frase como «dos arepas con queso», «200 g de arroz con pollo» o «desayuné dos huevos revueltos con una arepa y café». La app entiende cantidades en palabras o números, gramos, tazas, vasos, cucharadas y tamaños (pequeña, mediana, grande), detecta la comida por la frase o la hora y abre una **vista previa editable**: si falta la porción o hay varias opciones (por ejemplo, arepa de maíz o arepa con queso, o buñuelo colombiano o mexicano) te pregunta y puedes responder tocando las opciones o con otra frase de voz o escrita. Antes de guardar puedes cambiar el alimento, ajustar la porción o quitar lo que no quieras. El análisis de la frase se hace en el teléfono, sin servicios de IA externos, y el micrófono escucha una sola frase por toque.
 
-Muy pronto: racha, recomendaciones, planes de comida y recetas.
+Tu constancia y tu rumbo también tienen su sitio: la **racha** cuenta los días seguidos con al menos una comida registrada (hoy sin registrar no la rompe hasta que acaba el día) y muestra los últimos 7 días. La tarjeta **Tu promedio** calcula tu media diaria de los últimos 7, 14 y 30 días (solo días con registro) frente a tu objetivo, con una **gráfica de barras** y la línea del objetivo, los días dentro del ±10 %, la media de macros y fibra y una **proyección orientativa de cambio de peso**. Las **recomendaciones** te dicen qué te falta hoy (kcal, proteína, fibra) con alimentos concretos de tu país, respetando tus restricciones, alergias y alimentos evitados, y te dan claves para la semana, los días de entrenamiento y tu evolución de peso, sin culpabilizar.
+
+Muy pronto: planes de comida, recetas, lista de la compra, código de barras y recordatorios.
 
 ---
 

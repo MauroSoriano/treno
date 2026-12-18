@@ -38,6 +38,7 @@ import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
+import java.time.Instant
 import com.treno.app.data.nutrition.AssistantConfirmItem
 import com.treno.app.data.nutrition.AssistantFoodItem
 import com.treno.app.data.nutrition.CustomFoodInput
@@ -46,16 +47,26 @@ import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodDataSource
 import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.nutrition.MealInterpretation
+import com.treno.app.data.nutrition.MealTotals
+import com.treno.app.data.nutrition.NutritionInsights
 import com.treno.app.data.nutrition.OpenFoodFactsSource
 import com.treno.app.data.nutrition.ParsedFood
+import com.treno.app.data.nutrition.PeriodoPromedio
 import com.treno.app.data.nutrition.buildDayDiary
+import com.treno.app.data.nutrition.calcularPromedio
+import com.treno.app.data.nutrition.calcularProyeccion
+import com.treno.app.data.nutrition.calcularRacha
+import com.treno.app.data.nutrition.construirDiasNutricion
 import com.treno.app.data.nutrition.filtrarMisAlimentos
 import com.treno.app.data.nutrition.gramosPara
 import com.treno.app.data.nutrition.macroPorGramos
 import com.treno.app.data.nutrition.normalizarAlimento
+import com.treno.app.data.nutrition.nutritionTargetFor
 import com.treno.app.data.nutrition.parseMealPhrase
 import com.treno.app.data.nutrition.parsearFragmento
 import com.treno.app.data.nutrition.rankFoods
+import com.treno.app.data.nutrition.recomendacionesDiarias
+import com.treno.app.data.nutrition.recomendacionesSemanales
 import com.treno.app.data.nutrition.redondear1
 import com.treno.app.data.nutrition.resolverAlimento
 import com.treno.app.data.nutrition.tipoComidaPorHora
@@ -510,6 +521,83 @@ class TrenoRepository(
             agregados++
         }
         agregados
+    }
+
+    // ---- Racha, promedio, proyección y recomendaciones (N3) ----
+
+    /**
+     * Calcula el resumen de nutrición para la pestaña: racha, promedios de 7/14/30 días,
+     * proyección orientativa de peso y recomendaciones diarias/semanales según objetivo,
+     * país, restricciones/alimentos evitados, entrenamiento de hoy y peso registrado.
+     */
+    suspend fun nutritionInsights(
+        profile: ProfileEntity?,
+        hoy: Long,
+    ): NutritionInsights = withContext(Dispatchers.IO) {
+        val target = nutritionTargetFor(profile)
+        val dias = construirDiasNutricion(dao.allMealEntries(), dao.allMealItems())
+        val racha = calcularRacha(dias, hoy)
+        val promedios = PeriodoPromedio.entries.map { periodo ->
+            calcularPromedio(dias, periodo, hoy, target?.kcal)
+        }
+        val promedio7 = promedios.first { it.periodo == PeriodoPromedio.DIAS_7 }
+        val promedio30 = promedios.first { it.periodo == PeriodoPromedio.DIAS_30 }
+        val proyeccion = target?.let { t ->
+            calcularProyeccion(promedio7.mediaKcal.takeIf { promedio7.diasConRegistro > 0 }, t.tdee)
+        }
+        val diaHoy = dias.firstOrNull { it.fecha == hoy }
+        val totalesHoy = MealTotals(
+            kcal = diaHoy?.kcal ?: 0.0,
+            proteG = diaHoy?.proteG ?: 0.0,
+            carbG = diaHoy?.carbG ?: 0.0,
+            grasG = diaHoy?.grasG ?: 0.0,
+            fibraG = diaHoy?.fibraG ?: 0.0,
+        )
+        val zona = ZoneId.systemDefault()
+        val sesionesHoy = dao.allSessions().filter { sesion ->
+            Instant.ofEpochMilli(sesion.inicioMillis).atZone(zona).toLocalDate().toEpochDay() == hoy
+        }
+        val tiposHoy = sesionesHoy.flatMap { it.tipos.ifEmpty { listOf(it.tipo) } }.filter { it != WorkoutType.DESCANSO }
+        val entrenoHoy = tiposHoy.isNotEmpty()
+        val fuerzaHoy = tiposHoy.any { it != WorkoutType.CARDIO && it != WorkoutType.MOVILIDAD }
+        val alimentos = dao.allFoodItems()
+        val restricciones = profile?.restriccionesNutricion.orEmpty()
+        val evitados = profile?.alimentosEvitados.orEmpty()
+        val recHoy = recomendacionesDiarias(
+            target = target,
+            totalesHoy = totalesHoy,
+            pais = profile?.pais,
+            restricciones = restricciones,
+            evitados = evitados,
+            alimentos = alimentos,
+            entrenoHoy = entrenoHoy,
+            fuerzaHoy = fuerzaHoy,
+        )
+        val pesos = dao.allBodyEntries()
+            .filter { (it.pesoKg ?: 0.0) > 0.0 }
+            .sortedBy { it.fecha }
+            .filter { it.fecha >= hoy - 35 }
+        val pesoInicio = pesos.firstOrNull()
+        val pesoFin = pesos.lastOrNull()
+        val diasEntrePesos = if (pesoInicio != null && pesoFin != null) pesoFin.fecha - pesoInicio.fecha else 0L
+        val recSemana = recomendacionesSemanales(
+            objetivo = profile?.objetivoNutricion,
+            objetivoKcal = target?.kcal,
+            promedio7 = promedio7,
+            racha = racha,
+            pesoInicioKg = pesoInicio?.pesoKg,
+            pesoFinKg = pesoFin?.pesoKg,
+            diasEntrePesos = diasEntrePesos,
+        )
+        NutritionInsights(
+            target = target,
+            racha = racha,
+            promedios = promedios,
+            dias = dias,
+            proyeccion = proyeccion,
+            recomendacionesHoy = recHoy,
+            recomendacionesSemana = recSemana,
+        )
     }
 
     // Biblioteca de ejercicios

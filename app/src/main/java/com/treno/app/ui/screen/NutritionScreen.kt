@@ -79,6 +79,7 @@ import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.nutrition.MealBlock
 import com.treno.app.data.nutrition.MealInterpretation
+import com.treno.app.data.nutrition.NutritionInsights
 import com.treno.app.data.nutrition.NutritionTarget
 import com.treno.app.data.nutrition.UnidadPorcion
 import com.treno.app.data.nutrition.aConfirmar
@@ -144,6 +145,7 @@ fun NutritionScreen(
     onConfirmMeal: suspend (fecha: Long, tipoComida: TipoComida, origen: OrigenComida, descripcion: String, items: List<AssistantConfirmItem>) -> Int =
         { _, _, _, _, _ -> 0 },
     onLoadFood: suspend (id: Long) -> FoodItemEntity? = { null },
+    onLoadInsights: suspend (profile: ProfileEntity?, hoy: Long) -> NutritionInsights? = { _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
@@ -178,8 +180,19 @@ fun NutritionScreen(
     var itemCambiar by remember { mutableStateOf<AssistantFoodItem?>(null) }
     var itemPropio by remember { mutableStateOf<AssistantFoodItem?>(null) }
 
+    // Racha, promedio, proyección y recomendaciones (N3)
+    var insights by remember { mutableStateOf<NutritionInsights?>(null) }
+
     LaunchedEffect(fechaSel, refreshKey) {
         diary = runCatching { onLoadDay(fechaSel) }.getOrElse { DayDiary(fechaSel) }
+    }
+
+    LaunchedEffect(profile, refreshKey, hoyEpochDay, completa) {
+        if (completa) {
+            insights = runCatching { onLoadInsights(profile, hoyEpochDay) }.getOrNull()
+        } else {
+            insights = null
+        }
     }
 
     val lanzarBusqueda: () -> Unit = {
@@ -450,6 +463,10 @@ fun NutritionScreen(
             }
 
             Spacer(Modifier.height(10.dp))
+            insights?.let { datos ->
+                StreakCard(racha = datos.racha, hoy = hoyEpochDay)
+                Spacer(Modifier.height(10.dp))
+            }
             DaySummaryCard(
                 diary = diary ?: DayDiary(fechaSel),
                 target = target,
@@ -660,15 +677,26 @@ fun NutritionScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                UpcomingFeature("Racha", "Días registrados", Modifier.weight(1f))
-                UpcomingFeature("Recomendaciones", "Según tu objetivo", Modifier.weight(1f))
+            insights?.let { datos ->
+                Spacer(Modifier.height(14.dp))
+                PromedioSection(
+                    target = datos.target ?: target,
+                    promedios = datos.promedios,
+                    dias = datos.dias,
+                    hoy = hoyEpochDay,
+                    proyeccion = datos.proyeccion,
+                    onOpenProfile = onOpenProfile,
+                )
+                if (datos.recomendacionesHoy.isNotEmpty() || datos.recomendacionesSemana.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    RecommendationsSection(
+                        recomendacionesHoy = datos.recomendacionesHoy,
+                        recomendacionesSemana = datos.recomendacionesSemana,
+                    )
+                }
             }
-            Spacer(Modifier.height(10.dp))
+
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

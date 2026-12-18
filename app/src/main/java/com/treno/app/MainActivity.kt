@@ -612,6 +612,7 @@ fun TrenoApp(
                     onConfirmMeal = { fecha, tipo, origen, descripcion, items ->
                         viewModel.confirmAssistantMeal(fecha, tipo, origen, descripcion, items)
                     },
+                    onLoadInsights = { perfilActual, hoy -> viewModel.nutritionInsights(perfilActual, hoy) },
                 )
             }
             composable(EJERCICIOS_ROUTE) {

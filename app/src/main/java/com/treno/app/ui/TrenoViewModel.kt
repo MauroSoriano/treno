@@ -37,6 +37,7 @@ import com.treno.app.data.nutrition.DayDiary
 import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.nutrition.MealInterpretation
+import com.treno.app.data.nutrition.NutritionInsights
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
@@ -321,6 +322,11 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     ): Int = withContext(Dispatchers.IO) {
         repository.confirmAssistantMeal(fecha, tipoComida, origen, descripcion, items)
     }
+
+    suspend fun nutritionInsights(profile: ProfileEntity?, hoy: Long): NutritionInsights =
+        withContext(Dispatchers.IO) {
+            repository.nutritionInsights(profile, hoy)
+        }
 
     fun saveNutritionProfile(
         pais: String?,
