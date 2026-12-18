@@ -24,6 +24,8 @@ data class Receta(
     val videoBusqueda: String,
     /** Clave de la foto local (recurso `food_*`). */
     val imagen: String,
+    /** Cocina o estilo para recetas que no son de Colombia/México/España (Italiana, India…). */
+    val cocina: String = "",
 )
 
 /**
@@ -331,7 +333,7 @@ object RecipeBook {
                 "Deja reposar 5 minutos antes de servir.",
             ),
             kcal = 240, proteG = 5, carbG = 45, grasG = 5, fibraG = 2,
-            videoBusqueda = "arroz rojo mexicano receta", imagen = "food_arroz_pollo",
+            videoBusqueda = "arroz rojo mexicano receta", imagen = "food_arroz_rojo",
         ),
         Receta(
             id = 15, nombre = "Flan napolitano", pais = "MX",
@@ -563,6 +565,519 @@ object RecipeBook {
             kcal = 120, proteG = 6, carbG = 11, grasG = 6, fibraG = 0,
             videoBusqueda = "café con leche como hacer", imagen = "food_cafe",
         ),
+
+        // ------------------------------ Internacional y saludable ------------------------------
+        Receta(
+            id = 26, nombre = "Espaguetis a la boloñesa", pais = null, cocina = "Italiana",
+            descripcion = "Pasta con salsa de carne y tomate, al estilo italiano.",
+            minutos = 30, raciones = 4,
+            ingredientes = listOf(
+                "320 g de espaguetis",
+                "300 g de carne picada magra",
+                "1 cebolla",
+                "1 zanahoria",
+                "200 g de tomate triturado",
+                "1 cucharada de aceite de oliva",
+                "Queso parmesano al gusto",
+            ),
+            pasos = listOf(
+                "Pica la cebolla y la zanahoria y sofríelas en el aceite 5 minutos.",
+                "Añade la carne picada y dora hasta que pierda el color crudo.",
+                "Incorpora el tomate triturado, sal, pimienta y un poco de agua; cocina 15 minutos a fuego lento.",
+                "Cuece los espaguetis según el paquete, escúrrelos y mezcla con la salsa.",
+                "Sirve con parmesano rallado por encima.",
+            ),
+            kcal = 520, proteG = 32, carbG = 62, grasG = 15, fibraG = 6,
+            videoBusqueda = "espaguetis a la boloñesa caseros", imagen = "food_pasta",
+        ),
+        Receta(
+            id = 27, nombre = "Arroz salteado con verduras y huevo", pais = null, cocina = "Asiática",
+            descripcion = "Aprovecha el arroz cocido del día anterior.",
+            minutos = 20, raciones = 2,
+            ingredientes = listOf(
+                "2 tazas de arroz blanco cocido (400 g)",
+                "2 huevos",
+                "1 zanahoria",
+                "1/2 pimiento rojo",
+                "1/2 taza de guisantes",
+                "2 cucharadas de salsa de soja",
+                "1 cucharada de aceite",
+            ),
+            pasos = listOf(
+                "Corta la zanahoria y el pimiento en dados pequeños.",
+                "Saltea las verduras en el aceite a fuego fuerte 3–4 minutos.",
+                "Haz hueco, añade los huevos batidos y revuelve hasta cuajar.",
+                "Incorpora el arroz y la salsa de soja; saltea 3 minutos más y sirve.",
+            ),
+            kcal = 420, proteG = 15, carbG = 62, grasG = 12, fibraG = 5,
+            videoBusqueda = "arroz frito con verduras y huevo", imagen = "food_arroz_salteado",
+        ),
+        Receta(
+            id = 28, nombre = "Pollo al curry con arroz", pais = null, cocina = "India",
+            descripcion = "Cremoso, suave y listo en media hora.",
+            minutos = 30, raciones = 2,
+            ingredientes = listOf(
+                "250 g de pechuga de pollo en cubos",
+                "1 cebolla",
+                "1 diente de ajo",
+                "1 cucharadita de curry en polvo",
+                "1/2 taza de leche de coco",
+                "1 taza de arroz blanco cocido (200 g)",
+                "1 cucharada de aceite",
+            ),
+            pasos = listOf(
+                "Sofríe la cebolla y el ajo picados en el aceite hasta que ablanden.",
+                "Añade el pollo y dóralo por todos lados.",
+                "Incorpora el curry y la leche de coco; cocina 12–15 minutos a fuego medio.",
+                "Rectifica de sal y sirve sobre el arroz blanco.",
+            ),
+            kcal = 520, proteG = 38, carbG = 55, grasG = 17, fibraG = 4,
+            videoBusqueda = "pollo al curry con arroz fácil", imagen = "food_curry",
+        ),
+        Receta(
+            id = 29, nombre = "Dal de lentejas", pais = null, cocina = "India",
+            descripcion = "Guiso especiado de lentejas rojas, económico y muy saciante.",
+            minutos = 25, raciones = 2,
+            ingredientes = listOf(
+                "1 taza de lentejas rojas (200 g)",
+                "1 cebolla",
+                "1 diente de ajo",
+                "1 cucharadita de cúrcuma",
+                "1/2 cucharadita de comino",
+                "2 tazas de agua o caldo",
+                "1 cucharadita de aceite",
+            ),
+            pasos = listOf(
+                "Sofríe la cebolla y el ajo en el aceite con el comino y la cúrcuma.",
+                "Añade las lentejas lavadas y el agua o caldo.",
+                "Cocina 15–18 minutos hasta que estén tiernas y cremosas; remueve de vez en cuando.",
+                "Sazona y sirve con arroz o pan integral.",
+            ),
+            kcal = 330, proteG = 18, carbG = 52, grasG = 6, fibraG = 12,
+            videoBusqueda = "dal de lentejas receta", imagen = "food_dal",
+        ),
+        Receta(
+            id = 30, nombre = "Ensalada griega", pais = null, cocina = "Griega",
+            descripcion = "Tomate, pepino, feta y aceitunas; lista en 10 minutos.",
+            minutos = 10, raciones = 2,
+            ingredientes = listOf(
+                "2 tomates",
+                "1 pepino",
+                "1/2 cebolla roja",
+                "80 g de queso feta",
+                "12 aceitunas negras",
+                "1 cucharada de aceite de oliva",
+                "Orégano y sal",
+            ),
+            pasos = listOf(
+                "Corta los tomates en gajos y el pepino en medias lunas.",
+                "Corta la cebolla en tiras finas y el feta en dados.",
+                "Mezcla todo en un bol con las aceitunas.",
+                "Aliña con aceite de oliva, orégano y una pizca de sal.",
+            ),
+            kcal = 230, proteG = 8, carbG = 14, grasG = 17, fibraG = 4,
+            videoBusqueda = "ensalada griega receta", imagen = "food_ensalada_griega",
+        ),
+        Receta(
+            id = 31, nombre = "Hummus de garbanzo", pais = null, cocina = "Mediterránea",
+            descripcion = "Crema de garbanzos y tahini para untar o dipear.",
+            minutos = 10, raciones = 4,
+            ingredientes = listOf(
+                "1 bote de garbanzos cocidos (400 g escurridos)",
+                "2 cucharadas de tahini",
+                "1 diente de ajo",
+                "Zumo de 1 limón",
+                "3 cucharadas de aceite de oliva",
+                "Pimentón y sal",
+            ),
+            pasos = listOf(
+                "Escurre y enjuaga los garbanzos.",
+                "Tritura los garbanzos con el tahini, el ajo, el zumo de limón y la sal.",
+                "Añade el aceite en hilo mientras sigues triturando hasta obtener una crema suave.",
+                "Sirve con un hilo de aceite y pimentón por encima; acompaña con pan o verduras.",
+            ),
+            kcal = 190, proteG = 7, carbG = 18, grasG = 11, fibraG = 5,
+            videoBusqueda = "hummus casero receta fácil", imagen = "food_hummus",
+        ),
+        Receta(
+            id = 32, nombre = "Falafel al horno", pais = null, cocina = "Mediterránea",
+            descripcion = "Croquetas de garbanzo especiadas, sin freír.",
+            minutos = 30, raciones = 2,
+            ingredientes = listOf(
+                "1 taza de garbanzos cocidos (200 g)",
+                "1/2 cebolla",
+                "1 diente de ajo",
+                "2 cucharadas de cilantro o perejil",
+                "1 cucharadita de comino",
+                "1 cucharada de harina",
+                "1 cucharada de aceite de oliva",
+            ),
+            pasos = listOf(
+                "Tritura los garbanzos con la cebolla, el ajo, las hierbas, el comino y la sal.",
+                "Añade la harina y mezcla hasta obtener una masa que se pueda moldear.",
+                "Forma bolas pequeñas y colócalas en una bandeja con papel de horno; pincela con aceite.",
+                "Hornea a 200 °C durante 18–20 minutos, girándolas a mitad, hasta que estén doradas.",
+            ),
+            kcal = 300, proteG = 14, carbG = 38, grasG = 11, fibraG = 9,
+            videoBusqueda = "falafel al horno receta", imagen = "food_falafel",
+        ),
+        Receta(
+            id = 33, nombre = "Wrap de pollo y verduras", pais = null, cocina = "Internacional",
+            descripcion = "Tortilla integral rellena de pollo, aguacate y verduras.",
+            minutos = 15, raciones = 1,
+            ingredientes = listOf(
+                "1 tortilla de trigo integral",
+                "120 g de pechuga de pollo a la plancha",
+                "Lechuga y tomate al gusto",
+                "1/2 aguacate",
+                "1 cucharada de yogur natural",
+                "Limón y sal",
+            ),
+            pasos = listOf(
+                "Mezcla el yogur con unas gotas de limón y sal.",
+                "Calienta la tortilla en una sartén seca 30 segundos por cada lado.",
+                "Unta el yogur, reparte la lechuga, el tomate, el aguacate y el pollo en tiras.",
+                "Enrolla con firmeza, corta por la mitad y sirve.",
+            ),
+            kcal = 430, proteG = 36, carbG = 38, grasG = 16, fibraG = 8,
+            videoBusqueda = "wrap de pollo y verduras receta", imagen = "food_wrap",
+        ),
+        Receta(
+            id = 34, nombre = "Tortitas de avena y plátano", pais = null, cocina = "Internacional",
+            descripcion = "Desayuno dulce sin azúcar añadido, en 15 minutos.",
+            minutos = 15, raciones = 1,
+            ingredientes = listOf(
+                "1/2 taza de avena en hojuelas (40 g)",
+                "1 plátano maduro",
+                "1 huevo",
+                "1/2 cucharadita de canela",
+                "1 cucharadita de aceite",
+            ),
+            pasos = listOf(
+                "Tritura la avena con el plátano, el huevo y la canela hasta obtener una masa espesa.",
+                "Calienta una sartén antiadherente con unas gotas de aceite.",
+                "Vierte cucharadas de masa y cocina 2 minutos por lado hasta que se doren.",
+                "Sirve con fruta o un poco de yogur.",
+            ),
+            kcal = 340, proteG = 13, carbG = 50, grasG = 11, fibraG = 7,
+            videoBusqueda = "tortitas de avena y plátano receta", imagen = "food_pancakes",
+        ),
+        Receta(
+            id = 35, nombre = "Bol de yogur con fruta", pais = null, cocina = "Internacional",
+            descripcion = "Desayuno o merienda fresca en 5 minutos.",
+            minutos = 5, raciones = 1,
+            ingredientes = listOf(
+                "1 vaso de yogur natural (200 g)",
+                "1/2 manzana en dados",
+                "Puñado de fresas o arándanos (60 g)",
+                "2 cucharadas de avena (20 g)",
+                "1 cucharadita de miel o sirope",
+            ),
+            pasos = listOf(
+                "Pon el yogur en un bol.",
+                "Añade la manzana, los frutos rojos y la avena por encima.",
+                "Termina con un hilo de miel y sirve.",
+            ),
+            kcal = 240, proteG = 12, carbG = 36, grasG = 6, fibraG = 4,
+            videoBusqueda = "bol de yogur con fruta y avena", imagen = "food_lacteo",
+        ),
+        Receta(
+            id = 36, nombre = "Batido verde de espinaca y plátano", pais = null, cocina = "Internacional",
+            descripcion = "Refrescante, con fibra y listo para llevar.",
+            minutos = 5, raciones = 1,
+            ingredientes = listOf(
+                "1 puñado de espinacas frescas (30 g)",
+                "1 plátano maduro",
+                "1/2 manzana",
+                "200 ml de agua o bebida vegetal",
+                "Zumo de 1/2 limón",
+            ),
+            pasos = listOf(
+                "Lava las espinacas y trocea la fruta.",
+                "Tritura todo con el agua o bebida vegetal y el zumo de limón hasta que quede fino.",
+                "Sirve muy frío.",
+            ),
+            kcal = 160, proteG = 3, carbG = 36, grasG = 1, fibraG = 6,
+            videoBusqueda = "batido verde de espinaca y plátano", imagen = "food_batido",
+        ),
+        Receta(
+            id = 37, nombre = "Salmón al horno con patatas y ensalada", pais = null, cocina = "Internacional",
+            descripcion = "Cena completa con omega-3, patata y verduras.",
+            minutos = 25, raciones = 2,
+            ingredientes = listOf(
+                "2 lomos de salmón (300 g)",
+                "2 patatas medianas",
+                "1 cucharada de aceite de oliva",
+                "Limón, ajo y perejil",
+                "Ensalada verde para acompañar",
+            ),
+            pasos = listOf(
+                "Corta las patatas en rodajas finas y hornéalas 10 minutos a 200 °C con un poco de aceite.",
+                "Coloca el salmón encima con limón, ajo y perejil; hornea 12 minutos más.",
+                "Prepara una ensalada verde mientras se termina de hacer.",
+                "Sirve el salmón con las patatas y la ensalada.",
+            ),
+            kcal = 480, proteG = 36, carbG = 32, grasG = 24, fibraG = 4,
+            videoBusqueda = "salmón al horno con patatas receta", imagen = "food_pescado",
+        ),
+        Receta(
+            id = 38, nombre = "Ratatouille francés", pais = null, cocina = "Francesa",
+            descripcion = "Verduras al horno o a la sartén, muy aromáticas.",
+            minutos = 40, raciones = 4,
+            ingredientes = listOf(
+                "1 berenjena",
+                "2 calabacines",
+                "2 tomates",
+                "1 pimiento rojo",
+                "1 cebolla",
+                "2 cucharadas de aceite de oliva",
+                "Tomillo y sal",
+            ),
+            pasos = listOf(
+                "Corta todas las verduras en dados.",
+                "Sofríe la cebolla y el pimiento en el aceite durante 5 minutos.",
+                "Añade la berenjena, el calabacín y el tomate con el tomillo y la sal.",
+                "Cocina a fuego medio 25–30 minutos, removiendo de vez en cuando, hasta que estén tiernas.",
+            ),
+            kcal = 130, proteG = 3, carbG = 14, grasG = 8, fibraG = 6,
+            videoBusqueda = "ratatouille receta fácil", imagen = "food_ratatouille",
+        ),
+        Receta(
+            id = 39, nombre = "Crema de calabaza", pais = null, cocina = "Internacional",
+            descripcion = "Suave, reconfortante y baja en calorías.",
+            minutos = 30, raciones = 4,
+            ingredientes = listOf(
+                "600 g de calabaza",
+                "1 patata",
+                "1/2 cebolla",
+                "1 zanahoria",
+                "500 ml de caldo de verduras",
+                "1 cucharadita de aceite de oliva",
+                "Pimienta y sal",
+            ),
+            pasos = listOf(
+                "Pela y trocea la calabaza, la patata, la cebolla y la zanahoria.",
+                "Sofríe la cebolla en el aceite 3 minutos y añade el resto de verduras.",
+                "Cubre con el caldo y cocina 20 minutos hasta que todo esté tierno.",
+                "Tritura hasta obtener una crema fina, ajusta de sal y sirve caliente.",
+            ),
+            kcal = 110, proteG = 3, carbG = 20, grasG = 3, fibraG = 4,
+            videoBusqueda = "crema de calabaza receta", imagen = "food_crema_calabaza",
+        ),
+        Receta(
+            id = 40, nombre = "Pollo asado con limón", pais = null, cocina = "Internacional",
+            descripcion = "Jugoso por dentro y dorado por fuera; ideal para compartir.",
+            minutos = 45, raciones = 4,
+            ingredientes = listOf(
+                "1 pollo entero (1,2 kg)",
+                "2 limones",
+                "4 dientes de ajo",
+                "2 ramas de romero o tomillo",
+                "1 cucharada de aceite de oliva",
+                "Sal y pimienta",
+            ),
+            pasos = listOf(
+                "Precalienta el horno a 200 °C y seca bien el pollo.",
+                "Frota el pollo con aceite, sal, pimienta, ajo y limón por dentro y por fuera.",
+                "Hornea 40–45 minutos, bañándolo con su jugo a mitad de cocción.",
+                "Comprueba que el interior esté bien hecho y deja reposar 5 minutos antes de cortar.",
+            ),
+            kcal = 420, proteG = 45, carbG = 2, grasG = 26, fibraG = 0,
+            videoBusqueda = "pollo asado con limón receta", imagen = "food_pollo",
+        ),
+        Receta(
+            id = 41, nombre = "Ceviche de pescado", pais = null, cocina = "Peruana",
+            descripcion = "Fresco, cítrico y lleno de proteína.",
+            minutos = 20, raciones = 2,
+            ingredientes = listOf(
+                "300 g de pescado blanco fresco",
+                "Zumo de 4 limones",
+                "1/2 cebolla roja",
+                "1 tomate",
+                "1 cucharadita de cilantro",
+                "1/2 ají limo o chile suave",
+                "Sal y boniato o maíz para acompañar",
+            ),
+            pasos = listOf(
+                "Corta el pescado en dados y sazónalo con sal.",
+                "Exprime los limones y mezcla el zumo con el ají picado y el cilantro.",
+                "Incorpora el pescado, la cebolla en tiras y el tomate en dados; deja macerar 5–10 minutos.",
+                "Sirve de inmediato con boniato o maíz.",
+            ),
+            kcal = 210, proteG = 30, carbG = 10, grasG = 5, fibraG = 2,
+            videoBusqueda = "ceviche de pescado receta peruana", imagen = "food_ceviche",
+        ),
+        Receta(
+            id = 42, nombre = "Lomo saltado", pais = null, cocina = "Peruana",
+            descripcion = "Salteado de res con cebolla, tomate y patatas.",
+            minutos = 25, raciones = 2,
+            ingredientes = listOf(
+                "300 g de lomo de res en tiras",
+                "1 cebolla roja",
+                "2 tomates",
+                "1 cucharada de salsa de soja",
+                "1 cucharadita de vinagre",
+                "2 patatas en bastones",
+                "Arroz blanco para acompañar",
+            ),
+            pasos = listOf(
+                "Hornea o fríe los bastones de patata hasta que estén dorados; reserva.",
+                "Saltea la carne a fuego fuerte 2 minutos y retírala.",
+                "Saltea la cebolla y el tomate en la misma sartén; añade la soja y el vinagre.",
+                "Devuelve la carne, mezcla con las patatas y sirve con arroz blanco.",
+            ),
+            kcal = 560, proteG = 38, carbG = 52, grasG = 22, fibraG = 5,
+            videoBusqueda = "lomo saltado receta peruana", imagen = "food_lomo_saltado",
+        ),
+        Receta(
+            id = 43, nombre = "Milanesa de pollo al horno con puré", pais = null, cocina = "Argentina",
+            descripcion = "Crujiente pero al horno, con puré casero.",
+            minutos = 35, raciones = 2,
+            ingredientes = listOf(
+                "2 pechugas de pollo finas (300 g)",
+                "1 huevo",
+                "1 taza de pan rallado",
+                "2 patatas",
+                "1 cucharada de aceite de oliva",
+                "Sal, pimienta y pimentón",
+            ),
+            pasos = listOf(
+                "Bate el huevo con sal, pimienta y pimentón.",
+                "Pasa las pechugas por huevo y luego por pan rallado, presionando para que se adhiera.",
+                "Colócalas en una bandeja con un hilo de aceite y hornea a 200 °C 20 minutos, girándolas a mitad.",
+                "Cuece las patatas, haz un puré con un poco del agua de cocción y sirve junto a la milanesa.",
+            ),
+            kcal = 520, proteG = 42, carbG = 45, grasG = 18, fibraG = 4,
+            videoBusqueda = "milanesa de pollo al horno receta", imagen = "food_milanesa",
+        ),
+        Receta(
+            id = 44, nombre = "Tostadas de aguacate y huevo", pais = null, cocina = "Internacional",
+            descripcion = "Desayuno completo en 10 minutos.",
+            minutos = 10, raciones = 1,
+            ingredientes = listOf(
+                "1 rebanada de pan integral",
+                "1/2 aguacate",
+                "1 huevo",
+                "Zumo de limón",
+                "Sal, pimienta y semillas al gusto",
+            ),
+            pasos = listOf(
+                "Tuesta el pan hasta que quede crujiente.",
+                "Machaca el aguacate con unas gotas de limón, sal y pimienta.",
+                "Fríe o cocina el huevo al punto que te guste.",
+                "Unta el aguacate en la tostada, coloca el huevo encima y termina con semillas.",
+            ),
+            kcal = 330, proteG = 14, carbG = 28, grasG = 19, fibraG = 8,
+            videoBusqueda = "tostada de aguacate con huevo receta", imagen = "food_tostada_aguacate",
+        ),
+        Receta(
+            id = 45, nombre = "Sopa de pollo y verduras", pais = null, cocina = "Internacional",
+            descripcion = "Reconfortante, ligera y fácil de hacer en olla.",
+            minutos = 35, raciones = 4,
+            ingredientes = listOf(
+                "1 pechuga de pollo (300 g)",
+                "2 zanahorias",
+                "1 patata",
+                "1 rama de apio",
+                "1/2 cebolla",
+                "1,5 litros de agua o caldo",
+                "Sal y perejil",
+            ),
+            pasos = listOf(
+                "Pela y trocea las verduras; corta el pollo en cubos.",
+                "Pon todo en una olla con el agua o caldo y lleva a ebullición.",
+                "Cocina a fuego medio 20–25 minutos hasta que el pollo y las verduras estén tiernos.",
+                "Ajusta la sal y sirve con perejil picado.",
+            ),
+            kcal = 190, proteG = 22, carbG = 14, grasG = 5, fibraG = 3,
+            videoBusqueda = "sopa de pollo y verduras casera", imagen = "food_sopa",
+        ),
+        Receta(
+            id = 46, nombre = "Omelette de champiñones y queso", pais = null, cocina = "Francesa",
+            descripcion = "Cena proteica en 10 minutos.",
+            minutos = 10, raciones = 1,
+            ingredientes = listOf(
+                "3 huevos",
+                "80 g de champiñones",
+                "30 g de queso rallado",
+                "1 cucharadita de aceite de oliva",
+                "Sal y pimienta",
+            ),
+            pasos = listOf(
+                "Limpia y lamina los champiñones; saltéalos en la sartén con el aceite 3 minutos.",
+                "Bate los huevos con sal y pimienta y viértelos sobre los champiñones.",
+                "Cuando empiece a cuajar, reparte el queso por encima y dobla el omelette.",
+                "Cocina 1 minuto más y sirve.",
+            ),
+            kcal = 320, proteG = 23, carbG = 3, grasG = 24, fibraG = 1,
+            videoBusqueda = "omelette de champiñones y queso", imagen = "food_omelette",
+        ),
+        Receta(
+            id = 47, nombre = "Bowl de quinoa con garbanzos y aguacate", pais = null, cocina = "Internacional",
+            descripcion = "Completo, vegetal y lleno de fibra.",
+            minutos = 20, raciones = 2,
+            ingredientes = listOf(
+                "1 taza de quinoa cocida (180 g)",
+                "1 taza de garbanzos cocidos (200 g)",
+                "1/2 aguacate",
+                "1 tomate",
+                "1 puñado de espinacas",
+                "1 cucharada de aceite de oliva y limón",
+                "Sal y pimienta",
+            ),
+            pasos = listOf(
+                "Coloca las espinacas en el fondo de los boles y reparte la quinoa y los garbanzos.",
+                "Añade el tomate en dados y el aguacate en láminas.",
+                "Aliña con aceite de oliva, zumo de limón, sal y pimienta.",
+                "Mezcla justo antes de comer.",
+            ),
+            kcal = 450, proteG = 19, carbG = 56, grasG = 18, fibraG = 12,
+            videoBusqueda = "bowl de quinoa con garbanzos y aguacate", imagen = "food_quinoa_bowl",
+        ),
+        Receta(
+            id = 48, nombre = "Hamburguesa casera de pollo con ensalada", pais = null, cocina = "Internacional",
+            descripcion = "Casera, jugosa y mucho más ligera que la de restaurante.",
+            minutos = 25, raciones = 2,
+            ingredientes = listOf(
+                "300 g de pechuga de pollo picada",
+                "1/2 cebolla rallada",
+                "1 cucharada de pan rallado",
+                "1 huevo pequeño",
+                "2 panes integrales de hamburguesa",
+                "Lechuga, tomate y aguacate",
+                "Sal, pimienta y pimentón",
+            ),
+            pasos = listOf(
+                "Mezcla el pollo picado con la cebolla, el pan rallado, el huevo y las especias.",
+                "Forma dos hamburguesas y cocínalas a la plancha 4–5 minutos por lado.",
+                "Tuesta ligeramente los panes.",
+                "Monta las hamburguesas con lechuga, tomate y aguacate; sirve con ensalada.",
+            ),
+            kcal = 420, proteG = 40, carbG = 34, grasG = 14, fibraG = 6,
+            videoBusqueda = "hamburguesa de pollo casera y saludable", imagen = "food_hamburguesa_pollo",
+        ),
+        Receta(
+            id = 49, nombre = "Risotto de champiñones", pais = null, cocina = "Italiana",
+            descripcion = "Arroz cremoso italiano, sin necesidad de nata.",
+            minutos = 35, raciones = 2,
+            ingredientes = listOf(
+                "1 taza de arroz arbóreo (200 g)",
+                "200 g de champiñones",
+                "1/2 cebolla",
+                "500 ml de caldo de verduras caliente",
+                "30 g de queso parmesano",
+                "1 cucharada de aceite de oliva",
+                "Sal y pimienta",
+            ),
+            pasos = listOf(
+                "Sofríe la cebolla picada en el aceite; añade los champiñones laminados y dora.",
+                "Incorpora el arroz y remueve 1 minuto para que se impregne.",
+                "Añade el caldo caliente poco a poco, removiendo, durante 18–20 minutos hasta que el arroz esté cremoso.",
+                "Fuera del fuego, mezcla el parmesano, ajusta de sal y sirve.",
+            ),
+            kcal = 430, proteG = 14, carbG = 62, grasG = 14, fibraG = 3,
+            videoBusqueda = "risotto de champiñones receta", imagen = "food_risotto",
+        ),
     )
 
     fun porId(id: Long): Receta? = recetas.firstOrNull { it.id == id }
@@ -590,24 +1105,40 @@ fun recetasParaUsuario(recetas: List<Receta>, pais: String?): List<Receta> =
         }.thenBy { it.id }
     )
 
+/** Etiqueta de origen de una receta: país (Colombia, México, España…) o cocina (Italiana…). */
+fun etiquetaOrigenReceta(receta: Receta): String =
+    receta.pais?.let { nombrePais(it) ?: it } ?: receta.cocina.ifBlank { "Básico" }
+
 /**
- * Receta típica del día para el país del usuario: cambia cada día (epochDay) y respeta sus
- * restricciones/alimentos evitados. Devuelve null si no hay recetas válidas para ese país.
+ * Receta sugerida del día: rota cada día (epochDay) entre TODAS las recetas permitidas, sin
+ * limitarse al país del perfil (el país se usa al registrar alimentos, no para recetar). Si
+ * se indica lo que queda del día, prioriza recetas que encajen: que quepan en las kcal
+ * restantes y que aporten proteína o fibra cuando faltan, manteniendo variedad.
  */
 fun recetaDelDia(
     recetas: List<Receta>,
-    pais: String?,
     hoy: Long,
     restricciones: List<RestriccionNutricion> = emptyList(),
     evitados: List<String> = emptyList(),
+    kcalRestantes: Double? = null,
+    proteFaltanteG: Double? = null,
+    fibraFaltanteG: Double? = null,
 ): Receta? {
-    if (pais.isNullOrBlank()) return null
-    val candidatas = recetas
-        .filter { it.pais == pais && recetaPermitida(it, restricciones, evitados) }
-        .sortedBy { it.id }
-    if (candidatas.isEmpty()) return null
-    val indice = Math.floorMod(hoy, candidatas.size.toLong()).toInt()
-    return candidatas[indice]
+    var pool = recetas.filter { recetaPermitida(it, restricciones, evitados) }.sortedBy { it.id }
+    if (pool.isEmpty()) return null
+    if (kcalRestantes != null) {
+        val tope = if (kcalRestantes >= 250.0) kcalRestantes + 80.0 else 350.0
+        val caben = pool.filter { it.kcal <= tope }
+        if (caben.isNotEmpty()) pool = caben
+    }
+    fun afinar(actual: List<Receta>, condicion: (Receta) -> Boolean): List<Receta> {
+        val filtradas = actual.filter(condicion)
+        return if (filtradas.size >= 3) filtradas else actual
+    }
+    if (proteFaltanteG != null && proteFaltanteG > 40.0) pool = afinar(pool) { it.proteG >= 18 }
+    if (fibraFaltanteG != null && fibraFaltanteG > 8.0) pool = afinar(pool) { it.fibraG >= 4 }
+    val indice = Math.floorMod(hoy, pool.size.toLong()).toInt()
+    return pool[indice]
 }
 
 /**

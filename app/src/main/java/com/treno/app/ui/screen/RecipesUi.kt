@@ -50,6 +50,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.treno.app.data.model.TipoComida
 import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.nutrition.etiquetaOrigenReceta
 import com.treno.app.data.nutrition.nombrePais
 import com.treno.app.data.nutrition.recetasParaUsuario
 import com.treno.app.data.nutrition.tipoComidaPorHora
@@ -287,7 +288,7 @@ private fun RecetaCard(receta: Receta, paisUsuario: String?, onClick: () -> Unit
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val etiquetaPais = when {
-                    receta.pais == null -> "Básico"
+                    receta.pais == null -> receta.cocina.ifBlank { "Básico" }
                     receta.pais == paisUsuario -> "${nombrePais(receta.pais)} · Tu país"
                     else -> nombrePais(receta.pais) ?: receta.pais
                 }
@@ -416,7 +417,7 @@ private fun RecetaDetalle(
                     .padding(horizontal = 9.dp, vertical = 3.dp),
             ) {
                 Text(
-                    receta.pais?.let { nombrePais(it) ?: it } ?: "Básico",
+                    etiquetaOrigenReceta(receta),
                     color = BrandGreen,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,

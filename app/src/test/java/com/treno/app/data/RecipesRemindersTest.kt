@@ -11,6 +11,7 @@ import com.treno.app.data.nutrition.MealTotals
 import com.treno.app.data.nutrition.NutritionTarget
 import com.treno.app.data.nutrition.RecipeBook
 import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.nutrition.etiquetaOrigenReceta
 import com.treno.app.data.nutrition.normalizarAlimento
 import com.treno.app.data.nutrition.recetaDelDia
 import com.treno.app.data.nutrition.recetaPermitida
@@ -24,6 +25,8 @@ import com.treno.app.data.reminder.sanitizarSlot
 import com.treno.app.data.reminder.textoNotificacionComida
 import com.treno.app.data.reminder.tituloNotificacionComida
 import com.treno.app.data.seed.FoodSeed
+import com.treno.app.ui.screen.imagenAlimento
+import com.treno.app.ui.screen.imagenDeClave
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -50,7 +53,7 @@ class RecipesRemindersTest {
     @Test
     fun recetarioCompletoConFotosYPasos() {
         val recetas = RecipeBook.recetas
-        assertTrue("Recetas: ${recetas.size}", recetas.size >= 20)
+        assertTrue("Recetas: ${recetas.size}", recetas.size >= 45)
         assertEquals(recetas.size, recetas.map { it.id }.distinct().size)
         recetas.forEach { r ->
             assertTrue("nombre ${r.id}", r.nombre.isNotBlank())
@@ -66,17 +69,25 @@ class RecipesRemindersTest {
             assertTrue("imagen ${r.id}", r.imagen.startsWith("food_"))
             assertNotNull(r.pais?.let { p -> listOf("CO", "MX", "ES").contains(p) } ?: true)
         }
-        // Fotos variadas y platos típicos de los tres países
-        assertTrue(recetas.map { it.imagen }.distinct().size >= 15)
+        // Fotos variadas y platos típicos de los tres países + cocinas internacionales
+        assertTrue("fotos distintas: ${recetas.map { it.imagen }.distinct().size}", recetas.map { it.imagen }.distinct().size >= 35)
         listOf("CO", "MX", "ES").forEach { pais ->
             assertTrue("Recetas de $pais", recetas.count { it.pais == pais } >= 5)
         }
-        // El plato típico se ordena primero para el país del usuario, luego básicos y el resto
+        val internacionales = recetas.filter { it.pais == null && it.cocina.isNotBlank() }
+        assertTrue("Recetas internacionales: ${internacionales.size}", internacionales.size >= 15)
+        assertTrue(internacionales.map { it.cocina }.distinct().size >= 8)
+        // Todas las fotos referenciadas por recetas existen y tienen su propia clave
+        recetas.forEach { r ->
+            assertEquals("Imagen desconocida en receta ${r.id}: ${r.imagen}", true, r.imagen.startsWith("food_"))
+            assertNotEquals(0, imagenDeClave(r.imagen))
+        }
+        // El recetario ordena primero las del país del usuario y luego el resto
         val ordenadas = recetasParaUsuario(recetas, "CO")
         assertEquals("CO", ordenadas.first().pais)
-        val primerBasico = ordenadas.indexOfFirst { it.pais == null }
-        assertTrue(primerBasico > 0)
-        assertTrue(ordenadas.drop(primerBasico).all { it.pais == null || it.pais != "CO" })
+        val primerNoCo = ordenadas.indexOfFirst { it.pais != "CO" }
+        assertTrue(primerNoCo > 0)
+        assertTrue(ordenadas.drop(primerNoCo).none { it.pais == "CO" })
     }
 
     @Test
@@ -96,85 +107,154 @@ class RecipesRemindersTest {
     }
 
     @Test
-    fun platoTipicoRotaCadaDiaYRespetaRestricciones() {
+    fun recetaDelDiaRotaEntreTodasLasCocinasYRespetaRestricciones() {
         val recetas = RecipeBook.recetas
         val hoy = 20_805L
-        val dia1 = recetaDelDia(recetas, "CO", hoy)!!
-        val dia1OtraVez = recetaDelDia(recetas, "CO", hoy)!!
-        val dia2 = recetaDelDia(recetas, "CO", hoy + 1)!!
-        assertEquals("CO", dia1.pais)
+        val dia1 = recetaDelDia(recetas, hoy)!!
+        val dia1OtraVez = recetaDelDia(recetas, hoy)!!
+        val dia2 = recetaDelDia(recetas, hoy + 1)!!
         assertEquals(dia1.id, dia1OtraVez.id)
         assertNotEquals("Debe cambiar al día siguiente", dia1.id, dia2.id)
-        // Recorre todas las recetas típicas permitidas sin repetir en un ciclo
-        val co = recetas.count { it.pais == "CO" }
-        val ciclo = (0 until co).map { recetaDelDia(recetas, "CO", hoy + it)!!.id }
-        assertEquals(co, ciclo.distinct().size)
-        // País sin recetas o nulo: null
-        assertNull(recetaDelDia(recetas, "AR", hoy))
-        assertNull(recetaDelDia(recetas, null, hoy))
+
+        // No se limita al país: a lo largo de un ciclo aparecen recetas de varios orígenes
+        // (Colombia, México, España y cocinas internacionales)
+        val origenes = (0 until recetas.size).map { recetaDelDia(recetas, hoy + it)!! }
+            .map { etiquetaOrigenReceta(it) }.toSet()
+        assertTrue("Orígenes variados: $origenes", origenes.size >= 8)
+        assertTrue(origenes.any { it == "Colombia" })
+        assertTrue(origenes.any { it == "Italiana" || it == "India" || it == "Peruana" })
+        // Un ciclo completo pasa por todas las recetas permitidas sin repetir
+        val ciclo = (0 until recetas.size).map { recetaDelDia(recetas, hoy + it)!!.id }
+        assertEquals(recetas.size, ciclo.distinct().size)
 
         // Vegetariano: nunca devuelve recetas con carne/pollo
         val veg = listOf(RestriccionNutricion.VEGETARIANO)
-        repeat(15) { i ->
-            val r = recetaDelDia(recetas, "CO", hoy + i, veg, emptyList())!!
+        repeat(60) { i ->
+            val r = recetaDelDia(recetas, hoy + i, veg, emptyList())!!
             assertTrue(recetaPermitida(r, veg, emptyList()))
             val texto = normalizarAlimento(r.nombre + " " + r.ingredientes.joinToString(" "))
-            listOf("pollo", "carne", "chicharron", "pechuga", "bistec").forEach { prohibido ->
+            listOf("pollo", "carne", "chicharron", "pechuga", "bistec", "jamon", "atun", "salmon", "lomo").forEach { prohibido ->
                 assertFalse("${r.nombre} no debería contener $prohibido", texto.contains(prohibido))
             }
         }
         // Alimentos evitados: si se evita la arepa no se propone ninguna receta con arepa
         val evitados = listOf("arepa")
-        repeat(15) { i ->
-            val r = recetaDelDia(recetas, "CO", hoy + i, emptyList(), evitados)!!
+        repeat(60) { i ->
+            val r = recetaDelDia(recetas, hoy + i, emptyList(), evitados)!!
             val texto = normalizarAlimento(r.nombre + " " + r.ingredientes.joinToString(" "))
             assertFalse(r.nombre, texto.contains("arepa"))
         }
-        // Si ninguna receta del país cumple las restricciones, null
+        // Encaje con lo que queda del día: si quedan 300 kcal, solo recetas que quepan (≤ 380)
+        repeat(30) { i ->
+            val r = recetaDelDia(recetas, hoy + i, kcalRestantes = 300.0)!!
+            assertTrue("${r.nombre}: ${r.kcal} kcal", r.kcal <= 380)
+        }
+        // Si falta bastante proteína, prioriza recetas con ≥ 18 g por ración
+        repeat(30) { i ->
+            val r = recetaDelDia(recetas, hoy + i, proteFaltanteG = 60.0)!!
+            assertTrue("${r.nombre}: ${r.proteG} g", r.proteG >= 18)
+        }
+        // Si falta bastante fibra, prioriza recetas con ≥ 4 g por ración
+        repeat(30) { i ->
+            val r = recetaDelDia(recetas, hoy + i, fibraFaltanteG = 15.0)!!
+            assertTrue("${r.nombre}: ${r.fibraG} g", r.fibraG >= 4)
+        }
+        // Si ninguna receta cumple las restricciones (lista artificial) o no hay recetas: null
         val arrozConPollo = RecipeBook.porId(3)!!
-        assertNull(recetaDelDia(listOf(arrozConPollo), "CO", hoy, veg, emptyList()))
+        assertNull(recetaDelDia(listOf(arrozConPollo), hoy, veg, emptyList()))
+        assertNull(recetaDelDia(emptyList(), hoy))
         assertTrue(recetaPermitida(RecipeBook.porId(1)!!, veg, emptyList()))
         assertFalse(recetaPermitida(arrozConPollo, veg, emptyList()))
     }
 
     @Test
-    fun recomendacionDelPaisApuntaALaRecetaDelDia() {
+    fun recomendacionDeRecetaDelDiaNoSeLimitaAlPais() {
         val target = NutritionTarget(2200, 150, 240, 70, 30, 1700, 2700, false)
         val seed = FoodSeed.seedList()
         val hoy = 20_805L
-        fun recs(dia: Long, restricciones: List<RestriccionNutricion> = emptyList(), evitados: List<String> = emptyList()) =
-            recomendacionesDiarias(
-                target = target,
-                totalesHoy = MealTotals(kcal = 1000.0, proteG = 80.0, carbG = 120.0, grasG = 35.0, fibraG = 10.0),
-                pais = "CO",
-                restricciones = restricciones,
-                evitados = evitados,
-                alimentos = seed,
-                entrenoHoy = false,
-                fuerzaHoy = false,
-                recetario = RecipeBook.recetas,
-                hoy = dia,
-            )
-
-        val pais1 = recs(hoy).first { it.etiqueta == "País" }
-        val esperada1 = recetaDelDia(RecipeBook.recetas, "CO", hoy)!!
-        assertEquals("Típico de Colombia: ${esperada1.nombre}", pais1.titulo)
-        assertEquals(esperada1.id, pais1.recetaId)
-        assertTrue(pais1.detalle.contains("${esperada1.kcal} kcal"))
-        assertTrue(pais1.detalle.contains("${esperada1.minutos} min"))
-        // Al día siguiente cambia la receta recomendada
-        val pais2 = recs(hoy + 1).first { it.etiqueta == "País" }
-        assertNotEquals(pais1.recetaId, pais2.recetaId)
-        // Respeta restricciones (vegetariano)
-        val veg = recs(hoy, listOf(RestriccionNutricion.VEGETARIANO)).first { it.etiqueta == "País" }
-        val recetaVeg = RecipeBook.porId(veg.recetaId!!)!!
-        assertTrue(recetaPermitida(recetaVeg, listOf(RestriccionNutricion.VEGETARIANO), emptyList()))
-        // Si no hay receta permitida para el país, no se añade recomendación de país
-        val sinPais = recomendacionesDiarias(
-            target, MealTotals(), "AR", emptyList(), emptyList(), seed, false, false,
-            recetario = RecipeBook.recetas, hoy = hoy,
+        fun recs(
+            dia: Long,
+            pais: String? = "CO",
+            restricciones: List<RestriccionNutricion> = emptyList(),
+            evitados: List<String> = emptyList(),
+        ) = recomendacionesDiarias(
+            target = target,
+            totalesHoy = MealTotals(kcal = 1000.0, proteG = 80.0, carbG = 120.0, grasG = 35.0, fibraG = 10.0),
+            pais = pais,
+            restricciones = restricciones,
+            evitados = evitados,
+            alimentos = seed,
+            entrenoHoy = false,
+            fuerzaHoy = false,
+            recetario = RecipeBook.recetas,
+            hoy = dia,
         )
-        assertFalse(sinPais.any { it.etiqueta == "País" })
+
+        val rec1 = recs(hoy).first { it.etiqueta == "Receta" }
+        val esperada1 = recetaDelDia(
+            RecipeBook.recetas, hoy,
+            kcalRestantes = 1200.0, proteFaltanteG = 70.0, fibraFaltanteG = 20.0,
+        )!!
+        assertEquals("Receta del día: ${esperada1.nombre}", rec1.titulo)
+        assertEquals(esperada1.id, rec1.recetaId)
+        assertEquals(esperada1.imagen, rec1.recetaImagen)
+        assertTrue(rec1.detalle.contains(etiquetaOrigenReceta(esperada1)))
+        assertTrue(rec1.detalle.contains("${esperada1.kcal} kcal"))
+        assertTrue(rec1.detalle.contains("${esperada1.minutos} min"))
+        // Al día siguiente cambia la receta recomendada
+        val rec2 = recs(hoy + 1).first { it.etiqueta == "Receta" }
+        assertNotEquals(rec1.recetaId, rec2.recetaId)
+        // No depende del país del perfil: con un país sin recetas propias (AR) o sin país,
+        // también se recomienda una receta del día.
+        val conArgentina = recs(hoy, pais = "AR").firstOrNull { it.etiqueta == "Receta" }
+        assertNotNull(conArgentina)
+        assertEquals(esperada1.id, conArgentina!!.recetaId)
+        val sinPais = recs(hoy, pais = null).firstOrNull { it.etiqueta == "Receta" }
+        assertNotNull(sinPais)
+        assertEquals(esperada1.id, sinPais!!.recetaId)
+        // Respeta restricciones (vegetariano + alimentos evitados)
+        val veg = recs(hoy, restricciones = listOf(RestriccionNutricion.VEGETARIANO), evitados = listOf("huevo"))
+            .first { it.etiqueta == "Receta" }
+        val recetaVeg = RecipeBook.porId(veg.recetaId!!)!!
+        assertTrue(recetaPermitida(recetaVeg, listOf(RestriccionNutricion.VEGETARIANO), listOf("huevo")))
+        assertFalse(normalizarAlimento(recetaVeg.nombre + " " + recetaVeg.ingredientes.joinToString(" ")).contains("huevo"))
+    }
+
+    @Test
+    fun fotosDistintasParaPlatosDistintos() {
+        // Platos que antes compartían foto y no deben confundirse
+        assertNotEquals(imagenAlimento("Buñuelo colombiano"), imagenAlimento("Buñuelo mexicano"))
+        assertNotEquals(imagenAlimento("Arepa de maíz"), imagenAlimento("Arepa con queso"))
+        val tortillas = listOf("Tortilla de maíz", "Tortilla de harina", "Tortilla de patatas").map { imagenAlimento(it) }
+        assertEquals("Tortillas distintas", 3, tortillas.distinct().size)
+        assertNotEquals(imagenAlimento("Tamal colombiano"), imagenAlimento("Tamal mexicano"))
+        assertNotEquals(imagenAlimento("Café con leche"), imagenAlimento("Café solo"))
+        assertNotEquals(imagenAlimento("Café solo"), imagenAlimento("Té"))
+        assertNotEquals(imagenAlimento("Café con leche"), imagenAlimento("Té"))
+        val arroces = listOf("Arroz blanco cocido", "Arroz con pollo", "Arroz rojo", "Arroz con leche").map { imagenAlimento(it) }
+        assertEquals("Arroces distintos", 4, arroces.distinct().size)
+        val lacteos = listOf("Leche entera", "Yogur natural", "Queso fresco").map { imagenAlimento(it) }
+        assertEquals("Lácteos distintos", 3, lacteos.distinct().size)
+        assertNotEquals(imagenAlimento("Frijoles negros cocidos"), imagenAlimento("Frijoles charros"))
+        assertNotEquals(imagenAlimento("Jamón serrano"), imagenAlimento("Bocadillo de jamón"))
+        assertNotEquals(imagenAlimento("Jamón serrano"), imagenAlimento("Croquetas de jamón"))
+        assertNotEquals(imagenAlimento("Jamón serrano"), imagenAlimento("Pechuga de pollo cocida"))
+        assertNotEquals(imagenAlimento("Torrijas"), imagenAlimento("Flan napolitano"))
+        assertNotEquals(imagenAlimento("Arroz con leche"), imagenAlimento("Flan napolitano"))
+        assertNotEquals(imagenAlimento("Patacón de plátano verde"), imagenAlimento("Plátano maduro frito"))
+        assertNotEquals(imagenAlimento("Huevos revueltos"), imagenAlimento("Huevos pericos"))
+        assertNotEquals(imagenAlimento("Lentejas guisadas"), imagenAlimento("Garbanzos con espinacas"))
+        assertNotEquals(imagenAlimento("Bandeja paisa"), imagenAlimento("Sancocho de pollo"))
+        // Búsquedas aproximadas (productos de Open Food Facts, alimentos propios…)
+        assertNotEquals(imagenAlimento("Buñuelos mexicanos caseros"), imagenAlimento("Buñuelo colombiano"))
+        assertEquals(imagenAlimento("Tortilla integral de trigo"), imagenAlimento("Tortilla de harina"))
+        assertEquals(imagenAlimento("Arroz jazmín"), imagenAlimento("Arroz blanco cocido"))
+        assertEquals(imagenAlimento("Salmón fresco"), imagenAlimento("Salmón al horno"))
+        // Los alimentos de la biblioteca local no comparten foto salvo el mismo plato/base
+        val fotos = FoodSeed.seedList().associate { it.nombre to imagenAlimento(it.nombre) }
+        assertEquals(fotos["Buñuelo colombiano"], imagenAlimento("Buñuelo colombiano"))
+        assertTrue(fotos.values.distinct().size >= 55)
+        assertNotEquals(0, imagenAlimento("Producto desconocido cualquiera"))
     }
 
     // ------------------------------------------------------------ recordatorios

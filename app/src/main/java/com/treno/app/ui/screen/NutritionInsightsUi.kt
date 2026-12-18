@@ -570,7 +570,13 @@ private fun RecomendacionCard(rec: Recomendacion, onOpenReceta: (Long) -> Unit) 
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FoodThumb(nombre = rec.titulo.substringAfterLast(": "), size = 68.dp, corner = 12.dp)
+            FoodImage(
+                res = rec.recetaImagen?.let { imagenDeClave(it) }
+                    ?: imagenAlimento(rec.titulo.substringAfterLast(": ")),
+                contentDescription = rec.titulo,
+                size = 68.dp,
+                corner = 12.dp,
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
