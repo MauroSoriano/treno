@@ -127,6 +127,73 @@ class MealPlanShoppingTest {
                 }
             }
         }
+        // Los 7 días son distintos y, con 3 comidas, los 21 platos de la semana no se repiten
+        val firmas = plan.map { dia -> dia.comidas.map { it.plato.clave } }
+        assertEquals("Días repetidos en el plan", 7, firmas.distinct().size)
+        val clavesSemana = firmas.flatten()
+        assertEquals(
+            "Platos repetidos en la semana: ${clavesSemana.groupingBy { it }.eachCount().filter { it.value > 1 }}",
+            clavesSemana.size,
+            clavesSemana.distinct().size,
+        )
+    }
+
+    @Test
+    fun planDe7DiasEsVariadoEnTodasLasFrecuenciasDeComidas() {
+        val objetivo = intArrayOf(2209, 156, 239, 70, 31)
+        for (comidas in 2..6) {
+            val plan = generarPlan(
+                objetivoKcal = objetivo[0], objetivoProteG = objetivo[1], objetivoCarbG = objetivo[2],
+                objetivoGrasG = objetivo[3], objetivoFibraG = objetivo[4],
+                comidasPorDia = comidas, dias = 7, platos = platos, semilla = 20_806L,
+            )
+            assertEquals("comidas=$comidas", 7, plan.size)
+            val firmas = plan.map { dia -> dia.comidas.map { it.plato.clave } }
+            assertEquals("comidas=$comidas: días repetidos", 7, firmas.distinct().size)
+            plan.forEach { dia ->
+                assertEquals(comidas, dia.comidas.size)
+                assertEquals(slotsDelDia(comidas).map { it.tipoComida }, dia.comidas.map { it.tipoComida })
+                assertTrue(
+                    "comidas=$comidas, día=${dia.dia}: kcal=${dia.totalKcal}, P=${dia.totalProteG}, C=${dia.totalCarbG}, G=${dia.totalGrasG}",
+                    cumpleObjetivo(dia, objetivo[0], objetivo[1], objetivo[2], objetivo[3]),
+                )
+                assertTrue("raciones válidas", dia.comidas.all { it.raciones in RACIONES_PLAN })
+            }
+            // Sin repetir la misma franja dos días seguidos
+            for (i in 1 until 7) {
+                for (slot in 0 until comidas) {
+                    assertNotEquals(
+                        "comidas=$comidas, franja $slot repetida el día ${i + 1}",
+                        plan[i - 1].comidas[slot].plato.clave,
+                        plan[i].comidas[slot].plato.clave,
+                    )
+                }
+            }
+            // Con 3 o 4 comidas al día hay platos suficientes para no repetir ninguno en la semana
+            if (comidas in 3..4) {
+                val claves = firmas.flatten()
+                assertEquals(
+                    "comidas=$comidas: platos repetidos en la semana",
+                    claves.size,
+                    claves.distinct().size,
+                )
+            }
+            // Desde 3 comidas al día, desayunos y comidas principales no se repiten en la semana
+            // (con 2 comidas hay pocos platos que sumen el objetivo con raciones de hasta 2)
+            if (comidas >= 3) {
+                val slots = slotsDelDia(comidas)
+                slots.forEachIndexed { idx, slot ->
+                    if (slot.aptitud != AptitudPlan.SNACK) {
+                        val usados = plan.map { it.comidas[idx].plato.clave }
+                        assertEquals(
+                            "comidas=$comidas, ${slot.etiqueta} repetida en la semana",
+                            usados.size,
+                            usados.distinct().size,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Test

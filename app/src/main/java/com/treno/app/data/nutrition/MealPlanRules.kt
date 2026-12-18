@@ -189,7 +189,19 @@ private fun aptitudPlato(
 private fun mejorMultiplicadorPara(kcal: Int, objetivo: Double): Double =
     RACIONES_PLAN.minByOrNull { abs(kcal * it - objetivo) } ?: 1.0
 
+/** Offset determinista y bien repartido (0 until [n]) para recorrer una lista desde un punto. */
+private fun offsetMezclado(semilla: Int, dia: Int, slot: Int, intento: Int, n: Int): Int {
+    if (n <= 1) return 0
+    var x = semilla + dia * 7919 + slot * 104729 + intento * 1299709
+    x = (x xor (x ushr 16)) * 0x45d9f3b
+    x = (x xor (x ushr 16)) * 0x45d9f3b
+    x = x xor (x ushr 16)
+    return Math.floorMod(x, n)
+}
+
 private data class Combo(val raciones: List<Double>, val score: Double)
+
+private data class EvaluacionPlan(val costo: Double, val dia: PlanDia, val ceroRepeticiones: Boolean)
 
 private fun mejorCombinacion(
     platos: List<PlatoPlan>,
@@ -265,8 +277,11 @@ fun cumpleObjetivo(
  * - Solo usa platos permitidos (los ya filtrados por restricciones/alimentos evitados).
  * - Reparte el objetivo diario por franjas y ajusta las raciones (0,5/1/1,5/2) para que el
  *   total del día quede dentro de kcal ±7 % y macros ±15 %.
- * - Varía los platos entre días y evita repetir el mismo plato principal el mismo día o dos
- *   días seguidos en la misma franja (siempre que haya alternativas).
+ * - Busca variedad de verdad: cada día recorre todos los platos aptos de la biblioteca y
+ *   prioriza platos que aún no se han usado en la semana (y en esa misma franja) para que
+ *   los 7 días tengan combinaciones distintas; solo repite cuando no hay alternativas
+ *   suficientes (p. ej. muchas meriendas al día) y elige la mejor combinación que cuadre
+ *   con las calorías y macros del día, no la primera que aparezca.
  */
 fun generarPlan(
     objetivoKcal: Int,
@@ -286,47 +301,35 @@ fun generarPlan(
         val aptos = base.filter { it.aptoPara(slot.aptitud) }
         if (aptos.size >= 2) aptos else base
     }
+    // Cada franja ordena sus platos aptos por encaje con la parte del objetivo que le toca.
+    val ordenadosPorSlot = slots.mapIndexed { index, slot ->
+        val objetivoSlot = objetivoKcal * slot.fraccion
+        pools[index].sortedWith(
+            compareBy<PlatoPlan> {
+                aptitudPlato(
+                    it, objetivoSlot, objetivoProteG * slot.fraccion,
+                    objetivoCarbG * slot.fraccion, objetivoGrasG * slot.fraccion,
+                )
+            }
+                .thenBy { it.nombre }
+                .thenBy { it.clave }
+        )
+    }
     val resultado = mutableListOf<PlanDia>()
     var ayerPorSlot: Map<Int, String> = emptyMap()
+    val usadosSemana = mutableSetOf<String>()
+    val usadosPorSlot = Array(slots.size) { mutableSetOf<String>() }
     val semillaInt = ((semilla % 997L) + 997L).toInt()
+    // Fases de búsqueda por franja: primero los platos con mejor encaje (12), luego 24 y
+    // finalmente toda la biblioteca. Así se encuentran combinaciones que cuadran kcal y
+    // macros casi siempre sin renunciar a platos nuevos cuando se acaban los mejores.
+    val fases = listOf(12, 24, Int.MAX_VALUE)
+        .map { limite -> slots.indices.map { i -> minOf(ordenadosPorSlot[i].size, limite) } }
+        .distinct()
     for (dia in 0 until dias.coerceAtMost(7)) {
-        var mejorDia: PlanDia? = null
-        var mejorScore = Double.MAX_VALUE
-        for (intento in 0 until 24) {
-            val elegidos = mutableListOf<PlatoPlan>()
-            val usadosHoy = mutableSetOf<String>()
-            for ((idx, slot) in slots.withIndex()) {
-                val objetivoSlot = objetivoKcal * slot.fraccion
-                val ordenados = pools[idx].sortedWith(
-                    compareBy<PlatoPlan> {
-                        aptitudPlato(
-                            it, objetivoSlot, objetivoProteG * slot.fraccion,
-                            objetivoCarbG * slot.fraccion, objetivoGrasG * slot.fraccion,
-                        )
-                    }
-                        .thenBy { it.nombre }
-                        .thenBy { it.clave }
-                )
-                val tope = minOf(ordenados.size, 12)
-                val inicio = semillaInt + dia * 7 + idx * 11 + intento * (13 + idx * 4)
-                var elegido: PlatoPlan? = null
-                for (paso in 0 until tope) {
-                    val pos = Math.floorMod(inicio + paso, tope)
-                    val candidato = ordenados[pos]
-                    val repetidoAyer = ayerPorSlot[idx] == candidato.clave
-                    val repetidoHoy = candidato.clave in usadosHoy
-                    if (repetidoAyer) continue
-                    if (slot.aptitud == AptitudPlan.PRINCIPAL && repetidoHoy) continue
-                    elegido = candidato
-                    break
-                }
-                if (elegido == null) {
-                    val pos = Math.floorMod(inicio, tope)
-                    elegido = ordenados[pos]
-                }
-                elegidos += elegido
-                usadosHoy += elegido.clave
-            }
+        // Evalúa una selección de platos: mejor combinación de raciones, si cumple el
+        // objetivo y cuántos platos repite respecto a la semana y al mismo día.
+        fun evaluar(elegidos: List<PlatoPlan>): EvaluacionPlan {
             val combo = mejorCombinacion(
                 elegidos, objetivoKcal, objetivoProteG, objetivoCarbG, objetivoGrasG, objetivoFibraG,
             )
@@ -346,14 +349,156 @@ fun generarPlan(
                 )
             }
             val diaPlan = PlanDia(dia = dia, comidas = comidas)
-            if (combo.score < mejorScore) {
-                mejorScore = combo.score
-                mejorDia = diaPlan
+            val cumple = cumpleObjetivo(diaPlan, objetivoKcal, objetivoProteG, objetivoCarbG, objetivoGrasG)
+            // Repetir un plato en desayuno/comida principal pesa más que repetir una merienda
+            // (cuando hay muchas comidas al día las meriendas se acaban antes).
+            fun peso(i: Int): Double = if (slots[i].aptitud == AptitudPlan.SNACK) 1.0 else 4.0
+            val repetidosSemana = elegidos.withIndex().sumOf { (i, c) ->
+                if (c.clave in usadosSemana) peso(i) else 0.0
             }
-            if (cumpleObjetivo(diaPlan, objetivoKcal, objetivoProteG, objetivoCarbG, objetivoGrasG)) break
+            val repetidosSlot = elegidos.withIndex().sumOf { (i, c) ->
+                if (c.clave in usadosPorSlot[i] || ayerPorSlot[i] == c.clave) peso(i) else 0.0
+            }
+            val repetidosHoy = elegidos.size - elegidos.map { it.clave }.distinct().size
+            // Coste lexicográfico: cumplir objetivo > evitar repetidos > mejor encaje.
+            val costo = (if (cumple) 0.0 else 1_000_000.0) +
+                repetidosSemana * 100.0 + repetidosSlot * 10.0 + repetidosHoy * 150.0 +
+                combo.score
+            val cero = cumple && repetidosSemana == 0.0 && repetidosSlot == 0.0 && repetidosHoy == 0
+            return EvaluacionPlan(costo, diaPlan, cero)
+        }
+
+        var mejorDia: PlanDia? = null
+        var mejorElegidos: List<PlatoPlan>? = null
+        var mejorCosto = Double.MAX_VALUE
+        var ceroEncontrado = false
+        val base = when {
+            slots.size <= 3 -> 200
+            slots.size == 4 -> 100
+            else -> 32
+        }
+        for ((faseIdx, topes) in fases.withIndex()) {
+            if (ceroEncontrado) break
+            val intentos = if (faseIdx == 0 || slots.size > 4) base else base * 2
+            for (intento in 0 until intentos) {
+                val elegidos = mutableListOf<PlatoPlan>()
+                val usadosHoy = mutableSetOf<String>()
+                // La mitad de intentos exploran sin sesgo (prioriza encaje y permite repetir
+                // si hace falta); la otra mitad prefiere platos nuevos de la semana.
+                val prefiereNuevos = intento % 2 == 1
+                for ((idx, slot) in slots.withIndex()) {
+                    val ordenados = ordenadosPorSlot[idx]
+                    val tope = topes[idx]
+                    val inicio = offsetMezclado(semillaInt + faseIdx * 17, dia, idx, intento, tope)
+                    fun buscar(condicion: (PlatoPlan) -> Boolean): PlatoPlan? {
+                        for (paso in 0 until tope) {
+                            val candidato = ordenados[(inicio + paso) % tope]
+                            if (condicion(candidato)) return candidato
+                        }
+                        return null
+                    }
+                    val sinRepetirHoy: (PlatoPlan) -> Boolean = { c ->
+                        c.clave !in usadosHoy && ayerPorSlot[idx] != c.clave
+                    }
+                    val elegido = if (prefiereNuevos) {
+                        buscar { c ->
+                            sinRepetirHoy(c) && c.clave !in usadosSemana && c.clave !in usadosPorSlot[idx]
+                        } ?: buscar { c ->
+                            sinRepetirHoy(c) && c.clave !in usadosPorSlot[idx]
+                        } ?: buscar(sinRepetirHoy)
+                            ?: buscar { c -> c.clave !in usadosHoy }
+                            ?: ordenados[inicio]
+                    } else {
+                        buscar(sinRepetirHoy)
+                            ?: buscar { c -> c.clave !in usadosHoy }
+                            ?: ordenados[inicio]
+                    }
+                    elegidos += elegido
+                    usadosHoy += elegido.clave
+                }
+                val ev = evaluar(elegidos)
+                if (ev.costo < mejorCosto) {
+                    mejorCosto = ev.costo
+                    mejorDia = ev.dia
+                    mejorElegidos = elegidos.toList()
+                }
+                if (ev.ceroRepeticiones) {
+                    ceroEncontrado = true
+                    break
+                }
+            }
+        }
+        // Si la búsqueda por muestreo no logró un día con platos nuevos que cuadre, se
+        // pule cambiando una franja cada vez por todos los platos de la biblioteca.
+        if (!ceroEncontrado && mejorDia != null && mejorElegidos != null) {
+            val actual = mejorElegidos.toMutableList()
+            var costoActual = mejorCosto
+            var planActual = mejorDia
+            var pasada = 0
+            val slotsAPulir = if (slots.size <= 4) slots.indices.toList()
+                else slots.indices.filter { slots[it].aptitud != AptitudPlan.SNACK }
+            while (pasada < 4 && !ceroEncontrado) {
+                pasada++
+                var mejoro = false
+                for (i in slotsAPulir) {
+                    var mejorCand = actual[i]
+                    val vistos = mutableSetOf<String>()
+                    for (c in ordenadosPorSlot[i]) {
+                        if (!vistos.add(c.clave)) continue
+                        actual[i] = c
+                        val ev = evaluar(actual)
+                        if (ev.costo < costoActual - 1e-9) {
+                            costoActual = ev.costo
+                            planActual = ev.dia
+                            mejorCand = c
+                            mejoro = true
+                            if (ev.ceroRepeticiones) {
+                                ceroEncontrado = true
+                                break
+                            }
+                        }
+                    }
+                    actual[i] = mejorCand
+                    if (ceroEncontrado) break
+                }
+                if (!mejoro) break
+            }
+            // Si cambiando una sola franja no basta, se prueban cambios de dos franjas a la
+            // vez (barato con pocas comidas) para encontrar un día 100 % nuevo que cuadre.
+            if (!ceroEncontrado && slots.size <= 4) {
+                val topePar = if (slots.size <= 3) Int.MAX_VALUE else 24
+                buscarPar@ for (i in slots.indices) {
+                    for (j in i + 1 until slots.size) {
+                        val guardadoI = actual[i]
+                        val guardadoJ = actual[j]
+                        val candI = ordenadosPorSlot[i].take(topePar)
+                        val candJ = ordenadosPorSlot[j].take(topePar)
+                        for (ci in candI) {
+                            for (cj in candJ) {
+                                if (ci.clave == cj.clave) continue
+                                actual[i] = ci
+                                actual[j] = cj
+                                val ev = evaluar(actual)
+                                if (ev.ceroRepeticiones) {
+                                    planActual = ev.dia
+                                    ceroEncontrado = true
+                                    break@buscarPar
+                                }
+                            }
+                        }
+                        actual[i] = guardadoI
+                        actual[j] = guardadoJ
+                    }
+                }
+            }
+            mejorDia = planActual
         }
         val final = mejorDia ?: continue
         resultado += final
+        final.comidas.forEachIndexed { i, comida ->
+            usadosPorSlot[i] += comida.plato.clave
+            usadosSemana += comida.plato.clave
+        }
         ayerPorSlot = slots.indices.associateWith { i -> final.comidas[i].plato.clave }
     }
     return resultado

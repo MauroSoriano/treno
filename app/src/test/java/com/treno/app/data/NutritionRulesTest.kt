@@ -66,7 +66,7 @@ class NutritionRulesTest {
         assertFalse(nutritionProfileComplete(perfil(objetivo = null)))
         assertTrue(nutritionProfileComplete(perfil()))
 
-        assertEquals(listOf(-250, -500), ritmoOpciones(ObjetivoNutricion.DEFICIT).map { it.kcal })
+        assertEquals(listOf(-250, -500, -750), ritmoOpciones(ObjetivoNutricion.DEFICIT).map { it.kcal })
         assertEquals(-250, ritmoPorDefecto(ObjetivoNutricion.DEFICIT))
         assertEquals(listOf(200, 350), ritmoOpciones(ObjetivoNutricion.VOLUMEN).map { it.kcal })
         assertEquals(200, ritmoPorDefecto(ObjetivoNutricion.VOLUMEN))
@@ -103,6 +103,29 @@ class NutritionRulesTest {
         assertEquals(72, target.fatG)
         assertEquals(165, target.carbsG)
         assertEquals(27, target.fiberG)
+    }
+
+    @Test
+    fun deficitIntensoResta750KcalPeroRespetaElSuelo() {
+        val target = nutritionTargetFor(
+            perfil(objetivo = ObjetivoNutricion.DEFICIT, ritmo = -750),
+        )!!
+        assertEquals(2448, target.tdee)
+        assertEquals(1698, target.kcal) // 2448 - 750
+        assertFalse(target.ajustado)
+        assertEquals(160, target.proteinG)
+        assertEquals(25, target.fiberG)
+        // Con un perfil pequeño el déficit intenso se recorta al mínimo seguro
+        val recortado = nutritionTargetFor(
+            perfil(
+                pesoKg = 60.0, alturaCm = 160, edad = 35, sexo = Sexo.MUJER,
+                actividad = NivelActividad.SEDENTARIO,
+                objetivo = ObjetivoNutricion.DEFICIT, ritmo = -750,
+            ),
+        )!!
+        assertTrue(recortado.kcal >= 1200)
+        assertTrue(recortado.ajustado)
+        assertNotNull(recortado.nota)
     }
 
     @Test

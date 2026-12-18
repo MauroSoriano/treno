@@ -55,6 +55,7 @@ fun ritmoOpciones(objetivo: ObjetivoNutricion): List<RitmoNutricionOpcion> = whe
     ObjetivoNutricion.DEFICIT -> listOf(
         RitmoNutricionOpcion(-250, "Suave", "≈ 0,25 kg por semana"),
         RitmoNutricionOpcion(-500, "Moderado", "≈ 0,5 kg por semana"),
+        RitmoNutricionOpcion(-750, "Intenso", "≈ 0,75 kg por semana (respeta el mínimo seguro de calorías)"),
     )
     ObjetivoNutricion.MANTENIMIENTO -> listOf(
         RitmoNutricionOpcion(0, "Mantener", "Mismo peso"),
