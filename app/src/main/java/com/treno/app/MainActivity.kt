@@ -1,11 +1,17 @@
 ﻿package com.treno.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.ViewModelProvider
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,8 +56,10 @@ import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.progress.epochDayOfMillis
 import com.treno.app.data.progress.pillarXpForSets
 import com.treno.app.data.progress.recentSessions
+import com.treno.app.data.progress.averageSessionMinutesOrFallback
 import com.treno.app.data.progress.averageStrengthOneRmKg
 import com.treno.app.data.progress.weeklyStreak
+import com.treno.app.data.reminder.ReminderScheduler
 import com.treno.app.data.voice.AssistantAction
 import com.treno.app.data.voice.parseAssistantAction
 import com.treno.app.ui.TrenoViewModel
@@ -252,6 +261,60 @@ fun TrenoApp(
         }
     }
 
+    // ---- Notificación de sesión en curso ----
+    // Pide permiso de notificaciones (Android 13+) al iniciar una sesión, para poder mostrar
+    // el cronómetro persistente y el aviso de sesión más larga que el promedio.
+    val appContext = LocalContext.current
+    val permisoNotificaciones = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(activeSession?.id) {
+        if (activeSession != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            permisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(activeSession?.id, sessions.size) {
+        val sesion = activeSession
+        if (sesion == null) {
+            ReminderScheduler.cancelWorkoutNotifications(appContext)
+            return@LaunchedEffect
+        }
+        val promedio = averageSessionMinutesOrFallback(sessions)
+        val titulo = "Entrenando · " +
+            sesion.tipos.ifEmpty { listOf(sesion.tipo) }.joinToString(" + ") { it.label }
+        var ultimoMinuto = -1
+        var ultimoExcedido = false
+        var ultimoAvisoMin = Int.MIN_VALUE
+        while (true) {
+            val ahora = System.currentTimeMillis()
+            val minutos = ((ahora - sesion.inicioMillis).coerceAtLeast(0L) / 60_000L).toInt()
+            val excedido = minutos > promedio
+            if (minutos != ultimoMinuto || excedido != ultimoExcedido) {
+                ReminderScheduler.showWorkoutOngoing(
+                    context = appContext,
+                    titulo = titulo,
+                    inicioMillis = sesion.inicioMillis,
+                    overtime = excedido,
+                    averageMinutes = promedio,
+                )
+                ultimoMinuto = minutos
+                ultimoExcedido = excedido
+            }
+            if (excedido) {
+                // Aviso al pasarse del promedio y, si sigue abierta, como máximo cada hora.
+                val tocaAviso = ultimoAvisoMin == Int.MIN_VALUE || minutos - ultimoAvisoMin >= 60
+                if (tocaAviso) {
+                    ReminderScheduler.showWorkoutOvertimeAlert(appContext, titulo, minutos, promedio)
+                    ultimoAvisoMin = minutos
+                }
+            }
+            delay(1000)
+        }
+    }
+
     // Acción pedida desde el Asistente de Google / atajo / deep link:
     // - Start: abre Entrenar y arranca la sesión recomendada (de hoy o del tipo pedido).
     // - SessionCommand: con sesión activa abre Entrenar y la sesión ejecuta la orden;
@@ -437,7 +500,9 @@ fun TrenoApp(
                     onUpdateSet = { id, input -> viewModel.updateSet(id, input) },
                     onDeleteSet = { id -> viewModel.deleteSet(id) },
                     onMoveSet = { id, delta -> viewModel.moveSet(id, delta) },
-                    onFinishSession = { id, notas -> viewModel.finishSession(id, notas) },
+                    onFinishSession = { id, completada, motivo, sensacion ->
+                        viewModel.finishSession(id, completada, motivo, sensacion)
+                    },
                     onDiscardSession = { id -> viewModel.discardSession(id) },
                     onDeleteSession = { id -> viewModel.deleteSession(id) },
                     avisoDescanso = profile?.avisoDescanso ?: true,

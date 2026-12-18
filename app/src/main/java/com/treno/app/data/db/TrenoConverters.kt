@@ -6,6 +6,7 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.IntensidadCardio
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
@@ -74,4 +75,10 @@ class TrenoConverters {
 
     @TypeConverter
     fun nameToIntensidad(value: String): IntensidadCardio = IntensidadCardio.valueOf(value)
+
+    @TypeConverter
+    fun sensacionToName(value: SensacionEntrenamiento): String = value.name
+
+    @TypeConverter
+    fun nameToSensacion(value: String): SensacionEntrenamiento = SensacionEntrenamiento.valueOf(value)
 }

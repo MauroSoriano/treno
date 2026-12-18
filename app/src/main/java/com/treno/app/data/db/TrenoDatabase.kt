@@ -38,7 +38,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         DayPresetEntity::class,
         BodyEntryEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -348,6 +348,30 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v15 → v16: sesión completada/incompleta con motivo y sensación; descanso ascendente
+         * con su inicio y segundos de descanso excedido anotados en la serie anterior.
+         * Los descansos activos antiguos se convierten a su hora de inicio equivalente.
+         */
+        private val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sessions` ADD COLUMN `motivoIncompleta` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sessions` ADD COLUMN `sensacion` TEXT")
+                db.execSQL("ALTER TABLE `session_exercises` ADD COLUMN `descansoInicioMillis` INTEGER")
+                db.execSQL(
+                    "UPDATE `session_exercises` SET `descansoInicioMillis` = `descansoHastaMillis` - `descansoSegundos` * 1000 " +
+                        "WHERE `descansoHastaMillis` IS NOT NULL"
+                )
+                db.execSQL(
+                    "UPDATE `session_exercises` SET `descansoHastaMillis` = NULL " +
+                        "WHERE `descansoHastaMillis` IS NOT NULL"
+                )
+                db.execSQL(
+                    "ALTER TABLE `set_entries` ADD COLUMN `descansoExcedidoSegundos` INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -358,7 +382,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                    MIGRATION_13_14, MIGRATION_14_15,
+                    MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
                 )
                 .build()
                 .also { instance = it }

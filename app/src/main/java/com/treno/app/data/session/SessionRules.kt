@@ -186,6 +186,18 @@ fun formatElapsed(startMillis: Long, endMillis: Long): String {
     }
 }
 
+/** Segundos transcurridos desde el inicio del descanso (cuenta ascendente desde 0). */
+fun restElapsedSeconds(inicioMillis: Long?, nowMillis: Long): Int {
+    if (inicioMillis == null) return 0
+    return ((nowMillis - inicioMillis).coerceAtLeast(0L) / 1000L).toInt()
+}
+
+/** Segundos que el descanso lleva pasados del objetivo (0 mientras no se pase). */
+fun restOvertimeSeconds(inicioMillis: Long?, descansoSegundos: Int, nowMillis: Long): Int {
+    if (inicioMillis == null) return 0
+    return (restElapsedSeconds(inicioMillis, nowMillis) - descansoSegundos).coerceAtLeast(0)
+}
+
 /** Segundos que quedan de descanso, redondeando hacia arriba (nunca negativo). */
 fun restRemainingSeconds(descansoHastaMillis: Long?, nowMillis: Long): Int {
     if (descansoHastaMillis == null) return 0

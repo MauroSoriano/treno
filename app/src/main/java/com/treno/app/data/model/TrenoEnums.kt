@@ -65,6 +65,18 @@ enum class IntensidadCardio(val label: String) {
 }
 
 /**
+ * Cómo se sintió el usuario al terminar una sesión (opcional). Se guarda con la sesión
+ * y se usa para dar recomendaciones ajustadas en Progreso.
+ */
+enum class SensacionEntrenamiento(val label: String) {
+    EXCELENTE("Excelente"),
+    BIEN("Bien"),
+    MEDIO("Medio"),
+    MAL("Mal"),
+    FATAL("Fatal"),
+}
+
+/**
  * Tipo de registro por defecto según el tipo de entrenamiento y el nombre del ejercicio.
  * Cardio y movilidad van por tiempo; los isométricos de core (planchas) también.
  * Se usa en el seed, las migraciones y como respaldo de backups antiguos.

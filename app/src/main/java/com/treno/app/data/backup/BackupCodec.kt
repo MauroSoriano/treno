@@ -18,6 +18,7 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.IntensidadCardio
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
@@ -209,6 +210,8 @@ object BackupCodec {
         put("planDayId", s.planDayId ?: JSONObject.NULL)
         put("notas", s.notas)
         put("completada", s.completada)
+        put("motivoIncompleta", s.motivoIncompleta)
+        put("sensacion", s.sensacion?.name ?: JSONObject.NULL)
     }
 
     private fun encodeSessionExercise(e: SessionExerciseEntity) = JSONObject().apply {
@@ -222,6 +225,7 @@ object BackupCodec {
         put("notas", e.notas)
         put("descansoSegundos", e.descansoSegundos)
         put("descansoHastaMillis", e.descansoHastaMillis ?: JSONObject.NULL)
+        put("descansoInicioMillis", e.descansoInicioMillis ?: JSONObject.NULL)
         put("tipoRegistro", e.tipoRegistro.name)
     }
 
@@ -242,6 +246,7 @@ object BackupCodec {
         put("notas", s.notas)
         put("intensidad", s.intensidad?.name ?: JSONObject.NULL)
         put("duracionSegundos", s.duracionSegundos ?: JSONObject.NULL)
+        put("descansoExcedidoSegundos", s.descansoExcedidoSegundos)
     }
 
     private fun JSONObject.putNullable(key: String, value: Double?) {
@@ -413,6 +418,8 @@ object BackupCodec {
         planDayId = o.nullableLong("planDayId"),
         notas = o.optString("notas", ""),
         completada = o.optBoolean("completada", true),
+        motivoIncompleta = o.optString("motivoIncompleta", ""),
+        sensacion = o.enumOrNull<SensacionEntrenamiento>("sensacion"),
     )
 
     private fun decodeSessionExercise(o: JSONObject): SessionExerciseEntity {
@@ -434,6 +441,8 @@ object BackupCodec {
             notas = o.optString("notas", ""),
             descansoSegundos = o.optInt("descansoSegundos", 90),
             descansoHastaMillis = o.nullableLong("descansoHastaMillis"),
+            descansoInicioMillis = o.nullableLong("descansoInicioMillis")
+                ?: o.nullableLong("descansoHastaMillis")?.minus(o.optInt("descansoSegundos", 90) * 1000L),
             tipoRegistro = registro,
         )
     }
@@ -455,6 +464,7 @@ object BackupCodec {
         notas = o.optString("notas", ""),
         intensidad = o.enumOrNull<IntensidadCardio>("intensidad"),
         duracionSegundos = o.nullableInt("duracionSegundos"),
+        descansoExcedidoSegundos = o.optInt("descansoExcedidoSegundos", 0),
     )
 
     // ---------- CSV (historial legible) ----------

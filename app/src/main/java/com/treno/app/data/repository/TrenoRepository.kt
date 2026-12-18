@@ -22,12 +22,14 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
 import com.treno.app.data.session.SetInput
+import com.treno.app.data.session.restOvertimeSeconds
 import kotlin.math.ceil
 import com.treno.app.data.library.validateExerciseName
 import com.treno.app.data.plan.decodeWeekSnapshot
@@ -680,8 +682,36 @@ class TrenoRepository(private val database: TrenoDatabase) {
     }
 
     /**
-     * Registra una serie completada y arranca el descanso del ejercicio. El peso se
-     * guarda en kg; [SetInput.unidad] es la unidad en la que lo escribió el usuario.
+     * Cierra el descanso activo de un ejercicio: si se pasó del objetivo anota los segundos
+     * de más en su última serie registrada (estadísticas) y limpia el descanso.
+     */
+    private suspend fun cerrarDescanso(ejercicio: SessionExerciseEntity, ahora: Long) {
+        val inicio = ejercicio.descansoInicioMillis ?: return
+        val excedido = restOvertimeSeconds(inicio, ejercicio.descansoSegundos, ahora)
+        if (excedido > 0) {
+            val ultima = dao.setsForExercise(ejercicio.sessionId, ejercicio.orden)
+                .maxByOrNull { it.numeroSerie }
+            if (ultima != null) {
+                dao.upsertSet(
+                    ultima.copy(descansoExcedidoSegundos = ultima.descansoExcedidoSegundos + excedido)
+                )
+            }
+        }
+        dao.upsertSessionExercise(ejercicio.copy(descansoInicioMillis = null, descansoHastaMillis = null))
+    }
+
+    /** Cierra cualquier descanso activo de la sesión (al empezar otra serie o saltarlo). */
+    private suspend fun cerrarDescansosDeSesion(sessionId: Long, ahora: Long) {
+        dao.sessionExercises(sessionId).forEach { ejercicio ->
+            if (ejercicio.descansoInicioMillis != null) cerrarDescanso(ejercicio, ahora)
+        }
+    }
+
+    /**
+     * Registra una serie completada y arranca el descanso del ejercicio (cuenta ascendente
+     * desde 0). Antes cierra los descansos activos de la sesión, anotando el exceso de cada
+     * uno en su serie anterior. El peso se guarda en kg; [SetInput.unidad] es la unidad en
+     * la que lo escribió el usuario.
      */
     suspend fun registerSet(
         sessionExerciseId: Long,
@@ -690,6 +720,8 @@ class TrenoRepository(private val database: TrenoDatabase) {
         val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return@withTransaction 0L
         val session = dao.session(ejercicio.sessionId) ?: return@withTransaction 0L
         if (session.finMillis != null) return@withTransaction 0L
+        val ahora = System.currentTimeMillis()
+        cerrarDescansosDeSesion(ejercicio.sessionId, ahora)
         val existentes = dao.setsForExercise(ejercicio.sessionId, ejercicio.orden)
         val numero = nextSetNumber(existentes)
         val datos = input.normalizado(
@@ -713,9 +745,11 @@ class TrenoRepository(private val database: TrenoDatabase) {
                 duracionSegundos = datos.duracionSegundos,
             )
         )
+        val actual = dao.sessionExercise(sessionExerciseId) ?: ejercicio
         dao.upsertSessionExercise(
-            ejercicio.copy(
-                descansoHastaMillis = System.currentTimeMillis() + ejercicio.descansoSegundos * 1000L
+            actual.copy(
+                descansoInicioMillis = ahora,
+                descansoHastaMillis = null,
             )
         )
         id
@@ -769,29 +803,45 @@ class TrenoRepository(private val database: TrenoDatabase) {
 
     suspend fun extendRest(sessionExerciseId: Long, segundos: Int = 15) {
         val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return
-        val base = maxOf(ejercicio.descansoHastaMillis ?: 0L, System.currentTimeMillis())
         dao.upsertSessionExercise(
-            ejercicio.copy(descansoHastaMillis = base + segundos * 1000L)
+            ejercicio.copy(descansoSegundos = (ejercicio.descansoSegundos + segundos).coerceIn(30, 600))
         )
     }
 
     suspend fun skipRest(sessionExerciseId: Long) {
         val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return
-        dao.upsertSessionExercise(ejercicio.copy(descansoHastaMillis = null))
+        if (ejercicio.descansoInicioMillis != null) {
+            cerrarDescanso(ejercicio, System.currentTimeMillis())
+        } else if (ejercicio.descansoHastaMillis != null) {
+            dao.upsertSessionExercise(ejercicio.copy(descansoHastaMillis = null))
+        }
     }
 
-    suspend fun finishSession(sessionId: Long, notas: String = "") = database.withTransaction {
+    /**
+     * Termina la sesión. [completada] distingue si se hizo completa o incompleta (con su
+     * [motivoIncompleta]); [sensacion] es la valoración opcional del usuario. En ambos casos
+     * la actividad física registrada (series, XP, calorías, racha) cuenta igual.
+     */
+    suspend fun finishSession(
+        sessionId: Long,
+        completada: Boolean = true,
+        motivoIncompleta: String = "",
+        sensacion: SensacionEntrenamiento? = null,
+    ) = database.withTransaction {
         val session = dao.session(sessionId) ?: return@withTransaction
         dao.upsertSession(
             session.copy(
                 finMillis = System.currentTimeMillis(),
-                notas = notas.trim(),
-                completada = true,
+                completada = completada,
+                motivoIncompleta = if (completada) "" else motivoIncompleta.trim(),
+                sensacion = sensacion,
             )
         )
         dao.sessionExercises(sessionId).forEach { ejercicio ->
-            if (ejercicio.descansoHastaMillis != null) {
-                dao.upsertSessionExercise(ejercicio.copy(descansoHastaMillis = null))
+            if (ejercicio.descansoInicioMillis != null || ejercicio.descansoHastaMillis != null) {
+                dao.upsertSessionExercise(
+                    ejercicio.copy(descansoInicioMillis = null, descansoHastaMillis = null)
+                )
             }
         }
     }

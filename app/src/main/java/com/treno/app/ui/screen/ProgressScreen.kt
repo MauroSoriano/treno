@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.displayLabel
 import com.treno.app.data.plan.weekMonday
@@ -77,6 +79,7 @@ import com.treno.app.data.progress.BodyPoint
 import com.treno.app.data.progress.ExerciseRecord
 import com.treno.app.data.progress.MuscleGroupVolume
 import com.treno.app.data.progress.PESO_REFERENCIA_KG
+import com.treno.app.data.progress.RestOvertimeStats
 import com.treno.app.data.progress.SessionEffort
 import com.treno.app.data.progress.WeekActivity
 import com.treno.app.data.progress.WeeklyRecommendation
@@ -90,13 +93,17 @@ import com.treno.app.data.progress.bodyMetricValue
 import com.treno.app.data.progress.bmiCategory
 import com.treno.app.data.progress.bmrMifflin
 import com.treno.app.data.progress.estimatedMaintenanceKcal
+import com.treno.app.data.progress.epochDayOfMillis
 import com.treno.app.data.progress.exerciseRecords
 import com.treno.app.data.progress.formatInteger
 import com.treno.app.data.progress.parseDecimalInput
 import com.treno.app.data.progress.formatOneDecimal
 import com.treno.app.data.progress.formatShortDate
 import com.treno.app.data.progress.formatTime
+import com.treno.app.data.progress.latestRatedSession
 import com.treno.app.data.progress.recentDateLabel
+import com.treno.app.data.progress.recomendacionPorSensacion
+import com.treno.app.data.progress.restOvertimeStats
 import com.treno.app.data.progress.sessionEffortSeries
 import com.treno.app.data.progress.volumeByWorkoutType
 import com.treno.app.data.progress.weekVolumeKg
@@ -206,6 +213,14 @@ fun ProgressScreen(
     val esfuerzoSesiones = remember(allSets, sessions, hoyEpochDay) {
         sessionEffortSeries(allSets, sessions, limit = 10)
     }
+    val descansoStats = remember(allSets, sessions, semanas) {
+        restOvertimeStats(
+            sets = allSets,
+            sessions = sessions,
+            mondayEpochDay = semanas.lastOrNull()?.mondayEpochDay ?: hoyEpochDay,
+        )
+    }
+    val sesionValorada = remember(terminadas) { latestRatedSession(terminadas) }
 
     LazyColumn(
         modifier = modifier
@@ -280,6 +295,12 @@ fun ProgressScreen(
         resumenSemanal?.let { resumen ->
             item {
                 WeeklySummaryCard(resumen = resumen, rachaSemanas = rachaSemanas)
+            }
+        }
+
+        sesionValorada?.let { sesion ->
+            item {
+                SensacionCard(sesion = sesion)
             }
         }
 
@@ -377,6 +398,17 @@ fun ProgressScreen(
             item {
                 SessionEffortCard(esfuerzos = esfuerzoSesiones)
             }
+        }
+
+        item {
+            SectionHeader(
+                icon = Icons.Rounded.Timer,
+                title = "DESCANSO ENTRE SERIES",
+                trailing = "Esta semana",
+            )
+        }
+        item {
+            RestOvertimeCard(stats = descansoStats)
         }
 
         item {
@@ -2109,4 +2141,162 @@ private fun BodyEditField(
         textStyle = androidx.compose.ui.text.TextStyle(color = TrenoText, fontSize = 13.sp),
         modifier = modifier,
     )
+}
+
+@Composable
+private fun SensacionCard(sesion: SessionEntity) {
+    val sensacion = sesion.sensacion ?: return
+    val shape = RoundedCornerShape(18.dp)
+    val color = colorSensacion(sensacion)
+    val esLocale = remember { Locale.forLanguageTag("es-ES") }
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "CÓMO TE SENTISTE",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("Última sesión valorada", color = TrenoMuted, fontSize = 10.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(color),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(sensacion.label, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                val fecha = formatShortDate(LocalDate.ofEpochDay(epochDayOfMillis(sesion.inicioMillis)), esLocale)
+                Text(fecha, color = TrenoMuted, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                recomendacionPorSensacion(sensacion),
+                color = TrenoText,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RestOvertimeCard(stats: RestOvertimeStats) {
+    val shape = RoundedCornerShape(18.dp)
+    val hayExceso = stats.totalSeconds > 0
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, if (hayExceso && stats.weekSeconds > 0) Danger.copy(alpha = 0.55f) else TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "DESCANSO EXCEDIDO ESTA SEMANA",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.2.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        formatDuracion(stats.weekSeconds),
+                        color = if (stats.weekSeconds > 0) Danger else TrenoText,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Total histórico", color = TrenoMuted, fontSize = 9.sp)
+                    Text(
+                        formatDuracion(stats.totalSeconds),
+                        color = if (hayExceso) Danger else TrenoMuted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        if (stats.setsOver == 1) "1 descanso excedido" else "${stats.setsOver} descansos excedidos",
+                        color = TrenoMuted,
+                        fontSize = 9.sp,
+                    )
+                }
+            }
+            if (!hayExceso) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Aún no te has pasado del descanso objetivo. Si lo haces, se marcará en rojo y quedará anotado aquí.",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            } else {
+                Spacer(Modifier.height(10.dp))
+                val boxShape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(boxShape)
+                        .background(Danger.copy(alpha = 0.12f))
+                        .border(1.dp, Danger.copy(alpha = 0.45f), boxShape)
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = Danger,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            "Afecta a tu progreso",
+                            color = Danger,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Pasarse del descanso alarga la sesión y reduce la densidad del entrenamiento (menos trabajo en el mismo tiempo). Intenta respetar el tiempo objetivo.",
+                            color = TrenoText,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                }
+                if (stats.sessionsOver > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (stats.sessionsOver == 1) "En 1 sesión terminada."
+                        else "En ${stats.sessionsOver} sesiones terminadas.",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun colorSensacion(sensacion: SensacionEntrenamiento): Color = when (sensacion) {
+    SensacionEntrenamiento.EXCELENTE -> Good
+    SensacionEntrenamiento.BIEN -> BrandGreen
+    SensacionEntrenamiento.MEDIO -> Amber
+    SensacionEntrenamiento.MAL -> Color(0xFFFF8A3D)
+    SensacionEntrenamiento.FATAL -> Danger
 }

@@ -89,9 +89,12 @@ import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.library.filterExercises
 import com.treno.app.data.library.normalizeSearch
 import com.treno.app.data.model.IntensidadCardio
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.displayLabel
+import com.treno.app.data.progress.averageSessionMinutesOrFallback
+import com.treno.app.data.progress.recomendacionPorSensacion
 import com.treno.app.data.reminder.ReminderScheduler
 import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.duracionSegundosEfectivos
@@ -107,7 +110,7 @@ import com.treno.app.data.session.formatWeight
 import com.treno.app.data.session.isTimeBased
 import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.planSessionExercises
-import com.treno.app.data.session.restRemainingSeconds
+import com.treno.app.data.session.restElapsedSeconds
 import com.treno.app.data.session.resumenTimeBased
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.data.session.weightInputValue
@@ -175,7 +178,7 @@ fun TrainScreen(
     onUpdateSet: (Long, SetInput) -> Unit,
     onDeleteSet: (Long) -> Unit,
     onMoveSet: (Long, Int) -> Unit,
-    onFinishSession: (Long, String) -> Unit,
+    onFinishSession: (Long, Boolean, String, SensacionEntrenamiento?) -> Unit,
     onDiscardSession: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit = {},
     avisoDescanso: Boolean = true,
@@ -183,6 +186,7 @@ fun TrainScreen(
     onAssistantCommandHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val promedioMinutos = remember(sessions) { averageSessionMinutesOrFallback(sessions) }
     if (activeSession == null) {
         TrainIdleContent(
             sessions = sessions,
@@ -220,6 +224,7 @@ fun TrainScreen(
             onFinishSession = onFinishSession,
             onDiscardSession = onDiscardSession,
             avisoDescanso = avisoDescanso,
+            promedioMinutos = promedioMinutos,
             assistantCommand = assistantCommand,
             onAssistantCommandHandled = onAssistantCommandHandled,
             modifier = modifier,
@@ -713,6 +718,26 @@ private fun SessionHistoryCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (!session.completada) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = if (session.motivoIncompleta.isBlank()) "Incompleta" else "Incompleta · ${session.motivoIncompleta}",
+                        color = Amber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                session.sensacion?.let { sensacion ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Se sintió: ${sensacion.label}",
+                        color = sensacionColor(sensacion),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -750,9 +775,10 @@ private fun LiveSessionContent(
     onUpdateSet: (Long, SetInput) -> Unit,
     onDeleteSet: (Long) -> Unit,
     onMoveSet: (Long, Int) -> Unit,
-    onFinishSession: (Long, String) -> Unit,
+    onFinishSession: (Long, Boolean, String, SensacionEntrenamiento?) -> Unit,
     onDiscardSession: (Long) -> Unit,
     avisoDescanso: Boolean = true,
+    promedioMinutos: Int = 90,
     assistantCommand: String? = null,
     onAssistantCommandHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -765,17 +791,19 @@ private fun LiveSessionContent(
         }
     }
 
-    // Aviso al terminar el descanso: solo cuando el contador llega a cero estando en la app
-    // (no si la sesión se reabre mucho después con el descanso ya vencido).
+    // Aviso al llegar al tiempo objetivo del descanso (cuenta ascendente): solo cuando se
+    // cruza el objetivo estando en la app (no si la sesión se reabre mucho después).
     val context = LocalContext.current
-    val descansosAvisados = remember(session.id) { mutableSetOf<Long>() }
+    val descansosAvisados = remember(session.id) { mutableSetOf<String>() }
     LaunchedEffect(now) {
         if (!avisoDescanso) return@LaunchedEffect
         sessionExercises.forEach { ejercicio ->
-            val hasta = ejercicio.descansoHastaMillis ?: return@forEach
-            if (restRemainingSeconds(hasta, now) == 0 &&
-                now - hasta in 0..2000L &&
-                descansosAvisados.add(ejercicio.id)
+            val inicio = ejercicio.descansoInicioMillis ?: return@forEach
+            val objetivoMs = ejercicio.descansoSegundos * 1000L
+            val transcurrido = now - inicio
+            if (transcurrido >= objetivoMs &&
+                transcurrido - objetivoMs in 0..2000L &&
+                descansosAvisados.add("${ejercicio.id}_$inicio")
             ) {
                 ReminderScheduler.notifyRestFinished(context, ejercicio.nombre)
             }
@@ -920,8 +948,8 @@ private fun LiveSessionContent(
                     }
                 }
                 VoiceCommand.SkipRest -> {
-                    val conDescanso = sessionExercises.firstOrNull { it.id == activo?.id && it.descansoHastaMillis != null }
-                        ?: sessionExercises.firstOrNull { it.descansoHastaMillis != null }
+                    val conDescanso = sessionExercises.firstOrNull { it.id == activo?.id && it.descansoInicioMillis != null }
+                        ?: sessionExercises.firstOrNull { it.descansoInicioMillis != null }
                     if (conDescanso == null) {
                         mensajes += "No hay descanso activo."
                     } else {
@@ -930,8 +958,8 @@ private fun LiveSessionContent(
                     }
                 }
                 VoiceCommand.ExtendRest -> {
-                    val conDescanso = sessionExercises.firstOrNull { it.id == activo?.id && it.descansoHastaMillis != null }
-                        ?: sessionExercises.firstOrNull { it.descansoHastaMillis != null }
+                    val conDescanso = sessionExercises.firstOrNull { it.id == activo?.id && it.descansoInicioMillis != null }
+                        ?: sessionExercises.firstOrNull { it.descansoInicioMillis != null }
                     if (conDescanso == null) {
                         mensajes += "No hay descanso activo."
                     } else {
@@ -1055,6 +1083,44 @@ private fun LiveSessionContent(
             )
         }
 
+        val minutosTranscurridos = ((now - session.inicioMillis).coerceAtLeast(0L) / 60_000L).toInt()
+        if (minutosTranscurridos > promedioMinutos) {
+            item {
+                val shape = RoundedCornerShape(14.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(Danger.copy(alpha = 0.12f))
+                        .border(1.dp, Danger.copy(alpha = 0.55f), shape)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = Danger,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            "¿Sigues entrenando?",
+                            color = Danger,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "Llevas $minutosTranscurridos min, más que tu promedio ($promedioMinutos min). Finaliza la sesión si ya acabaste para no registrar tiempo de más.",
+                            color = TrenoText,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                }
+            }
+        }
+
         if (sessionExercises.isEmpty()) {
             item {
                 val shape = RoundedCornerShape(16.dp)
@@ -1094,7 +1160,6 @@ private fun LiveSessionContent(
                     onOpenNotes = { notesExercise = sessionExercise },
                     onOpenRest = { restExercise = sessionExercise },
                     onExtendRest = { onExtendRest(sessionExercise.id) },
-                    onSkipRest = { onSkipRest(sessionExercise.id) },
                     onRegisterSet = { input ->
                         onRegisterSet(sessionExercise.id, input)
                         // En cardio, tras registrar un tramo se limpia el tiempo para escribir
@@ -1269,8 +1334,8 @@ private fun LiveSessionContent(
             sets = activeSets,
             exercisesCount = totalEjercicios,
             unit = weightUnit,
-            onConfirm = { notas ->
-                onFinishSession(session.id, notas)
+            onConfirm = { completada, motivo, sensacion ->
+                onFinishSession(session.id, completada, motivo, sensacion)
                 showFinish = false
             },
             onDiscardRequest = {
@@ -1463,7 +1528,6 @@ private fun SessionExerciseCard(
     onOpenNotes: () -> Unit,
     onOpenRest: () -> Unit,
     onExtendRest: () -> Unit,
-    onSkipRest: () -> Unit,
     onRegisterSet: (SetInput) -> Unit,
     onEditSet: (SetEntryEntity) -> Unit,
     onRemove: () -> Unit,
@@ -1642,12 +1706,12 @@ private fun SessionExerciseCard(
                 }
             }
 
-            if (sessionExercise.descansoHastaMillis != null) {
+            val descansoInicio = sessionExercise.descansoInicioMillis
+            if (descansoInicio != null) {
                 RestTimerBar(
-                    remaining = restRemainingSeconds(sessionExercise.descansoHastaMillis, nowMillis),
-                    total = sessionExercise.descansoSegundos,
+                    elapsedSeconds = restElapsedSeconds(descansoInicio, nowMillis),
+                    targetSeconds = sessionExercise.descansoSegundos,
                     onExtend = onExtendRest,
-                    onSkip = onSkipRest,
                 )
             }
 
@@ -1929,21 +1993,25 @@ private fun SessionExerciseCard(
 
 @Composable
 private fun RestTimerBar(
-    remaining: Int,
-    total: Int,
+    elapsedSeconds: Int,
+    targetSeconds: Int,
     onExtend: () -> Unit,
-    onSkip: () -> Unit,
 ) {
-    val terminado = remaining <= 0
-    val accent = if (terminado) Good else Amber
+    val excedido = elapsedSeconds > targetSeconds
+    val objetivoAlcanzado = !excedido && elapsedSeconds >= targetSeconds
+    val accent = when {
+        excedido -> Danger
+        objetivoAlcanzado -> Good
+        else -> Amber
+    }
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 10.dp)
             .clip(shape)
-            .background(accent.copy(alpha = 0.10f))
-            .border(1.dp, accent.copy(alpha = 0.35f), shape)
+            .background(accent.copy(alpha = if (excedido) 0.16f else 0.10f))
+            .border(1.dp, accent.copy(alpha = if (excedido) 0.70f else 0.35f), shape)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1954,53 +2022,53 @@ private fun RestTimerBar(
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
+            val texto = when {
+                excedido -> "Descanso excedido · ${formatCronometro(elapsedSeconds)} " +
+                    "(+${formatCronometro(elapsedSeconds - targetSeconds)})"
+                objetivoAlcanzado -> "Descanso completo · ${formatCronometro(elapsedSeconds)} · ya puedes seguir"
+                else -> "Descanso ${formatCronometro(elapsedSeconds)} / ${formatCronometro(targetSeconds)}"
+            }
             Text(
-                text = if (terminado) "Descanso terminado" else "Descanso ${formatRest(remaining)}",
+                text = texto,
                 color = accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            if (!terminado) {
-                TextButton(
-                    onClick = onExtend,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                ) {
-                    Text("+15 s", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
             TextButton(
-                onClick = onSkip,
+                onClick = onExtend,
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
             ) {
-                Text(
-                    if (terminado) "Cerrar" else "Saltar",
-                    color = TrenoMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                Text("+15 s", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(TrenoSurface3),
+        ) {
+            val fraccion = if (targetSeconds <= 0) 1f else (elapsedSeconds.toFloat() / targetSeconds).coerceIn(0f, 1f)
+            if (fraccion > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraccion)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accent),
                 )
             }
         }
-        if (!terminado) {
+        if (excedido) {
             Spacer(Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(TrenoSurface3),
-            ) {
-                val fraccion = if (total <= 0) 0f else (remaining.toFloat() / total).coerceIn(0f, 1f)
-                if (fraccion > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraccion)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Amber),
-                    )
-                }
-            }
+            Text(
+                "Marca la siguiente serie para cerrar el descanso; el exceso quedará en tus estadísticas.",
+                color = Danger,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
         }
     }
 }
@@ -2063,6 +2131,23 @@ private fun SessionSetRow(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
+        }
+        if (set.descansoExcedidoSegundos > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Danger.copy(alpha = 0.16f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    "DESC. +${formatCronometro(set.descansoExcedidoSegundos)}",
+                    color = Danger,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.3.sp,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
         }
         if (set.calentamiento) {
             Box(
@@ -2343,19 +2428,30 @@ private fun AddSessionExerciseDialog(
     )
 }
 
+private fun sensacionColor(sensacion: SensacionEntrenamiento): Color = when (sensacion) {
+    SensacionEntrenamiento.EXCELENTE -> Good
+    SensacionEntrenamiento.BIEN -> BrandGreen
+    SensacionEntrenamiento.MEDIO -> Amber
+    SensacionEntrenamiento.MAL -> Color(0xFFFF8A3D)
+    SensacionEntrenamiento.FATAL -> Danger
+}
+
 @Composable
 private fun FinishSessionDialog(
     session: SessionEntity,
     sets: List<SetEntryEntity>,
     exercisesCount: Int,
     unit: WeightUnit,
-    onConfirm: (String) -> Unit,
+    onConfirm: (Boolean, String, SensacionEntrenamiento?) -> Unit,
     onDiscardRequest: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var notas by remember { mutableStateOf(session.notas) }
+    var completada by remember { mutableStateOf(true) }
+    var motivo by remember { mutableStateOf("") }
+    var sensacion by remember { mutableStateOf<SensacionEntrenamiento?>(null) }
     val now = System.currentTimeMillis()
     val volumen = remember(sets) { sessionVolumeKg(sets) }
+    val puedeFinalizar = completada || motivo.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2386,14 +2482,102 @@ private fun FinishSessionDialog(
                     lineHeight = 17.sp,
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = notas,
-                    onValueChange = { notas = it },
-                    label = { Text("Notas de la sesión (opcional)") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    "¿COMPLETASTE LA SESIÓN?",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(true to "Completada", false to "Incompleta").forEach { (valor, label) ->
+                        val activa = completada == valor
+                        val color = if (valor) Good else Amber
+                        val chipShape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(chipShape)
+                                .background(if (activa) color.copy(alpha = 0.22f) else TrenoSurface2)
+                                .border(1.dp, if (activa) color else TrenoBorder, chipShape)
+                                .clickable { completada = valor }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                color = if (activa) color else TrenoMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                if (!completada) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = motivo,
+                        onValueChange = { motivo = it },
+                        label = { Text("¿Por qué no la completaste? *") },
+                        placeholder = { Text("Falta de tiempo, molestia, fatiga…") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "La actividad física que hiciste se registrará igualmente (series, XP, calorías y racha).",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "¿CÓMO TE SENTISTE CON EL ENTRENAMIENTO?",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    SensacionEntrenamiento.entries.forEach { opcion ->
+                        val activa = sensacion == opcion
+                        val color = sensacionColor(opcion)
+                        val chipShape = RoundedCornerShape(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(chipShape)
+                                .background(if (activa) color.copy(alpha = 0.24f) else TrenoSurface2)
+                                .border(1.dp, if (activa) color else TrenoBorder, chipShape)
+                                .clickable { sensacion = if (activa) null else opcion }
+                                .padding(vertical = 9.dp, horizontal = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                opcion.label,
+                                color = if (activa) color else TrenoText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (sensacion == null) {
+                        "Opcional. Se usa para darte mejores recomendaciones en Progreso."
+                    } else {
+                        recomendacionPorSensacion(sensacion!!)
+                    },
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(4.dp))
                 TextButton(
                     onClick = onDiscardRequest,
                     contentPadding = PaddingValues(0.dp),
@@ -2403,8 +2587,15 @@ private fun FinishSessionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(notas) }) {
-                Text("Finalizar", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+            TextButton(
+                onClick = { onConfirm(completada, motivo.trim(), sensacion) },
+                enabled = puedeFinalizar,
+            ) {
+                Text(
+                    "Finalizar",
+                    color = if (puedeFinalizar) BrandGreen else TrenoMuted,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         },
         dismissButton = {

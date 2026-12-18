@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
@@ -47,12 +49,16 @@ import com.treno.app.data.progress.epochDayOfMillis
 import com.treno.app.data.progress.formatShortDate
 import com.treno.app.data.progress.formatTime
 import com.treno.app.data.progress.recentDateLabel
+import com.treno.app.data.session.formatCronometro
 import com.treno.app.data.session.formatElapsed
+import com.treno.app.data.session.formatDuracion
 import com.treno.app.data.session.formatVolume
+import com.treno.app.data.session.formatCronometro
 import com.treno.app.data.session.formatWeight
 import com.treno.app.data.session.isTimeBased
 import com.treno.app.data.session.resumenTimeBased
 import com.treno.app.data.session.sessionVolumeKg
+import com.treno.app.data.progress.sessionRestOvertimeSeconds
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
@@ -65,6 +71,14 @@ import com.treno.app.ui.theme.TrenoText
 import com.treno.app.ui.theme.TrenoSurface3
 import java.time.LocalDate
 import java.util.Locale
+
+private fun feelingColor(sensacion: SensacionEntrenamiento): Color = when (sensacion) {
+    SensacionEntrenamiento.EXCELENTE -> Good
+    SensacionEntrenamiento.BIEN -> BrandGreen
+    SensacionEntrenamiento.MEDIO -> Amber
+    SensacionEntrenamiento.MAL -> Color(0xFFFF8A3D)
+    SensacionEntrenamiento.FATAL -> Danger
+}
 
 private data class DetailExercise(
     val nombre: String,
@@ -97,6 +111,7 @@ fun SessionDetailDialog(
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
     val tipos = session.tipos.ifEmpty { listOf(session.tipo) }
     val volumen = remember(sets) { sessionVolumeKg(sets) }
+    val descansoExcedido = remember(sets) { sessionRestOvertimeSeconds(sets) }
     val setsPorOrden = remember(sets) { sets.groupBy { it.orden } }
     val detalle = remember(sessionExercises, sets, tipos) {
         val ejercicios = sessionExercises.sortedBy { it.orden }
@@ -189,6 +204,24 @@ fun SessionDetailDialog(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
+                if (!session.completada) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (session.motivoIncompleta.isBlank()) "Incompleta" else "Incompleta · ${session.motivoIncompleta}",
+                        color = Amber,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                session.sensacion?.let { sensacion ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Se sintió: ${sensacion.label}",
+                        color = feelingColor(sensacion),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         },
         text = {
@@ -202,6 +235,23 @@ fun SessionDetailDialog(
                     DetailStat("Duración", formatElapsed(session.inicioMillis, fin), Modifier.weight(1f))
                     DetailStat("Series", sets.size.toString(), Modifier.weight(1f))
                     DetailStat("Volumen", "${formatVolume(volumen, unit)} ${unit.label}", Modifier.weight(1f))
+                }
+                if (descansoExcedido > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    val shape = RoundedCornerShape(10.dp)
+                    Text(
+                        text = "Descanso excedido: ${formatDuracion(descansoExcedido)} · afecta a la densidad del entrenamiento.",
+                        color = Danger,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(Danger.copy(alpha = 0.10f))
+                            .border(1.dp, Danger.copy(alpha = 0.40f), shape)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
                 }
                 if (session.notas.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
@@ -381,6 +431,23 @@ private fun DetailExerciseBlock(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
+                        if (set.descansoExcedidoSegundos > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Danger.copy(alpha = 0.16f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    "DESC. +${formatCronometro(set.descansoExcedidoSegundos)}",
+                                    color = Danger,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.3.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(5.dp))
+                        }
                         if (set.calentamiento) {
                             Box(
                                 modifier = Modifier

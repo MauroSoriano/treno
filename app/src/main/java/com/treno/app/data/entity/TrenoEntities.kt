@@ -10,6 +10,7 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.IntensidadCardio
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
@@ -186,7 +187,13 @@ data class SessionEntity(
     val tipos: List<WorkoutType> = emptyList(),
     val planDayId: Long? = null,
     val notas: String = "",
+    /** true = sesión completada tal como estaba prevista; false = terminada incompleta. */
     val completada: Boolean = true,
+    /** Motivo indicado por el usuario cuando la sesión se termina incompleta. */
+    @ColumnInfo(defaultValue = "''")
+    val motivoIncompleta: String = "",
+    /** Cómo se sintió el usuario con el entrenamiento (opcional). */
+    val sensacion: SensacionEntrenamiento? = null,
 )
 
 /**
@@ -217,6 +224,8 @@ data class SessionExerciseEntity(
     val notas: String = "",
     val descansoSegundos: Int = 90,
     val descansoHastaMillis: Long? = null,
+    /** Inicio del descanso actual (cuenta ascendente desde 0); null si no hay descanso activo. */
+    val descansoInicioMillis: Long? = null,
     /** Copia del tipo de registro del ejercicio para que el historial no cambie si se edita. */
     @ColumnInfo(defaultValue = "'REPETICIONES'")
     val tipoRegistro: TipoRegistro = defaultTipoRegistro(tipo, nombre),
@@ -257,6 +266,9 @@ data class SetEntryEntity(
     val intensidad: IntensidadCardio? = null,
     /** Duración exacta en segundos de series por tiempo (cronómetro o minutos × 60). */
     val duracionSegundos: Int? = null,
+    /** Segundos que el descanso posterior a esta serie superó el objetivo (0 si no se pasó). */
+    @ColumnInfo(defaultValue = "0")
+    val descansoExcedidoSegundos: Int = 0,
 )
 
 /** Plan estándar: rutina base persistente que se puede editar y aplicar a cualquier semana. */

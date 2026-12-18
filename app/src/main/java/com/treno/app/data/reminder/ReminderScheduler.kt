@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -41,10 +42,15 @@ object ReminderScheduler {
     const val CHANNEL_REST = "descanso_terminado"
     const val CHANNEL_WEEKLY = "resumen_semanal"
     const val CHANNEL_PRS = "records"
+    const val CHANNEL_WORKOUT = "entrenamiento"
+    const val CHANNEL_WORKOUT_ALERT = "entrenamiento_aviso"
     const val DAILY_NOTIFICATION_ID = 2001
     const val REST_NOTIFICATION_ID = 2002
     const val WEEKLY_NOTIFICATION_ID = 2003
     const val PR_NOTIFICATION_ID = 2004
+    const val SESSION_NOTIFICATION_ID = 2005
+    const val SESSION_OVERTIME_NOTIFICATION_ID = 2006
+    private const val REQUEST_CODE_FINISH = 4103
 
     /** Sincroniza preferencias del recordatorio con la alarma programada. */
     fun sync(context: Context, activo: Boolean, hora: Int, minuto: Int) {
@@ -181,10 +187,125 @@ object ReminderScheduler {
         ).apply {
             description = "Aviso al terminar una sesión cuando superas un récord."
         }
+        val entrenamiento = NotificationChannel(
+            CHANNEL_WORKOUT,
+            "Entrenamiento en curso",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Muestra el tiempo que llevas entrenando mientras hay una sesión activa."
+            setShowBadge(false)
+        }
+        val avisoEntrenamiento = NotificationChannel(
+            CHANNEL_WORKOUT_ALERT,
+            "Aviso de sesión larga",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Avisa si la sesión supera tu tiempo promedio para que no olvides finalizarla."
+            enableVibration(true)
+        }
         manager.createNotificationChannel(diario)
         manager.createNotificationChannel(descanso)
         manager.createNotificationChannel(semanal)
         manager.createNotificationChannel(records)
+        manager.createNotificationChannel(entrenamiento)
+        manager.createNotificationChannel(avisoEntrenamiento)
+    }
+
+    // ---- Notificación de sesión en curso ----
+
+    /** Abre la app ejecutando la orden de finalizar (muestra el resumen para confirmar). */
+    private fun finishWorkoutIntent(context: Context): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("treno://entrenar?comando=finalizar%20entrenamiento")).apply {
+            setPackage(context.packageName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_FINISH,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /**
+     * Notificación persistente y silenciosa de sesión activa. Muestra el tiempo transcurrido
+     * con el cronómetro del sistema (desde [inicioMillis]) y un botón «Finalizar». Si la
+     * sesión ya superó el tiempo promedio ([overtime]) se muestra en rojo con aviso.
+     */
+    fun showWorkoutOngoing(
+        context: Context,
+        titulo: String,
+        inicioMillis: Long,
+        overtime: Boolean,
+        averageMinutes: Int,
+    ) {
+        ensureChannels(context)
+        if (!canNotify(context)) return
+        val texto = if (overtime) {
+            "¿Sigues entrenando? Superaste tu tiempo promedio ($averageMinutes min). Toca Finalizar."
+        } else {
+            "Tiempo de entrenamiento en curso · toca para volver"
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_WORKOUT)
+            .setSmallIcon(R.drawable.ic_stat_treno)
+            .setContentTitle(titulo)
+            .setContentText(texto)
+            .setColor(if (overtime) 0xFFE5484D.toInt() else 0xFFB7E07A.toInt())
+            .setUsesChronometer(true)
+            .setWhen(inicioMillis)
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setContentIntent(openAppIntent(context))
+            .addAction(0, "Finalizar", finishWorkoutIntent(context))
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(SESSION_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Sin permiso de notificaciones no se muestra.
+        }
+    }
+
+    /** Aviso puntual cuando la sesión activa supera el tiempo promedio habitual del usuario. */
+    fun showWorkoutOvertimeAlert(
+        context: Context,
+        titulo: String,
+        elapsedMinutes: Int,
+        averageMinutes: Int,
+    ) {
+        ensureChannels(context)
+        if (!canNotify(context)) return
+        val texto = "Llevas $elapsedMinutes min entrenando y tu promedio es $averageMinutes min. " +
+            "Finaliza la sesión si ya terminaste para no registrar tiempo de más."
+        val notification = NotificationCompat.Builder(context, CHANNEL_WORKOUT_ALERT)
+            .setSmallIcon(R.drawable.ic_stat_treno)
+            .setContentTitle("¿Sigues entrenando?")
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setColor(0xFFE5484D.toInt())
+            .setContentIntent(openAppIntent(context))
+            .addAction(0, "Finalizar", finishWorkoutIntent(context))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(SESSION_OVERTIME_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Sin permiso de notificaciones no se muestra.
+        }
+    }
+
+    /** Quita la notificación de sesión en curso (al terminar, descartar o borrar la sesión). */
+    fun cancelWorkoutNotifications(context: Context) {
+        try {
+            NotificationManagerCompat.from(context).cancel(SESSION_NOTIFICATION_ID)
+            NotificationManagerCompat.from(context).cancel(SESSION_OVERTIME_NOTIFICATION_ID)
+        } catch (_: SecurityException) {
+            // Nada que cancelar.
+        }
     }
 
     /** Notificación de nuevo récord al finalizar una sesión. */

@@ -4,6 +4,7 @@ import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.model.Pillar
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
@@ -488,6 +489,74 @@ fun exerciseRecords(
 
 fun isTimeBasedExercise(sessionExercise: SessionExerciseEntity?): Boolean =
     sessionExercise?.tipoRegistro == TipoRegistro.TIEMPO
+
+// ---- Descansos: exceso sobre el objetivo y valoración de la sesión ----
+
+/** Segundos de descanso excedido acumulados en las series de una sesión. */
+fun sessionRestOvertimeSeconds(sets: List<SetEntryEntity>): Int =
+    sets.sumOf { it.descansoExcedidoSegundos.coerceAtLeast(0) }
+
+/** Estadísticas de descansos excedidos: esta semana (lunes = mondayEpochDay) y todo el historial. */
+data class RestOvertimeStats(
+    val weekSeconds: Int,
+    val totalSeconds: Int,
+    val setsOver: Int,
+    val sessionsOver: Int,
+)
+
+/**
+ * Reúne los segundos de descanso excedido anotados en las series de sesiones terminadas.
+ * [weekSeconds] cuenta solo la semana indicada; el resto es histórico.
+ */
+fun restOvertimeStats(
+    sets: List<SetEntryEntity>,
+    sessions: List<SessionEntity>,
+    mondayEpochDay: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): RestOvertimeStats {
+    val terminadas = sessions.filter { it.finMillis != null }.associateBy { it.id }
+    if (terminadas.isEmpty()) return RestOvertimeStats(0, 0, 0, 0)
+    val domingo = mondayEpochDay + 6
+    var semana = 0
+    var total = 0
+    val series = HashSet<Long>()
+    val sesiones = HashSet<Long>()
+    sets.forEach { set ->
+        val excedido = set.descansoExcedidoSegundos.coerceAtLeast(0)
+        if (excedido <= 0) return@forEach
+        val sesion = terminadas[set.sessionId] ?: return@forEach
+        total += excedido
+        series += set.id
+        sesiones += set.sessionId
+        val dia = epochDayOfMillis(sesion.inicioMillis, zone)
+        if (dia in mondayEpochDay..domingo) semana += excedido
+    }
+    return RestOvertimeStats(
+        weekSeconds = semana,
+        totalSeconds = total,
+        setsOver = series.size,
+        sessionsOver = sesiones.size,
+    )
+}
+
+/** Recomendación orientativa según cómo se sintió el usuario en la última sesión valorada. */
+fun recomendacionPorSensacion(sensacion: SensacionEntrenamiento): String = when (sensacion) {
+    SensacionEntrenamiento.EXCELENTE ->
+        "Te sentiste excelente: es buen momento para subir un poco las cargas o añadir una serie."
+    SensacionEntrenamiento.BIEN ->
+        "Buenas sensaciones: mantén el plan y busca pequeñas mejoras (peso o repeticiones)."
+    SensacionEntrenamiento.MEDIO ->
+        "Sensación regular: ajusta las cargas y respeta el descanso entre series."
+    SensacionEntrenamiento.MAL ->
+        "Te sentiste mal: baja la intensidad y prioriza dormir y comer bien antes de la próxima."
+    SensacionEntrenamiento.FATAL ->
+        "Sesión fatal: descansa o haz una sesión suave; no fuerces cargas hasta recuperarte."
+}
+
+/** Última sesión terminada que tiene valoración de sensación (o null si no hay). */
+fun latestRatedSession(sessions: List<SessionEntity>): SessionEntity? =
+    sessions.filter { it.finMillis != null && it.sensacion != null }
+        .maxByOrNull { it.inicioMillis }
 
 // ---- Extras de progreso: volumen por grupo muscular, esfuerzo por sesión y nuevos récords ----
 

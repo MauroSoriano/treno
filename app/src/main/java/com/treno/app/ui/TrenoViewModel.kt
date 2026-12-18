@@ -21,6 +21,7 @@ import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.model.ExerciseDraft
+import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
@@ -408,9 +409,14 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.skipRest(sessionExerciseId) }
     }
 
-    fun finishSession(sessionId: Long, notas: String = "") {
+    fun finishSession(
+        sessionId: Long,
+        completada: Boolean = true,
+        motivoIncompleta: String = "",
+        sensacion: SensacionEntrenamiento? = null,
+    ) {
         viewModelScope.launch {
-            repository.finishSession(sessionId, notas)
+            repository.finishSession(sessionId, completada, motivoIncompleta, sensacion)
             // Aviso de nuevos récords conseguidos en esta sesión (si hay permiso de notificaciones).
             runCatching {
                 val prs = repository.newPrsForSession(sessionId)

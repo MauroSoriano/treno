@@ -60,6 +60,12 @@ fun averageSessionMinutes(sessions: List<SessionEntity>): Int? {
     return (total.toDouble() / terminadas.size).roundToInt()
 }
 
+/** Minutos de referencia para avisar de una sesión que se alarga: media del usuario o 90. */
+const val DEFAULT_AVERAGE_SESSION_MINUTES = 90
+
+fun averageSessionMinutesOrFallback(sessions: List<SessionEntity>): Int =
+    (averageSessionMinutes(sessions) ?: DEFAULT_AVERAGE_SESSION_MINUTES).coerceAtLeast(10)
+
 /** Calorías activas estimadas de una sesión terminada. */
 fun sessionActiveCalories(session: SessionEntity, pesoKg: Double): Int {
     if (session.finMillis == null) return 0
