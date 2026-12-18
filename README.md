@@ -6,7 +6,7 @@ Treno es una app de fitness para Android con estética oscura inspirada en GTA V
 
 - **Versión:** 1.0.0 · Android 8 o superior
 - **Idioma:** español · **Peso:** kg o lb, con conversión automática
-- **Privacidad:** funciona sin conexión y sin registrarte en ningún sitio
+- **Privacidad:** sin cuentas ni registro; casi todo funciona sin conexión y la búsqueda de alimentos consulta Open Food Facts sin enviar datos personales
 
 ---
 
@@ -49,7 +49,9 @@ Se abre desde tu avatar en Inicio. Puedes cambiar tu **foto de perfil**, tu nomb
 - **Asistente de Google:** atajo en el launcher, deep links y acciones para iniciar el entrenamiento o dar órdenes de sesión cuando la app está registrada en Play.
 
 ### Nutrición
-La pestaña está reservada y muy pronto incluirá el registro de comidas por voz o texto con porciones, calorías y macros, racha, recomendaciones según tu objetivo y planes de comida.
+Ya puedes completar tu perfil de nutrición (país, objetivo, ritmo, comidas al día, actividad, restricciones y alimentos que no te gustan) y ver tu objetivo diario estimado de calorías, macros y fibra. El **buscador de alimentos** combina una biblioteca local de platos típicos de Colombia, México y España y básicos con resultados de **Open Food Facts**, priorizando los de tu país, y guarda lo consultado en el teléfono para buscar sin conexión.
+
+Muy pronto: registro de comidas por voz o texto con porciones, diario de calorías y macros, racha, recomendaciones, planes de comida y recetas.
 
 ---
 
@@ -59,7 +61,7 @@ La pestaña está reservada y muy pronto incluirá el registro de comidas por vo
 - **3 pilares y 4 niveles:** se sube con 1.500, 4.000 y 9.000 XP acumulados. Una serie de fuerza da entre **10 y 32 XP**; el cardio suma **5 XP/min**; la movilidad, las planchas y el enfoque **8 XP/min**.
 - **Racha justa:** los días de descanso y los imprevistos no cuentan como fallo; una semana cubierta por un evento es neutra.
 - **Fórmulas abiertas y explicables:** 1RM con **Epley**, grasa con **US Navy** (y Deurenberg como respaldo), metabolismo basal con **Mifflin-St Jeor**, calorías activas con **MET** y referencias de la **OMS** para fuerza y cardio.
-- **Tus datos no salen del teléfono:** no hay cuentas, servidores, analítica ni publicidad. Puedes exportar tu historial en un archivo JSON o CSV y guardarlo donde quieras.
+- **Tus datos no salen del teléfono:** no hay cuentas, servidores propios, analítica ni publicidad. Puedes exportar tu historial en un archivo JSON o CSV y guardarlo donde quieras.
 - **Actualizar la app nunca borra tus registros:** tus planes, sesiones, mediciones y récords se conservan versión tras versión.
 
 ---
@@ -67,7 +69,7 @@ La pestaña está reservada y muy pronto incluirá el registro de comidas por vo
 ## Privacidad y tus datos
 
 - Todo se guarda **solo en tu dispositivo**, dentro del almacenamiento privado de la app.
-- La app **no pide permiso de Internet** para funcionar.
+- La única conexión a Internet es la **búsqueda de alimentos** en Nutrición: se envía solo el texto buscado a **Open Food Facts** (datos abiertos), sin datos personales ni identificadores. Tu país se usa en el teléfono para priorizar resultados. Lo consultado queda en caché local.
 - Puedes hacer copias completas (JSON), exportar tu historial (CSV), restaurar una copia local diaria de los últimos 7 días y borrar todos tus datos desde Perfil.
 - El repositorio de GitHub solo contiene el código: nunca tus datos.
 - Más detalles en [la política de privacidad](docs/PRIVACIDAD.md).

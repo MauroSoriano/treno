@@ -79,6 +79,14 @@ enum class NivelActividad(val label: String, val descripcion: String, val factor
     ALTO("Alto", "Trabajo físico o mucho movimiento diario", 1.725),
 }
 
+/** Origen de un alimento de la biblioteca de nutrición. */
+enum class FuenteAlimento(val label: String) {
+    LOCAL("Local"),
+    OPEN_FOOD_FACTS("Open Food Facts"),
+    USUARIO("Propio"),
+    RECETA("Receta"),
+}
+
 /** Restricciones y alergias alimentarias que se aplican a recomendaciones y planes. */
 enum class RestriccionNutricion(val label: String) {
     VEGETARIANO("Vegetariano"),

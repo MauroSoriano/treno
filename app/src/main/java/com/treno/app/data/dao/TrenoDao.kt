@@ -10,6 +10,7 @@ import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -60,6 +61,22 @@ interface TrenoDao {
 
     @Query("DELETE FROM body_entries")
     suspend fun deleteAllBodyEntries()
+
+    // Alimentos de nutrición (tabla local curada + caché Open Food Facts + alimentos propios)
+    @Query("SELECT * FROM food_items ORDER BY nombre")
+    suspend fun allFoodItems(): List<FoodItemEntity>
+
+    @Query("SELECT COUNT(*) FROM food_items")
+    suspend fun foodItemCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFoodItems(items: List<FoodItemEntity>)
+
+    @Upsert
+    suspend fun upsertFoodItem(item: FoodItemEntity): Long
+
+    @Query("DELETE FROM food_items")
+    suspend fun deleteAllFoodItems()
 
     // Ejercicios
     @Query("SELECT * FROM exercises ORDER BY orden, nombre")

@@ -9,6 +9,7 @@ import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -22,6 +23,7 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
+import com.treno.app.data.model.FuenteAlimento
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
 import com.treno.app.data.model.RestriccionNutricion
@@ -31,6 +33,12 @@ import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
+import com.treno.app.data.nutrition.FoodDataSource
+import com.treno.app.data.nutrition.FoodSearchResult
+import com.treno.app.data.nutrition.OpenFoodFactsSource
+import com.treno.app.data.nutrition.normalizarAlimento
+import com.treno.app.data.nutrition.rankFoods
+import com.treno.app.data.seed.FoodSeed
 import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.restOvertimeSeconds
 import kotlin.math.ceil
@@ -60,7 +68,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 /** Capa única de acceso a datos locales: la UI no habla directamente con Room. */
-class TrenoRepository(private val database: TrenoDatabase) {
+class TrenoRepository(
+    private val database: TrenoDatabase,
+    private val foodRemote: FoodDataSource = OpenFoodFactsSource(),
+) {
     private val dao = database.dao()
 
     val profile: Flow<ProfileEntity?> = dao.observeProfile()
@@ -75,9 +86,80 @@ class TrenoRepository(private val database: TrenoDatabase) {
     val dayPresets: Flow<List<DayPresetEntity>> = dao.observeDayPresets()
     val bodyEntries: Flow<List<BodyEntryEntity>> = dao.observeBodyEntries()
 
-    suspend fun initialize() = dao.ensureSeed()
+    suspend fun initialize() = database.withTransaction {
+        dao.ensureSeed()
+        ensureFoodSeed()
+    }
 
     suspend fun allExercises(): List<ExerciseEntity> = dao.exercises()
+
+    private suspend fun ensureFoodSeed() {
+        if (dao.foodItemCount() == 0) dao.insertFoodItems(FoodSeed.seedList())
+    }
+
+    /**
+     * Busca alimentos en la biblioteca local/caché y, si hay red, en Open Food Facts
+     * (filtrando por el país del perfil y con reintento mundial). Los resultados remotos
+     * se guardan en la caché local para futuras búsquedas sin conexión.
+     */
+    suspend fun searchFoods(
+        query: String,
+        pais: String?,
+        useNetwork: Boolean = true,
+    ): FoodSearchResult = withContext(Dispatchers.IO) {
+        val texto = query.trim()
+        if (texto.isBlank()) return@withContext FoodSearchResult()
+        val cacheados = dao.allFoodItems()
+        var remotos = emptyList<FoodItemEntity>()
+        var errorRed: Throwable? = null
+        var exitoRed = false
+        if (useNetwork && texto.length >= 2) {
+            try {
+                remotos = foodRemote.search(texto, pais, limit = 20)
+                exitoRed = true
+            } catch (e: Exception) {
+                errorRed = e
+            }
+        }
+        val biblioteca = cacheados.toMutableList()
+        remotos.forEach { remoto ->
+            val existente = biblioteca.firstOrNull { actual ->
+                (!actual.codigoBarras.isNullOrBlank() && actual.codigoBarras == remoto.codigoBarras) ||
+                    (actual.fuente == FuenteAlimento.OPEN_FOOD_FACTS &&
+                        remoto.fuente == FuenteAlimento.OPEN_FOOD_FACTS &&
+                        actual.nombreNormalizado == remoto.nombreNormalizado &&
+                        actual.pais == remoto.pais)
+            }
+            if (existente != null) {
+                val actualizado = remoto.copy(
+                    id = existente.id,
+                    esFavorito = existente.esFavorito,
+                    vecesUsado = existente.vecesUsado,
+                    ultimoUsoMillis = existente.ultimoUsoMillis,
+                )
+                dao.upsertFoodItem(actualizado)
+                biblioteca[biblioteca.indexOf(existente)] = actualizado
+            } else {
+                val id = dao.upsertFoodItem(remoto)
+                biblioteca += remoto.copy(id = id)
+            }
+        }
+        val ordenados = rankFoods(biblioteca, texto, pais)
+        val aviso = when {
+            ordenados.isNotEmpty() && errorRed != null && !exitoRed ->
+                "Sin conexión con Open Food Facts: se muestran resultados guardados en el teléfono."
+            ordenados.isEmpty() && errorRed != null ->
+                "No se pudo conectar con Open Food Facts y no hay resultados guardados para «$texto»."
+            ordenados.isEmpty() && exitoRed ->
+                "Sin resultados para «$texto». Prueba con otro nombre o revisa tu país en Perfil."
+            else -> null
+        }
+        FoodSearchResult(
+            items = ordenados,
+            fromNetwork = remotos.isNotEmpty(),
+            aviso = aviso,
+        )
+    }
 
     // Biblioteca de ejercicios
     suspend fun addCustomExercise(draft: ExerciseDraft): ExerciseSaveResult {
@@ -911,6 +993,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
         sessionExercises = dao.allSessionExercises(),
         sets = dao.allSets(),
         bodyEntries = dao.allBodyEntries(),
+        foodItems = dao.allFoodItems(),
     )
 
     suspend fun exportBackupJson(): String = BackupCodec.encode(exportBackupData())
@@ -938,14 +1021,17 @@ class TrenoRepository(private val database: TrenoDatabase) {
         if (data.sessionExercises.isNotEmpty()) dao.insertSessionExercisesRaw(data.sessionExercises)
         if (data.sets.isNotEmpty()) dao.insertSets(data.sets)
         if (data.bodyEntries.isNotEmpty()) dao.insertBodyEntriesRaw(data.bodyEntries)
+        if (data.foodItems.isNotEmpty()) dao.insertFoodItems(data.foodItems)
         data.profile?.let { dao.insertProfiles(listOf(it)) }
         dao.ensureSeed()
+        ensureFoodSeed()
     }
 
     /** Borra todos los datos del usuario y deja la app como recién instalada (con el catálogo base). */
     suspend fun deleteAllData() = database.withTransaction {
         deleteAllTables()
         dao.ensureSeed()
+        ensureFoodSeed()
     }
 
     private suspend fun deleteAllTables() {
@@ -962,6 +1048,7 @@ class TrenoRepository(private val database: TrenoDatabase) {
         dao.deleteAllStandardPlans()
         dao.deleteAllExercises()
         dao.deleteAllProfiles()
+        dao.deleteAllFoodItems()
     }
 
     /** Escribe la copia local automática del día (una por día) en el almacenamiento interno. */

@@ -4,6 +4,7 @@ import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -17,6 +18,7 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.FuenteAlimento
 import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
@@ -50,10 +52,11 @@ data class BackupData(
     val sessionExercises: List<SessionExerciseEntity> = emptyList(),
     val sets: List<SetEntryEntity> = emptyList(),
     val bodyEntries: List<BodyEntryEntity> = emptyList(),
+    val foodItems: List<FoodItemEntity> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = profile == null && exercises.isEmpty() && planDays.isEmpty() &&
-            sessions.isEmpty() && sets.isEmpty()
+            sessions.isEmpty() && sets.isEmpty() && foodItems.isEmpty()
 }
 
 /**
@@ -84,8 +87,57 @@ object BackupCodec {
         root.put("sessionExercises", JSONArray().apply { data.sessionExercises.forEach { put(encodeSessionExercise(it)) } })
         root.put("sets", JSONArray().apply { data.sets.forEach { put(encodeSet(it)) } })
         root.put("bodyEntries", JSONArray().apply { data.bodyEntries.forEach { put(encodeBodyEntry(it)) } })
+        root.put("foodItems", JSONArray().apply { data.foodItems.forEach { put(encodeFoodItem(it)) } })
         return root.toString(2)
     }
+
+    private fun encodeFoodItem(f: FoodItemEntity) = JSONObject().apply {
+        put("id", f.id)
+        put("nombre", f.nombre)
+        put("nombreNormalizado", f.nombreNormalizado)
+        put("pais", f.pais ?: JSONObject.NULL)
+        put("fuente", f.fuente.name)
+        put("codigoBarras", f.codigoBarras ?: JSONObject.NULL)
+        put("porcionBaseGramos", f.porcionBaseGramos)
+        put("kcal100", f.kcal100)
+        put("prote100", f.prote100)
+        put("carb100", f.carb100)
+        put("grasa100", f.grasa100)
+        put("fibra100", f.fibra100)
+        putNullable("azucares100", f.azucares100)
+        putNullable("sodio100Mg", f.sodio100Mg)
+        put("unidadHabitual", f.unidadHabitual ?: JSONObject.NULL)
+        putNullable("gramosPorUnidad", f.gramosPorUnidad)
+        put("imagenUrl", f.imagenUrl ?: JSONObject.NULL)
+        put("esFavorito", f.esFavorito)
+        put("vecesUsado", f.vecesUsado)
+        put("ultimoUsoMillis", f.ultimoUsoMillis ?: JSONObject.NULL)
+        put("actualizadoMillis", f.actualizadoMillis)
+    }
+
+    private fun decodeFoodItem(o: JSONObject) = FoodItemEntity(
+        id = o.optLong("id", 0),
+        nombre = o.optString("nombre", "Alimento"),
+        nombreNormalizado = o.optString("nombreNormalizado", ""),
+        pais = if (o.isNull("pais")) null else o.optString("pais", "").ifBlank { null },
+        fuente = o.enumOr("fuente", FuenteAlimento.LOCAL),
+        codigoBarras = if (o.isNull("codigoBarras")) null else o.optString("codigoBarras", "").ifBlank { null },
+        porcionBaseGramos = o.optDouble("porcionBaseGramos", 100.0),
+        kcal100 = o.optDouble("kcal100", 0.0),
+        prote100 = o.optDouble("prote100", 0.0),
+        carb100 = o.optDouble("carb100", 0.0),
+        grasa100 = o.optDouble("grasa100", 0.0),
+        fibra100 = o.optDouble("fibra100", 0.0),
+        azucares100 = o.nullableDouble("azucares100"),
+        sodio100Mg = o.nullableDouble("sodio100Mg"),
+        unidadHabitual = if (o.isNull("unidadHabitual")) null else o.optString("unidadHabitual", "").ifBlank { null },
+        gramosPorUnidad = o.nullableDouble("gramosPorUnidad"),
+        imagenUrl = if (o.isNull("imagenUrl")) null else o.optString("imagenUrl", "").ifBlank { null },
+        esFavorito = o.optBoolean("esFavorito", false),
+        vecesUsado = o.optInt("vecesUsado", 0),
+        ultimoUsoMillis = o.nullableLong("ultimoUsoMillis"),
+        actualizadoMillis = o.optLong("actualizadoMillis", 0L),
+    )
 
     private fun encodeBodyEntry(e: BodyEntryEntity) = JSONObject().apply {
         put("id", e.id)
@@ -300,6 +352,7 @@ object BackupCodec {
             sessionExercises = root.objects("sessionExercises").map { decodeSessionExercise(it) },
             sets = root.objects("sets").map { decodeSet(it) },
             bodyEntries = root.objects("bodyEntries").map { decodeBodyEntry(it) },
+            foodItems = root.objects("foodItems").map { decodeFoodItem(it) },
         )
     }.getOrNull()
 

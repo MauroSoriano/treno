@@ -595,6 +595,7 @@ fun TrenoApp(
                     onOpenProfile = {
                         navController.navigate(PERFIL_ROUTE) { launchSingleTop = true }
                     },
+                    onSearchFoods = { query, pais -> viewModel.searchFoods(query, pais) },
                 )
             }
             composable(EJERCICIOS_ROUTE) {

@@ -12,6 +12,7 @@ import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -37,8 +38,9 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         SessionExerciseEntity::class,
         DayPresetEntity::class,
         BodyEntryEntity::class,
+        FoodItemEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -400,6 +402,42 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v18 → v19: biblioteca/caché de alimentos de nutrición (locales, Open Food Facts y propios). */
+        private val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `food_items` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`nombreNormalizado` TEXT NOT NULL, " +
+                        "`pais` TEXT, " +
+                        "`fuente` TEXT NOT NULL, " +
+                        "`codigoBarras` TEXT, " +
+                        "`porcionBaseGramos` REAL NOT NULL, " +
+                        "`kcal100` REAL NOT NULL, " +
+                        "`prote100` REAL NOT NULL, " +
+                        "`carb100` REAL NOT NULL, " +
+                        "`grasa100` REAL NOT NULL, " +
+                        "`fibra100` REAL NOT NULL, " +
+                        "`azucares100` REAL, " +
+                        "`sodio100Mg` REAL, " +
+                        "`unidadHabitual` TEXT, " +
+                        "`gramosPorUnidad` REAL, " +
+                        "`imagenUrl` TEXT, " +
+                        "`esFavorito` INTEGER NOT NULL, " +
+                        "`vecesUsado` INTEGER NOT NULL, " +
+                        "`ultimoUsoMillis` INTEGER, " +
+                        "`actualizadoMillis` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_food_items_nombreNormalizado` ON `food_items` (`nombreNormalizado`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_food_items_codigoBarras` ON `food_items` (`codigoBarras`)"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -411,7 +449,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
-                    MIGRATION_17_18,
+                    MIGRATION_17_18, MIGRATION_18_19,
                 )
                 .build()
                 .also { instance = it }

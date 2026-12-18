@@ -5,6 +5,7 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.FuenteAlimento
 import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
@@ -112,4 +113,10 @@ class TrenoConverters {
     @TypeConverter
     fun textToStringList(value: String): List<String> =
         if (value.isBlank()) emptyList() else value.split("\u001F").map { it.trim() }.filter { it.isNotEmpty() }
+
+    @TypeConverter
+    fun fuenteAlimentoToName(value: FuenteAlimento): String = value.name
+
+    @TypeConverter
+    fun nameToFuenteAlimento(value: String): FuenteAlimento = FuenteAlimento.valueOf(value)
 }

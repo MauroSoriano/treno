@@ -17,7 +17,7 @@ La pestaña **Nutrición** (ya reservada en la barra inferior con su placeholder
 5. Una **racha de nutrición** premia registrar días seguidos (sin castigar por comérselo «mal» ni por no llegar a la meta).
 6. El usuario puede guardar **alimentos propios**, escanear **códigos de barras**, marcar **favoritos/recientes**, guardar **comidas frecuentes** («mi desayuno habitual») y configurar **restricciones/alergias** y alimentos que no le gustan.
 
-**Cambio importante:** la app deja de ser 100 % offline para las búsquedas de alimentos. Se añadirá el permiso `INTERNET`, se enviará solo el texto del alimento/código de barras + país a la fuente de datos (sin datos personales), se mantendrá **caché local** para que lo ya consultado funcione sin conexión y se podrá crear un alimento propio con la etiqueta si no hay conexión. Hay que actualizar `README.md`, `docs/PRIVACIDAD.md` y la declaración de seguridad de Play cuando se implemente.
+**Cambio importante:** la app deja de ser 100 % offline para las búsquedas de alimentos. Se añadirá el permiso `INTERNET`, se enviará solo el texto del alimento/código de barras a la fuente de datos (sin datos personales ni país), se mantendrá **caché local** para que lo ya consultado funcione sin conexión y se podrá crear un alimento propio con la etiqueta si no hay conexión. El país del perfil se aplica en el teléfono para priorizar y desambiguar. Hay que actualizar `README.md`, `docs/PRIVACIDAD.md` y la declaración de seguridad de Play cuando se implemente.
 
 ---
 
@@ -26,7 +26,7 @@ La pestaña **Nutrición** (ya reservada en la barra inferior con su placeholder
 | Tema | Decisión |
 |---|---|
 | País | Campo en Perfil, necesario antes de usar Nutrición: países hispanohablantes + «Otro»; se preselecciona según la región del sistema si coincide. Código ISO-2 (CO, MX, ES, AR, PE, CL, EC, VE, GT, CU, BO, DO, HN, PY, SV, NI, CR, PA, UY, PR, US…). |
-| Fuente de datos | **Open Food Facts** (abierta, gratuita, sin API key, búsqueda en español y país; ideal para productos envasados y códigos de barras) + **tabla local curada** de alimentos y platos típicos por país + **caché local** de lo consultado + **alimentos propios** del usuario. Proveedor detrás de `FoodDataSource` para poder añadir USDA / Edamam / Nutritionix / FatSecret sin tocar la UI; nunca incrustar API keys privadas en el APK. |
+| Fuente de datos | **Open Food Facts** (abierta, gratuita, sin API key; búsqueda actual `search.openfoodfacts.org` + respaldo clásico; ideal para productos envasados y códigos de barras) + **tabla local curada** de alimentos y platos típicos por país + **caché local** de lo consultado + **alimentos propios** del usuario. El país del perfil prioriza resultados en el teléfono. Proveedor detrás de `FoodDataSource` para poder añadir USDA / Edamam / Nutritionix / FatSecret sin tocar la UI; nunca incrustar API keys privadas en el APK. |
 | Registro | Texto libre, voz (una frase por toque, sin reactivación automática), código de barras, favoritos/recientes y comidas guardadas. |
 | Porciones | g, ml, unidad (pieza), taza, cucharada, cucharadita, porción; tamaños pequeño/mediano/grande y tabla de gramos por unidad/país (1 huevo ≈ 50 g, 1 arepa ≈ 80 g, 1 taza de arroz ≈ 200 g, 1 cda de aceite ≈ 14 g…). La app pregunta la porción si falta y la vista previa es editable antes de guardar. |
 | Nutrientes | **Calorías, proteínas, carbohidratos, grasas y fibra**. Azúcares/sodio si la fuente los trae (informativo). |
@@ -128,7 +128,7 @@ Los favoritos/recientes se derivan de `food_items.esFavorito` y `vecesUsado`/`ul
 
 ### 5.2 Resolución de alimentos
 1. Buscar en caché local / alimentos propios / favoritos / recientes / comidas guardadas / recetas.
-2. Si no, consultar Open Food Facts con `country` del perfil y español; filtrar y puntuar por nombre, país y tipo de alimento.
+2. Si no, consultar Open Food Facts (solo texto buscado) y ordenar en el teléfono con el país del perfil: primero los platos locales, después básicos y productos; recordar la elección como alias del usuario.
 3. Combos típicos (huevo, arroz, pollo, arepa, tortilla…) resueltos contra la **tabla local curada** para evitar datos erráticos de productos envasados.
 4. Si hay dos platos con el mismo nombre en países distintos y el usuario está en otro país, mostrar opciones etiquetadas: «Buñuelo colombiano» / «Buñuelo mexicano» y recordar la elección como alias del usuario.
 5. Código de barras: buscar por EAN/UPC en caché y Open Food Facts; si no existe, ofrecer crear alimento propio.
@@ -246,7 +246,7 @@ Los favoritos/recientes se derivan de `food_items.esFavorito` y `vecesUsado`/`ul
 - **Backup JSON** (exportar/importar/restaurar copia local) incluye todas las tablas de nutrición (comidas, alimentos, favoritos, comidas guardadas, recetas, planes, lista de la compra, ajustes de perfil). Compatible con backups antiguos sin secciones de nutrición.
 - **CSV de nutrición**: una fila por alimento de cada comida con fecha, hora, tipo de comida, alimento, cantidad, unidad, gramos, kcal, proteína, carbohidratos, grasa, fibra y fuente.
 - **Borrar todos los datos** elimina también nutrición y la caché de alimentos.
-- **Permiso `INTERNET`**: solo para consultas a Open Food Facts (texto del alimento o código de barras + país); no se envían datos del perfil ni identificadores. Se explica en la app la primera vez y se actualizan `README.md`, `docs/PRIVACIDAD.md` y la política pública.
+- **Permiso `INTERNET`**: solo para consultas a Open Food Facts (texto del alimento o código de barras); no se envían datos del perfil, país ni identificadores. El país se aplica localmente al ordenar resultados. Se explica en la app la primera vez y se actualizan `README.md`, `docs/PRIVACIDAD.md` y la política pública.
 - **Atribución**: Open Food Facts (datos bajo ODbL) en la app y en `docs/CREDITS_IMAGENES.md` o sección de créditos.
 
 ---
@@ -257,7 +257,7 @@ Los favoritos/recientes se derivan de `food_items.esFavorito` y `vecesUsado`/`ul
 |---|---|---|---|
 | **N0. Base y país** | País + ajustes de nutrición en Perfil (BD v18), lista de países, onboarding de nutrición (país/objetivo), esqueleto de pestaña, proveedor `FoodDataSource` con Open Food Facts + tabla local inicial (20–30 alimentos por país prioritario) + caché local | El usuario elige país y objetivo; se puede buscar «arepa» y ver resultados de su país | 1 semana |
 
-> **Avance:** N0.1 (perfil de nutrición en BD v18, sección Nutrición en Perfil con país/objetivo/ritmo/comidas/actividad/restricciones/alimentos evitados, cálculo preliminar del objetivo diario, pestaña Nutrición con puerta “Completa tu perfil de nutrición” y diario vacío) **implementado y probado**; pendiente N0.2 (proveedor Open Food Facts + tabla local + caché + buscador).
+> **Avance:** N0.1 (perfil de nutrición en BD v18, sección Nutrición en Perfil con país/objetivo/ritmo/comidas/actividad/restricciones/alimentos evitados, cálculo preliminar del objetivo diario, pestaña Nutrición con puerta “Completa tu perfil de nutrición” y diario vacío) **implementado y probado**. N0.2 (BD v19 con `food_items`, biblioteca local curada de 87 alimentos (20 básicos globales + 22 de Colombia + 23 de México + 22 de España), cliente Open Food Facts con filtro por país/reintento mundial, caché local, ranking por país y buscador básico en Nutrición con permiso de Internet) **implementado y probado**; siguiente N1 (diario de comidas y registro con porciones).
 | **N1. Diario, búsqueda y macros** | Tablas de comidas/alimentos, alta manual/búsqueda de alimento, porciones y edición, resumen diario (anillo kcal + macros + fibra), navegación por días, borrar/editar, **favoritos/recientes y Mis alimentos**, **crear alimentos propios** | Registrar un desayuno con búsqueda de alimentos y ver kcal/macros/fibra del día; favoritos y propios persisten tras reiniciar | 2 semanas |
 | **N2. Texto y voz** | Parser de lenguaje natural (cantidades/unidades/tipo de comida), preguntas de porción, desambiguación por país, vista previa, dictado por voz (una frase por toque), caché offline y «crear alimento propio» desde la vista previa | «dos arepas con queso» y «200 g de arroz con pollo» se registran con porciones; si falta porción, la app pregunta; funciona sin conexión con lo ya cacheado | 1,5–2 semanas |
 | **N3. Objetivo, racha, promedio y recomendaciones** | Objetivo déficit/mantenimiento/volumen, cálculo GET/macros/fibra con límites seguros, **promedio 7/14/30 días + gráfica vs objetivo + proyección de peso**, racha, tarjetas de recomendación diaria/semanal según entrenamiento y país; restricciones/alimentos evitados en ajustes | Cambiar objetivo actualiza kcal/macros; la racha sube con comidas registradas; recomendaciones coherentes con macros restantes y restricciones | 1,5–2 semanas |
@@ -295,7 +295,7 @@ Total orientativo: **9–11 semanas** por fases, con producto utilizable desde N
 | Ambigüedad de platos regionales (buñuelo MX/CO, arepa, empanada) | País del perfil como filtro principal + etiquetas de país + desambiguación explícita + alias aprendidos por el usuario |
 | Estimación de porciones imprecisa | Preguntar porción con opciones visuales (pequeño/mediano/grande) + gramos exactos + tazas/cdas; mostrar vista previa editable antes de guardar |
 | Sin conexión | Caché local de alimentos + tabla local; permitir crear alimento propio; avisar cuando se usa una estimación local |
-| Permiso de Internet y privacidad | Solo se envía texto del alimento/código + país a la API; sin datos de perfil; actualizar README/PRIVACIDAD y explicarlo en la app la primera vez |
+| Permiso de Internet y privacidad | Solo se envía texto del alimento/código de barras a la API; sin datos de perfil ni país; actualizar README/PRIVACIDAD y explicarlo en la app la primera vez |
 | Conductas alimentarias de riesgo | Sin castigos por no cumplir; racha solo por registrar; límites mínimos de kcal; mensajes cuidados; descargo médico |
 | API keys / costes | Empezar con Open Food Facts (sin key); si se añade otro proveedor, interfaz desacoplada y clave configurable por el usuario o backend propio (nunca en el repo) |
 | Licencias de datos | Atribución a Open Food Facts (ODbL) en la app y en créditos |

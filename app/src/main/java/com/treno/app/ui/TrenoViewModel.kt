@@ -22,6 +22,7 @@ import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.model.ExerciseDraft
+import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
 import com.treno.app.data.model.RestriccionNutricion
@@ -247,6 +248,10 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     fun setWeightUnit(unit: WeightUnit) = viewModelScope.launch { repository.setWeightUnit(unit) }
 
     fun updateProfilePhoto(path: String?) = viewModelScope.launch { repository.setProfilePhoto(path) }
+
+    suspend fun searchFoods(query: String, pais: String?): FoodSearchResult = withContext(Dispatchers.IO) {
+        repository.searchFoods(query, pais)
+    }
 
     fun saveNutritionProfile(
         pais: String?,

@@ -9,6 +9,7 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.FuenteAlimento
 import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
@@ -84,6 +85,39 @@ data class ProfileEntity(
     val resumenSemanalNutricion: Boolean = false,
     @ColumnInfo(defaultValue = "0")
     val nutricionOnboardingDone: Boolean = false,
+)
+
+/**
+ * Alimento de la biblioteca de nutrición: tabla local curada (platos típicos y básicos),
+ * resultados de Open Food Facts en caché y alimentos propios. Nutrientes por 100 g/ml.
+ */
+@Entity(
+    tableName = "food_items",
+    indices = [Index(value = ["nombreNormalizado"]), Index(value = ["codigoBarras"])],
+)
+data class FoodItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val nombre: String,
+    val nombreNormalizado: String,
+    /** País para el que es típico (ISO-2); null = básico global o producto sin país. */
+    val pais: String? = null,
+    val fuente: FuenteAlimento = FuenteAlimento.LOCAL,
+    val codigoBarras: String? = null,
+    val porcionBaseGramos: Double = 100.0,
+    val kcal100: Double = 0.0,
+    val prote100: Double = 0.0,
+    val carb100: Double = 0.0,
+    val grasa100: Double = 0.0,
+    val fibra100: Double = 0.0,
+    val azucares100: Double? = null,
+    val sodio100Mg: Double? = null,
+    val unidadHabitual: String? = null,
+    val gramosPorUnidad: Double? = null,
+    val imagenUrl: String? = null,
+    val esFavorito: Boolean = false,
+    val vecesUsado: Int = 0,
+    val ultimoUsoMillis: Long? = null,
+    val actualizadoMillis: Long = 0L,
 )
 
 /**
