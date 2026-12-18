@@ -8,10 +8,12 @@ import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.FuenteAlimento
 import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.NivelActividad
+import com.treno.app.data.model.OrigenComida
 import com.treno.app.data.model.ObjetivoNutricion
 import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
@@ -119,4 +121,16 @@ class TrenoConverters {
 
     @TypeConverter
     fun nameToFuenteAlimento(value: String): FuenteAlimento = FuenteAlimento.valueOf(value)
+
+    @TypeConverter
+    fun tipoComidaToName(value: TipoComida): String = value.name
+
+    @TypeConverter
+    fun nameToTipoComida(value: String): TipoComida = TipoComida.valueOf(value)
+
+    @TypeConverter
+    fun origenComidaToName(value: OrigenComida): String = value.name
+
+    @TypeConverter
+    fun nameToOrigenComida(value: String): OrigenComida = OrigenComida.valueOf(value)
 }

@@ -10,6 +10,8 @@ import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.FoodItemEntity
+import com.treno.app.data.entity.MealEntryEntity
+import com.treno.app.data.entity.MealItemEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -26,18 +28,27 @@ import com.treno.app.data.model.ExerciseSaveResult
 import com.treno.app.data.model.FuenteAlimento
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.OrigenComida
 import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
+import com.treno.app.data.nutrition.CustomFoodInput
+import com.treno.app.data.nutrition.DayDiary
+import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodDataSource
 import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.nutrition.OpenFoodFactsSource
+import com.treno.app.data.nutrition.buildDayDiary
+import com.treno.app.data.nutrition.filtrarMisAlimentos
+import com.treno.app.data.nutrition.macroPorGramos
 import com.treno.app.data.nutrition.normalizarAlimento
 import com.treno.app.data.nutrition.rankFoods
+import com.treno.app.data.nutrition.redondear1
 import com.treno.app.data.seed.FoodSeed
 import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.restOvertimeSeconds
@@ -159,6 +170,132 @@ class TrenoRepository(
             fromNetwork = remotos.isNotEmpty(),
             aviso = aviso,
         )
+    }
+
+    // ---- Diario de comidas (N1) ----
+
+    suspend fun dayDiary(fecha: Long): DayDiary = database.withTransaction {
+        val comidas = dao.mealEntriesForDate(fecha)
+        val items = dao.mealItemsForDate(fecha)
+        buildDayDiary(fecha, comidas, items)
+    }
+
+    /**
+     * Añade un alimento a una comida del día (reutiliza la comida de ese tipo si ya existe).
+     * Calcula kcal/macros/fibra según [gramos] y marca el alimento como usado (recientes).
+     */
+    suspend fun addMealItem(
+        fecha: Long,
+        tipoComida: TipoComida,
+        foodId: Long,
+        cantidad: Double,
+        unidad: String,
+        gramos: Double,
+    ): Long = database.withTransaction {
+        if (cantidad <= 0.0 || gramos <= 0.0) return@withTransaction 0L
+        val food = dao.foodItem(foodId) ?: return@withTransaction 0L
+        val ahora = System.currentTimeMillis()
+        val comida = dao.mealEntryFor(fecha, tipoComida) ?: MealEntryEntity(
+            fecha = fecha,
+            tipoComida = tipoComida,
+            horaMillis = ahora,
+            descripcion = "",
+            origen = OrigenComida.MANUAL,
+            createdAt = ahora,
+        ).let { it.copy(id = dao.insertMealEntry(it)) }
+        val itemId = dao.insertMealItem(
+            MealItemEntity(
+                mealId = comida.id,
+                foodId = food.id,
+                nombre = food.nombre,
+                cantidad = redondear1(cantidad),
+                unidad = unidad.trim().take(30).ifBlank { "g" },
+                gramos = redondear1(gramos),
+                kcal = redondear1(macroPorGramos(food.kcal100, gramos)),
+                proteG = redondear1(macroPorGramos(food.prote100, gramos)),
+                carbG = redondear1(macroPorGramos(food.carb100, gramos)),
+                grasG = redondear1(macroPorGramos(food.grasa100, gramos)),
+                fibraG = redondear1(macroPorGramos(food.fibra100, gramos)),
+                fuente = food.fuente,
+                createdAt = ahora,
+            )
+        )
+        dao.markFoodUsed(food.id, ahora)
+        itemId
+    }
+
+    /** Corrige los gramos de una serie registrada en el diario (recalcula nutrientes proporcionalmente). */
+    suspend fun updateMealItem(itemId: Long, gramosNuevos: Double): Boolean = database.withTransaction {
+        val item = dao.mealItem(itemId) ?: return@withTransaction false
+        val gramos = redondear1(gramosNuevos)
+        if (gramos <= 0.0) return@withTransaction false
+        val factor = gramos / item.gramos.coerceAtLeast(0.001)
+        dao.upsertMealItem(
+            item.copy(
+                cantidad = gramos,
+                unidad = "g",
+                gramos = gramos,
+                kcal = redondear1(item.kcal * factor),
+                proteG = redondear1(item.proteG * factor),
+                carbG = redondear1(item.carbG * factor),
+                grasG = redondear1(item.grasG * factor),
+                fibraG = redondear1(item.fibraG * factor),
+            )
+        )
+        true
+    }
+
+    /** Borra un alimento registrado; si la comida queda vacía, borra también la comida. */
+    suspend fun deleteMealItem(itemId: Long) = database.withTransaction {
+        val item = dao.mealItem(itemId) ?: return@withTransaction
+        dao.deleteMealItem(itemId)
+        if (dao.mealItemsForMeal(item.mealId).isEmpty()) dao.deleteMealEntry(item.mealId)
+    }
+
+    /** Marca o desmarca un alimento como favorito; devuelve el estado nuevo. */
+    suspend fun toggleFoodFavorite(foodId: Long): Boolean? = database.withTransaction {
+        val food = dao.foodItem(foodId) ?: return@withTransaction null
+        val nuevo = !food.esFavorito
+        dao.setFoodFavorite(foodId, nuevo)
+        nuevo
+    }
+
+    /** Crea un alimento propio (valores por 100 g/ml). Devuelve null si no es válido o ya existe. */
+    suspend fun addCustomFood(input: CustomFoodInput): Long? = database.withTransaction {
+        val nombre = input.nombre.trim().take(80)
+        val kcal = input.kcal100.takeIf { it.isFinite() && it > 0.0 } ?: return@withTransaction null
+        if (nombre.isBlank()) return@withTransaction null
+        val normalizado = normalizarAlimento(nombre)
+        if (dao.allFoodItems().any { it.fuente == FuenteAlimento.USUARIO && it.nombreNormalizado == normalizado }) {
+            return@withTransaction null
+        }
+        val unidad = input.unidadHabitual?.trim()?.take(20)?.takeIf { it.isNotBlank() }
+        val gramosUnidad = input.gramosPorUnidad?.takeIf { unidad != null && it.isFinite() && it > 0.0 }
+        val id = dao.upsertFoodItem(
+            FoodItemEntity(
+                nombre = nombre,
+                nombreNormalizado = normalizado,
+                pais = null,
+                fuente = FuenteAlimento.USUARIO,
+                porcionBaseGramos = 100.0,
+                kcal100 = redondear1(kcal.coerceAtMost(900.0)),
+                prote100 = redondear1(input.prote100.coerceIn(0.0, 100.0)),
+                carb100 = redondear1(input.carb100.coerceIn(0.0, 100.0)),
+                grasa100 = redondear1(input.grasa100.coerceIn(0.0, 100.0)),
+                fibra100 = redondear1(input.fibra100.coerceIn(0.0, 100.0)),
+                unidadHabitual = unidad,
+                gramosPorUnidad = gramosUnidad?.let { redondear1(it) },
+                actualizadoMillis = System.currentTimeMillis(),
+            )
+        )
+        id
+    }
+
+    suspend fun myFoods(
+        filtro: FiltroMisAlimentos,
+        query: String = "",
+    ): List<FoodItemEntity> = withContext(Dispatchers.IO) {
+        filtrarMisAlimentos(dao.allFoodItems(), filtro, query)
     }
 
     // Biblioteca de ejercicios
@@ -994,6 +1131,8 @@ class TrenoRepository(
         sets = dao.allSets(),
         bodyEntries = dao.allBodyEntries(),
         foodItems = dao.allFoodItems(),
+        mealEntries = dao.allMealEntries(),
+        mealItems = dao.allMealItems(),
     )
 
     suspend fun exportBackupJson(): String = BackupCodec.encode(exportBackupData())
@@ -1022,6 +1161,8 @@ class TrenoRepository(
         if (data.sets.isNotEmpty()) dao.insertSets(data.sets)
         if (data.bodyEntries.isNotEmpty()) dao.insertBodyEntriesRaw(data.bodyEntries)
         if (data.foodItems.isNotEmpty()) dao.insertFoodItems(data.foodItems)
+        if (data.mealEntries.isNotEmpty()) dao.insertMealEntriesRaw(data.mealEntries)
+        if (data.mealItems.isNotEmpty()) dao.insertMealItemsRaw(data.mealItems)
         data.profile?.let { dao.insertProfiles(listOf(it)) }
         dao.ensureSeed()
         ensureFoodSeed()
@@ -1048,6 +1189,8 @@ class TrenoRepository(
         dao.deleteAllStandardPlans()
         dao.deleteAllExercises()
         dao.deleteAllProfiles()
+        dao.deleteAllMealItems()
+        dao.deleteAllMealEntries()
         dao.deleteAllFoodItems()
     }
 

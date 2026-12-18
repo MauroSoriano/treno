@@ -79,6 +79,25 @@ enum class NivelActividad(val label: String, val descripcion: String, val factor
     ALTO("Alto", "Trabajo físico o mucho movimiento diario", 1.725),
 }
 
+/** Comida del día a la que pertenece un registro de nutrición. */
+enum class TipoComida(val label: String) {
+    DESAYUNO("Desayuno"),
+    ALMUERZO("Almuerzo"),
+    CENA("Cena"),
+    SNACK("Snack"),
+}
+
+/** Origen de un registro de comida (búsqueda manual, voz/texto, favorito, plan…). */
+enum class OrigenComida(val label: String) {
+    MANUAL("Manual"),
+    VOZ("Voz"),
+    TEXTO("Texto"),
+    CODIGO_BARRAS("Código de barras"),
+    FAVORITO("Favorito"),
+    GUARDADA("Guardada"),
+    PLAN("Plan"),
+}
+
 /** Origen de un alimento de la biblioteca de nutrición. */
 enum class FuenteAlimento(val label: String) {
     LOCAL("Local"),

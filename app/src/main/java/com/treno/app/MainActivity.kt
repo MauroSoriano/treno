@@ -596,6 +596,15 @@ fun TrenoApp(
                         navController.navigate(PERFIL_ROUTE) { launchSingleTop = true }
                     },
                     onSearchFoods = { query, pais -> viewModel.searchFoods(query, pais) },
+                    onLoadDay = { fecha -> viewModel.dayDiary(fecha) },
+                    onAddMealItem = { fecha, tipo, foodId, cantidad, unidad, gramos ->
+                        viewModel.addMealItem(fecha, tipo, foodId, cantidad, unidad, gramos)
+                    },
+                    onUpdateMealItem = { itemId, gramos -> viewModel.updateMealItem(itemId, gramos) },
+                    onDeleteMealItem = { itemId -> viewModel.deleteMealItem(itemId) },
+                    onToggleFavorite = { foodId -> viewModel.toggleFoodFavorite(foodId) },
+                    onAddCustomFood = { input -> viewModel.addCustomFood(input) },
+                    onLoadMyFoods = { filtro, query -> viewModel.myFoods(filtro, query) },
                 )
             }
             composable(EJERCICIOS_ROUTE) {

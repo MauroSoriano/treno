@@ -22,14 +22,21 @@ import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.model.ExerciseDraft
-import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
 import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.nutrition.CustomFoodInput
+import com.treno.app.data.nutrition.DayDiary
+import com.treno.app.data.nutrition.FiltroMisAlimentos
+import com.treno.app.data.nutrition.FoodSearchResult
+import com.treno.app.data.entity.FoodItemEntity
+import com.treno.app.data.entity.MealEntryEntity
+import com.treno.app.data.entity.MealItemEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -252,6 +259,42 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun searchFoods(query: String, pais: String?): FoodSearchResult = withContext(Dispatchers.IO) {
         repository.searchFoods(query, pais)
     }
+
+    suspend fun dayDiary(fecha: Long): DayDiary = withContext(Dispatchers.IO) {
+        repository.dayDiary(fecha)
+    }
+
+    suspend fun addMealItem(
+        fecha: Long,
+        tipoComida: TipoComida,
+        foodId: Long,
+        cantidad: Double,
+        unidad: String,
+        gramos: Double,
+    ): Long = withContext(Dispatchers.IO) {
+        repository.addMealItem(fecha, tipoComida, foodId, cantidad, unidad, gramos)
+    }
+
+    suspend fun updateMealItem(itemId: Long, gramos: Double): Boolean = withContext(Dispatchers.IO) {
+        repository.updateMealItem(itemId, gramos)
+    }
+
+    suspend fun deleteMealItem(itemId: Long) = withContext(Dispatchers.IO) {
+        repository.deleteMealItem(itemId)
+    }
+
+    suspend fun toggleFoodFavorite(foodId: Long): Boolean? = withContext(Dispatchers.IO) {
+        repository.toggleFoodFavorite(foodId)
+    }
+
+    suspend fun addCustomFood(input: CustomFoodInput): Long? = withContext(Dispatchers.IO) {
+        repository.addCustomFood(input)
+    }
+
+    suspend fun myFoods(filtro: FiltroMisAlimentos, query: String = ""): List<FoodItemEntity> =
+        withContext(Dispatchers.IO) {
+            repository.myFoods(filtro, query)
+        }
 
     fun saveNutritionProfile(
         pais: String?,

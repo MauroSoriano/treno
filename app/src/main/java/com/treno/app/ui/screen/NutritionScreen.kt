@@ -1,31 +1,44 @@
 package com.treno.app.ui.screen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,24 +47,45 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.FoodItemEntity
+import com.treno.app.data.entity.MealItemEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.model.FuenteAlimento
+import com.treno.app.data.model.TipoComida
+import com.treno.app.data.nutrition.CustomFoodInput
+import com.treno.app.data.nutrition.DayDiary
+import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodSearchResult
+import com.treno.app.data.nutrition.MealBlock
+import com.treno.app.data.nutrition.NutritionTarget
+import com.treno.app.data.nutrition.UnidadPorcion
 import com.treno.app.data.nutrition.foodItemPaisLabel
+import com.treno.app.data.nutrition.gramosDePorcion
 import com.treno.app.data.nutrition.kcalForGrams
+import com.treno.app.data.nutrition.macroPorGramos
 import com.treno.app.data.nutrition.nutritionProfileComplete
 import com.treno.app.data.nutrition.nutritionTargetFor
 import com.treno.app.data.nutrition.nombrePais
+import com.treno.app.data.nutrition.porcionPorDefecto
+import com.treno.app.data.nutrition.tipoComidaPorHora
+import com.treno.app.data.nutrition.unidadesPorcion
 import com.treno.app.data.progress.formatInteger
-import kotlinx.coroutines.launch
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
+import com.treno.app.ui.theme.CardioEnd
+import com.treno.app.ui.theme.Danger
+import com.treno.app.ui.theme.FocusEnd
 import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
@@ -59,28 +93,61 @@ import com.treno.app.ui.theme.TrenoSurface
 import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
- * Pestaña Nutrición (fase N0.1): si falta país u objetivo en el perfil muestra la
- * invitación a completarlo; cuando ya están, muestra el diario vacío con el objetivo
- * diario estimado y el aviso de que el registro de comidas llega en la siguiente fase.
+ * Pestaña Nutrición (fases N0.1 + N0.2 + N1):
+ * - Si falta país u objetivo en el perfil, invita a completarlo en Perfil.
+ * - Diario por día con navegación, anillo de kcal objetivo, macros/fibra y comidas.
+ * - Buscador de alimentos (biblioteca local + Open Food Facts con caché) y añadir
+ *   con porción (gramos o unidad habitual) a desayuno/almuerzo/cena/snack.
+ * - Editar gramos / borrar alimentos, favoritos, recientes y alimentos propios.
+ * - El registro por texto/voz con interpretación de frases llega en N2.
  */
 @Composable
 fun NutritionScreen(
     profile: ProfileEntity? = null,
     onOpenProfile: () -> Unit = {},
     onSearchFoods: suspend (query: String, pais: String?) -> FoodSearchResult = { _, _ -> FoodSearchResult() },
+    onLoadDay: suspend (fecha: Long) -> DayDiary = { DayDiary(it) },
+    onAddMealItem: suspend (fecha: Long, tipo: TipoComida, foodId: Long, cantidad: Double, unidad: String, gramos: Double) -> Long =
+        { _, _, _, _, _, _ -> 0L },
+    onUpdateMealItem: suspend (itemId: Long, gramos: Double) -> Boolean = { _, _ -> false },
+    onDeleteMealItem: suspend (itemId: Long) -> Unit = {},
+    onToggleFavorite: suspend (foodId: Long) -> Boolean? = { null },
+    onAddCustomFood: suspend (CustomFoodInput) -> Long? = { null },
+    onLoadMyFoods: suspend (FiltroMisAlimentos, String) -> List<FoodItemEntity> = { _, _ -> emptyList() },
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
     val target = remember(profile) { nutritionTargetFor(profile) }
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
+    val hoyEpochDay = remember { LocalDate.now().toEpochDay() }
+    val scope = rememberCoroutineScope()
+
+    var fechaSel by remember { mutableStateOf(hoyEpochDay) }
+    var diary by remember { mutableStateOf<DayDiary?>(null) }
+    var refreshKey by remember { mutableStateOf(0) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+
+    // Buscador
     var consulta by remember { mutableStateOf("") }
     var buscando by remember { mutableStateOf(false) }
     var resultado by remember { mutableStateOf<FoodSearchResult?>(null) }
-    val scope = rememberCoroutineScope()
+    // Diálogos
+    var alimentoParaAnadir by remember { mutableStateOf<FoodItemEntity?>(null) }
+    var itemParaEditar by remember { mutableStateOf<MealItemEntity?>(null) }
+    var mostrarMisAlimentos by remember { mutableStateOf(false) }
+    var mostrarNuevoAlimento by remember { mutableStateOf(false) }
+
+    LaunchedEffect(fechaSel, refreshKey) {
+        diary = runCatching { onLoadDay(fechaSel) }.getOrElse { DayDiary(fechaSel) }
+    }
+
     val lanzarBusqueda: () -> Unit = {
         val texto = consulta.trim()
         if (texto.isNotEmpty() && !buscando) {
@@ -92,11 +159,21 @@ fun NutritionScreen(
             }
         }
     }
-    val fechaTexto = remember(esLocale) {
-        val fecha = LocalDate.now()
-        val dia = fecha.format(DateTimeFormatter.ofPattern("EEEE d MMM", esLocale))
-            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(esLocale) else it.toString() }
-        dia.uppercase(esLocale)
+
+    val anadirAlimento: (FoodItemEntity) -> Unit = { food ->
+        alimentoParaAnadir = food
+    }
+
+    val alternarFavorito: (FoodItemEntity) -> Unit = { food ->
+        scope.launch {
+            val nuevo = runCatching { onToggleFavorite(food.id) }.getOrNull()
+            if (nuevo != null) {
+                resultado = resultado?.let { res ->
+                    res.copy(items = res.items.map { if (it.id == food.id) it.copy(esFavorito = nuevo) else it })
+                }
+                feedback = if (nuevo) "«${food.nombre}» añadido a favoritos." else "«${food.nombre}» quitado de favoritos."
+            }
+        }
     }
 
     Column(
@@ -122,27 +199,88 @@ fun NutritionScreen(
             fontSize = 12.sp,
             lineHeight = 17.sp,
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         if (!completa) {
             IncompleteNutritionCard(profile = profile, onOpenProfile = onOpenProfile)
         } else {
-            val pais = nombrePais(profile?.pais).orEmpty()
-            val objetivo = profile?.objetivoNutricion?.label.orEmpty()
+            // ---- Navegación de día ----
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val arrowShape = RoundedCornerShape(10.dp)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(arrowShape)
+                        .background(TrenoSurface)
+                        .border(1.dp, TrenoBorder, arrowShape)
+                        .clickable {
+                            fechaSel -= 1
+                            feedback = null
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronLeft,
+                        contentDescription = "Día anterior",
+                        tint = TrenoMuted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        fechaLarga(fechaSel, esLocale),
+                        color = TrenoText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                    val sub = listOfNotNull(
+                        nombrePais(profile?.pais),
+                        profile?.objetivoNutricion?.label,
+                    ).joinToString(" · ")
+                    Text(sub, color = BrandGreen, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (fechaSel < hoyEpochDay) {
+                    TextButton(
+                        onClick = { fechaSel = hoyEpochDay },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("Hoy", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(arrowShape)
+                        .background(if (fechaSel < hoyEpochDay) TrenoSurface else TrenoSurface2)
+                        .border(1.dp, TrenoBorder, arrowShape)
+                        .clickable(enabled = fechaSel < hoyEpochDay) {
+                            fechaSel += 1
+                            feedback = null
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = "Día siguiente",
+                        tint = if (fechaSel < hoyEpochDay) TrenoMuted else TrenoSurface2,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            feedback?.let { mensaje ->
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    fechaTexto,
-                    color = TrenoMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.2.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    listOf(pais, objetivo).filter { it.isNotBlank() }.joinToString(" · "),
+                    mensaje,
                     color = BrandGreen,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -150,69 +288,20 @@ fun NutritionScreen(
             }
 
             Spacer(Modifier.height(10.dp))
-            val shape = RoundedCornerShape(18.dp)
-            Surface(
-                color = TrenoSurface,
-                shape = shape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TrenoBorder, shape),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "RESUMEN DE HOY",
-                            color = TrenoMuted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 1.2.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text("Objetivo diario", color = TrenoMuted, fontSize = 10.sp)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    if (target != null) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("0", color = TrenoText, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                "/ ${formatInteger(target.kcal)} kcal",
-                                color = TrenoMuted,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(bottom = 5.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        MacroRow("Proteína", 0, target.proteinG)
-                        Spacer(Modifier.height(6.dp))
-                        MacroRow("Carbohidratos", 0, target.carbsG)
-                        Spacer(Modifier.height(6.dp))
-                        MacroRow("Grasa", 0, target.fatG)
-                        Spacer(Modifier.height(6.dp))
-                        MacroRow("Fibra", 0, target.fiberG)
-                        if (target.ajustado && target.nota != null) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(target.nota, color = Amber, fontSize = 10.sp, lineHeight = 14.sp)
-                        }
-                    } else {
-                        Text(
-                            "Completa peso, altura, edad y sexo en Datos corporales (Perfil) para calcular tu objetivo diario de calorías y macros.",
-                            color = TrenoMuted,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                        )
-                    }
-                }
-            }
+            DaySummaryCard(
+                diary = diary ?: DayDiary(fechaSel),
+                target = target,
+                cargando = diary == null,
+            )
 
             Spacer(Modifier.height(12.dp))
+            // ---- Registro por texto/voz (llega en N2) ----
             Surface(
                 color = TrenoSurface,
-                shape = shape,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, TrenoBorder, shape),
+                    .border(1.dp, TrenoBorder, RoundedCornerShape(18.dp)),
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
@@ -256,8 +345,8 @@ fun NutritionScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "El registro por texto y voz, las porciones y la búsqueda de alimentos llegarán en la siguiente fase. " +
-                            "La búsqueda usará tu país (${pais}) para priorizar platos locales.",
+                        "El registro por texto y voz con porciones llegará en la siguiente fase. " +
+                            "Mientras tanto, busca un alimento abajo y añádelo con su porción.",
                         color = TrenoMuted,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
@@ -266,12 +355,13 @@ fun NutritionScreen(
             }
 
             Spacer(Modifier.height(12.dp))
+            // ---- Buscador de alimentos ----
             Surface(
                 color = TrenoSurface,
-                shape = shape,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, TrenoBorder, shape),
+                    .border(1.dp, TrenoBorder, RoundedCornerShape(18.dp)),
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
@@ -298,9 +388,7 @@ fun NutritionScreen(
                         Box(
                             modifier = Modifier
                                 .clip(buscarShape)
-                                .background(
-                                    if (consulta.isNotBlank() && !buscando) BrandGreen else TrenoSurface2
-                                )
+                                .background(if (consulta.isNotBlank() && !buscando) BrandGreen else TrenoSurface2)
                                 .clickable(enabled = consulta.isNotBlank() && !buscando) { lanzarBusqueda() }
                                 .padding(horizontal = 16.dp, vertical = 15.dp),
                             contentAlignment = Alignment.Center,
@@ -339,7 +427,11 @@ fun NutritionScreen(
                             Spacer(Modifier.height(6.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 res.items.take(12).forEach { item ->
-                                    FoodResultRow(item = item)
+                                    FoodResultRow(
+                                        item = item,
+                                        onAdd = { anadirAlimento(item) },
+                                        onToggleFavorite = { alternarFavorito(item) },
+                                    )
                                 }
                             }
                             if (res.items.size > 12) {
@@ -360,39 +452,77 @@ fun NutritionScreen(
             }
 
             Spacer(Modifier.height(12.dp))
-            Surface(
-                color = TrenoSurface,
-                shape = shape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TrenoBorder, shape),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "COMIDAS DE HOY",
-                        color = TrenoMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.2.sp,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Aún no has registrado comidas.",
-                        color = TrenoText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Muy pronto podrás escribirlas o dictarlas con sus porciones y ver aquí sus calorías y macros.",
-                        color = TrenoMuted,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                    )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionTile(
+                    title = "Mis alimentos",
+                    subtitle = "Favoritos, recientes y propios",
+                    onClick = { mostrarMisAlimentos = true },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionTile(
+                    title = "Crear alimento propio",
+                    subtitle = "Con los datos de la etiqueta",
+                    onClick = { mostrarNuevoAlimento = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            // ---- Comidas del día ----
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "COMIDAS DEL DÍA",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            val dia = diary
+            if (dia == null) {
+                Text("Cargando diario…", color = TrenoMuted, fontSize = 12.sp)
+            } else if (dia.comidas.isEmpty()) {
+                Surface(
+                    color = TrenoSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, TrenoBorder, RoundedCornerShape(18.dp)),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "Aún no has registrado comidas este día.",
+                            color = TrenoText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Busca un alimento arriba y pulsa Añadir para registrarlo con su porción.",
+                            color = TrenoMuted,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    dia.comidas.forEach { bloque ->
+                        MealBlockCard(
+                            bloque = bloque,
+                            onEdit = { itemParaEditar = it },
+                            onDelete = { item ->
+                                scope.launch {
+                                    onDeleteMealItem(item.id)
+                                    refreshKey += 1
+                                    feedback = "«${item.nombre}» eliminado del diario."
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -410,7 +540,1061 @@ fun NutritionScreen(
             }
         }
     }
+
+    alimentoParaAnadir?.let { food ->
+        AddMealItemDialog(
+            food = food,
+            fecha = fechaSel,
+            onDismiss = { alimentoParaAnadir = null },
+            onConfirm = { tipo, cantidad, unidad, gramos ->
+                scope.launch {
+                    val id = runCatching {
+                        onAddMealItem(fechaSel, tipo, food.id, cantidad, unidad, gramos)
+                    }.getOrElse { 0L }
+                    if (id > 0L) {
+                        alimentoParaAnadir = null
+                        refreshKey += 1
+                        feedback = "«${food.nombre}» añadido a ${tipo.label.lowercase(esLocale)} (${kcalEntera(kcalForGrams(food, gramos))} kcal)."
+                    } else {
+                        feedback = "No se pudo añadir «${food.nombre}». Inténtalo de nuevo."
+                        alimentoParaAnadir = null
+                    }
+                }
+            },
+        )
+    }
+
+    itemParaEditar?.let { item ->
+        EditMealItemDialog(
+            item = item,
+            onDismiss = { itemParaEditar = null },
+            onSave = { gramos ->
+                scope.launch {
+                    val ok = runCatching { onUpdateMealItem(item.id, gramos) }.getOrElse { false }
+                    itemParaEditar = null
+                    if (ok) {
+                        refreshKey += 1
+                        feedback = "Porción de «${item.nombre}» actualizada."
+                    } else {
+                        feedback = "No se pudo actualizar la porción."
+                    }
+                }
+            },
+            onDelete = {
+                scope.launch {
+                    runCatching { onDeleteMealItem(item.id) }
+                    itemParaEditar = null
+                    refreshKey += 1
+                    feedback = "«${item.nombre}» eliminado del diario."
+                }
+            },
+        )
+    }
+
+    if (mostrarMisAlimentos) {
+        MyFoodsDialog(
+            onDismiss = { mostrarMisAlimentos = false },
+            onLoad = { filtro, query -> onLoadMyFoods(filtro, query) },
+            onToggleFavorite = { foodId -> onToggleFavorite(foodId) },
+            onAddFood = { food ->
+                mostrarMisAlimentos = false
+                alimentoParaAnadir = food
+            },
+        )
+    }
+
+    if (mostrarNuevoAlimento) {
+        CustomFoodDialog(
+            onDismiss = { mostrarNuevoAlimento = false },
+            onSave = { input ->
+                scope.launch {
+                    val id = runCatching { onAddCustomFood(input) }.getOrNull()
+                    if (id != null && id > 0L) {
+                        mostrarNuevoAlimento = false
+                        feedback = "«${input.nombre.trim()}» creado en Mis alimentos."
+                    }
+                }
+            },
+        )
+    }
 }
+
+// ---------------------------------------------------------------------------
+// Tarjetas y resumen
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun DaySummaryCard(
+    diary: DayDiary,
+    target: NutritionTarget?,
+    cargando: Boolean,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "RESUMEN DEL DÍA",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (cargando) "Cargando…" else if (target != null) "Objetivo diario" else "Sin objetivo",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CalorieRing(consumido = diary.totals.kcal, objetivo = target?.kcal)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MacroBar("Proteína", diary.totals.proteG, target?.proteinG?.toDouble(), BrandGreen)
+                    MacroBar("Carbohidratos", diary.totals.carbG, target?.carbsG?.toDouble(), CardioEnd)
+                    MacroBar("Grasa", diary.totals.grasG, target?.fatG?.toDouble(), Amber)
+                    MacroBar("Fibra", diary.totals.fibraG, target?.fiberG?.toDouble(), FocusEnd)
+                }
+            }
+            if (target != null) {
+                Spacer(Modifier.height(8.dp))
+                val restante = target.kcal - diary.totals.kcal
+                Text(
+                    if (restante >= 0.0) {
+                        "Te quedan ${kcalEntera(restante)} kcal de tu objetivo."
+                    } else {
+                        "Te has pasado ${kcalEntera(-restante)} kcal de tu objetivo."
+                    },
+                    color = if (restante >= 0.0) TrenoMuted else Amber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Completa peso, altura, edad y sexo en Datos corporales (Perfil) para calcular tu objetivo diario.",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalorieRing(consumido: Double, objetivo: Int?) {
+    val fraccion = if (objetivo == null || objetivo <= 0) 0f else (consumido / objetivo).toFloat().coerceIn(0f, 1f)
+    val excedido = objetivo != null && consumido > objetivo
+    val color = if (excedido) Danger else BrandGreen
+    Box(modifier = Modifier.size(108.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 9.dp.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(
+                color = TrenoSurface2,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            if (fraccion > 0f) {
+                drawArc(
+                    color = color,
+                    startAngle = -90f,
+                    sweepAngle = 360f * fraccion,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Text(
+                kcalEntera(consumido),
+                color = TrenoText,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(
+                if (objetivo != null) "de ${kcalEntera(objetivo.toDouble())}" else "kcal",
+                color = TrenoMuted,
+                fontSize = 9.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MacroBar(label: String, actual: Double, objetivo: Double?, color: Color) {
+    val fraccion = if (objetivo == null || objetivo <= 0.0) 0f else (actual / objetivo).toFloat().coerceIn(0f, 1f)
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = TrenoMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text(
+                if (objetivo != null && objetivo > 0.0) {
+                    "${foodNumber(actual)} / ${foodNumber(objetivo)} g"
+                } else {
+                    "${foodNumber(actual)} g"
+                },
+                color = TrenoText,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(TrenoSurface2),
+        ) {
+            if (fraccion > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraccion)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(color),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionTile(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(15.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(TrenoSurface)
+            .border(1.dp, TrenoBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+    ) {
+        Text(title, color = TrenoText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, color = TrenoMuted, fontSize = 10.sp, lineHeight = 14.sp)
+    }
+}
+
+@Composable
+private fun MealBlockCard(
+    bloque: MealBlock,
+    onEdit: (MealItemEntity) -> Unit,
+    onDelete: (MealItemEntity) -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    bloque.meal.tipoComida.label.uppercase(Locale.forLanguageTag("es-ES")),
+                    color = BrandGreen,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${kcalEntera(bloque.totalKcal)} kcal",
+                    color = TrenoText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                bloque.items.forEach { item ->
+                    val rowShape = RoundedCornerShape(12.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape)
+                            .background(TrenoSurface2)
+                            .border(1.dp, TrenoBorder, rowShape)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    item.nombre,
+                                    color = TrenoText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    (if (item.unidad == "g") "${foodNumber(item.gramos)} g" else
+                                        "${foodNumber(item.cantidad)} ${item.unidad} · ${foodNumber(item.gramos)} g") +
+                                        " · ${kcalEntera(item.kcal)} kcal",
+                                    color = TrenoMuted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                )
+                                Text(
+                                    "P ${foodNumber(item.proteG)} g · C ${foodNumber(item.carbG)} g · " +
+                                        "G ${foodNumber(item.grasG)} g · Fibra ${foodNumber(item.fibraG)} g",
+                                    color = TrenoMuted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onEdit(item) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Editar ${item.nombre}",
+                                    tint = TrenoMuted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onDelete(item) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = "Eliminar ${item.nombre}",
+                                    tint = Danger,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoodResultRow(
+    item: FoodItemEntity,
+    onAdd: (() -> Unit)? = null,
+    onToggleFavorite: (() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val origen = when {
+        item.fuente == FuenteAlimento.OPEN_FOOD_FACTS ->
+            "Open Food Facts" + (item.pais?.let { p -> " · ${nombrePais(p) ?: p}" } ?: "")
+        item.fuente == FuenteAlimento.USUARIO -> "Propio"
+        item.fuente == FuenteAlimento.RECETA -> "Receta"
+        item.pais != null -> "Local · ${nombrePais(item.pais) ?: item.pais}"
+        else -> "Básico"
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(TrenoSurface2)
+            .border(1.dp, TrenoBorder, shape)
+            .then(if (onAdd != null) Modifier.clickable(onClick = onAdd) else Modifier)
+            .padding(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                item.nombre,
+                color = TrenoText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onToggleFavorite != null) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(onClick = onToggleFavorite),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (item.esFavorito) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (item.esFavorito) "Quitar de favoritos" else "Añadir a favoritos",
+                        tint = if (item.esFavorito) Amber else TrenoMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (onAdd != null) {
+                val addShape = RoundedCornerShape(999.dp)
+                Box(
+                    modifier = Modifier
+                        .clip(addShape)
+                        .background(BrandGreen.copy(alpha = 0.18f))
+                        .border(1.dp, BrandGreen.copy(alpha = 0.55f), addShape)
+                        .clickable(onClick = onAdd)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text("Añadir", color = BrandGreen, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        val chip = RoundedCornerShape(999.dp)
+        Box(
+            modifier = Modifier
+                .clip(chip)
+                .background(BrandGreen.copy(alpha = 0.12f))
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        ) {
+            Text(origen, color = BrandGreen, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "${foodNumber(item.kcal100)} kcal · P ${foodNumber(item.prote100)} g · C ${foodNumber(item.carb100)} g · " +
+                "G ${foodNumber(item.grasa100)} g · Fibra ${foodNumber(item.fibra100)} g (por 100 g)",
+            color = TrenoMuted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+        )
+        val gramos = item.gramosPorUnidad
+        val unidad = item.unidadHabitual
+        if (gramos != null && gramos > 0.0 && !unidad.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "1 $unidad ≈ ${foodNumber(gramos)} g · ${kcalEntera(kcalForGrams(item, gramos))} kcal",
+                color = TrenoText,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Diálogos: añadir con porción, editar, mis alimentos, alimento propio
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SelectorChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = BrandGreen,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.20f) else TrenoSurface2)
+            .border(1.dp, if (selected) accent else TrenoBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (selected) accent else TrenoMuted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AddMealItemDialog(
+    food: FoodItemEntity,
+    fecha: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (TipoComida, Double, String, Double) -> Unit,
+) {
+    val opciones = remember(food.id) { unidadesPorcion(food) }
+    val (unidadInicial, cantidadInicial) = remember(food.id) { porcionPorDefecto(food) }
+    var tipoComida by remember(food.id) { mutableStateOf(tipoComidaPorHora(LocalTime.now().hour)) }
+    var unidadSel by remember(food.id) { mutableStateOf(unidadInicial) }
+    var cantidadTexto by remember(food.id) {
+        mutableStateOf(cantidadInicial.let { if (it % 1.0 == 0.0) it.toInt().toString() else foodNumber(it) })
+    }
+    val cantidad = parseNumero(cantidadTexto)
+    val gramos = if (cantidad != null && cantidad > 0.0) gramosDePorcion(cantidad, unidadSel) else 0.0
+    val valido = gramos > 0.0
+    val kcal = kcalForGrams(food, gramos)
+    val prote = macroPorGramos(food.prote100, gramos)
+    val carb = macroPorGramos(food.carb100, gramos)
+    val grasa = macroPorGramos(food.grasa100, gramos)
+    val fibra = macroPorGramos(food.fibra100, gramos)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TrenoSurface,
+        title = {
+            Column {
+                Text("Añadir alimento", color = TrenoText, fontWeight = FontWeight.Bold)
+                Text(food.nombre, color = TrenoMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                val fechaTxt = if (fecha == LocalDate.now().toEpochDay()) "Hoy" else fechaLarga(fecha, Locale.forLanguageTag("es-ES"))
+                Text("Se añadirá a $fechaTxt.", color = TrenoMuted, fontSize = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "COMIDA",
+                    color = TrenoMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                )
+                Spacer(Modifier.height(5.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    TipoComida.entries.forEach { tipo ->
+                        SelectorChip(
+                            text = tipo.label,
+                            selected = tipoComida == tipo,
+                            onClick = { tipoComida = tipo },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "PORCIÓN",
+                    color = TrenoMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                )
+                Spacer(Modifier.height(5.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    opciones.forEach { opcion ->
+                        SelectorChip(
+                            text = opcion.etiqueta,
+                            selected = unidadSel.id == opcion.id,
+                            onClick = { unidadSel = opcion },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = cantidadTexto,
+                    onValueChange = { texto ->
+                        cantidadTexto = texto.filter { it.isDigit() || it == ',' || it == '.' }.take(7)
+                    },
+                    label = { Text(if (unidadSel.id == "g") "Gramos" else "Cantidad (${unidadSel.id})") },
+                    singleLine = true,
+                    isError = cantidadTexto.isNotBlank() && !valido,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                val previewShape = RoundedCornerShape(12.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(previewShape)
+                        .background(BrandGreen.copy(alpha = 0.10f))
+                        .border(1.dp, BrandGreen.copy(alpha = 0.35f), previewShape)
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        "${kcalEntera(kcal)} kcal · ${foodNumber(gramos)} g",
+                        color = TrenoText,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "P ${foodNumber(prote)} g · C ${foodNumber(carb)} g · G ${foodNumber(grasa)} g · Fibra ${foodNumber(fibra)} g",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                    if (unidadSel.id != "g") {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "1 ${unidadSel.id} ≈ ${foodNumber(unidadSel.gramosPorUnidad)} g",
+                            color = TrenoMuted,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (valido && cantidad != null) {
+                        onConfirm(tipoComida, cantidad, unidadSel.id, gramos)
+                    }
+                },
+                enabled = valido,
+            ) {
+                Text(
+                    "Añadir",
+                    color = if (valido) BrandGreen else TrenoMuted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = TrenoMuted)
+            }
+        },
+    )
+}
+
+@Composable
+private fun EditMealItemDialog(
+    item: MealItemEntity,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var gramosTexto by remember(item.id) {
+        mutableStateOf(
+            if (item.gramos % 1.0 == 0.0) item.gramos.toInt().toString() else foodNumber(item.gramos)
+        )
+    }
+    val gramos = parseNumero(gramosTexto)
+    val valido = gramos != null && gramos > 0.0
+    val factor = if (item.gramos > 0.0 && gramos != null) gramos / item.gramos else 0.0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TrenoSurface,
+        title = {
+            Column {
+                Text("Editar porción", color = TrenoText, fontWeight = FontWeight.Bold)
+                Text(item.nombre, color = TrenoMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        text = {
+            Column {
+                Text(
+                    "Cambia los gramos de esta porción; las calorías y macros se recalculan.",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = gramosTexto,
+                    onValueChange = { texto ->
+                        gramosTexto = texto.filter { it.isDigit() || it == ',' || it == '.' }.take(7)
+                    },
+                    label = { Text("Gramos") },
+                    singleLine = true,
+                    isError = gramosTexto.isNotBlank() && !valido,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                val shape = RoundedCornerShape(12.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(TrenoSurface2)
+                        .border(1.dp, TrenoBorder, shape)
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        "${kcalEntera(item.kcal * factor)} kcal",
+                        color = TrenoText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "P ${foodNumber(item.proteG * factor)} g · C ${foodNumber(item.carbG * factor)} g · " +
+                            "G ${foodNumber(item.grasG * factor)} g · Fibra ${foodNumber(item.fibraG * factor)} g",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { gramos?.let(onSave) },
+                enabled = valido,
+            ) {
+                Text(
+                    "Guardar",
+                    color = if (valido) BrandGreen else TrenoMuted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) {
+                    Text("Eliminar", color = Danger, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar", color = TrenoMuted)
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun MyFoodsDialog(
+    onDismiss: () -> Unit,
+    onLoad: suspend (FiltroMisAlimentos, String) -> List<FoodItemEntity>,
+    onToggleFavorite: suspend (Long) -> Boolean?,
+    onAddFood: (FoodItemEntity) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var filtro by remember { mutableStateOf(FiltroMisAlimentos.TODOS) }
+    var query by remember { mutableStateOf("") }
+    var alimentos by remember { mutableStateOf<List<FoodItemEntity>>(emptyList()) }
+    var refrescar by remember { mutableStateOf(0) }
+    var cargando by remember { mutableStateOf(true) }
+
+    LaunchedEffect(filtro, query, refrescar) {
+        cargando = true
+        alimentos = runCatching { onLoad(filtro, query) }.getOrElse { emptyList() }
+        cargando = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TrenoSurface,
+        title = {
+            Column {
+                Text("Mis alimentos", color = TrenoText, fontWeight = FontWeight.Bold)
+                Text("Favoritos, recientes y alimentos propios", color = TrenoMuted, fontSize = 11.sp)
+            }
+        },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 470.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    FiltroMisAlimentos.entries.forEach { opcion ->
+                        SelectorChip(
+                            text = opcion.label,
+                            selected = filtro == opcion,
+                            onClick = { filtro = opcion },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(50) },
+                    placeholder = { Text("Buscar en mis alimentos…", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                if (cargando) {
+                    Text("Cargando…", color = TrenoMuted, fontSize = 12.sp)
+                } else if (alimentos.isEmpty()) {
+                    Text(
+                        when (filtro) {
+                            FiltroMisAlimentos.FAVORITOS -> "Aún no tienes alimentos favoritos. Toca la estrella en cualquier resultado."
+                            FiltroMisAlimentos.RECIENTES -> "Aún no has añadido alimentos al diario."
+                            FiltroMisAlimentos.PROPIOS -> "Aún no has creado alimentos propios (botón «Crear alimento propio»)."
+                            FiltroMisAlimentos.TODOS -> "No hay resultados con esa búsqueda."
+                        },
+                        color = TrenoMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        alimentos.forEach { food ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(TrenoSurface2)
+                                    .border(1.dp, TrenoBorder, RoundedCornerShape(11.dp))
+                                    .clickable { onAddFood(food) }
+                                    .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        food.nombre,
+                                        color = TrenoText,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${foodNumber(food.kcal100)} kcal/100 g · " +
+                                            when (food.fuente) {
+                                                FuenteAlimento.LOCAL -> if (food.pais != null) "Local · ${nombrePais(food.pais)}" else "Básico"
+                                                FuenteAlimento.USUARIO -> "Propio"
+                                                FuenteAlimento.RECETA -> "Receta"
+                                                FuenteAlimento.OPEN_FOOD_FACTS -> "Open Food Facts"
+                                            },
+                                        color = TrenoMuted,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                if (onToggleFavorite(food.id) != null) refrescar += 1
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        if (food.esFavorito) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                        contentDescription = if (food.esFavorito) "Quitar de favoritos" else "Añadir a favoritos",
+                                        tint = if (food.esFavorito) Amber else TrenoMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable { onAddFood(food) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Restaurant,
+                                        contentDescription = "Añadir ${food.nombre}",
+                                        tint = BrandGreen,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    )
+}
+
+@Composable
+private fun CustomFoodDialog(
+    onDismiss: () -> Unit,
+    onSave: (CustomFoodInput) -> Unit,
+) {
+    var nombre by remember { mutableStateOf("") }
+    var kcal by remember { mutableStateOf("") }
+    var prote by remember { mutableStateOf("") }
+    var carb by remember { mutableStateOf("") }
+    var grasa by remember { mutableStateOf("") }
+    var fibra by remember { mutableStateOf("") }
+    var unidad by remember { mutableStateOf("") }
+    var gramosUnidad by remember { mutableStateOf("") }
+    var intentado by remember { mutableStateOf(false) }
+
+    val kcalVal = parseNumero(kcal)?.takeIf { it > 0.0 && it <= 900.0 }
+    val nombreValido = nombre.trim().isNotEmpty()
+    val valido = nombreValido && kcalVal != null
+    val gramosUnidadVal = parseNumero(gramosUnidad)?.takeIf { it > 0.0 }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TrenoSurface,
+        title = {
+            Column {
+                Text("Crear alimento propio", color = TrenoText, fontWeight = FontWeight.Bold)
+                Text("Valores por 100 g/ml, como en la etiqueta", color = TrenoMuted, fontSize = 11.sp)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                OutlinedTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it.take(80) },
+                    label = { Text("Nombre *") },
+                    placeholder = { Text("Ej. Sopa de la abuela") },
+                    singleLine = true,
+                    isError = intentado && !nombreValido,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = kcal,
+                        onValueChange = { kcal = soloDecimales(it).take(6) },
+                        label = { Text("Kcal *") },
+                        singleLine = true,
+                        isError = intentado && kcalVal == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = prote,
+                        onValueChange = { prote = soloDecimales(it).take(6) },
+                        label = { Text("Proteína (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = carb,
+                        onValueChange = { carb = soloDecimales(it).take(6) },
+                        label = { Text("Carbohidratos (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = grasa,
+                        onValueChange = { grasa = soloDecimales(it).take(6) },
+                        label = { Text("Grasa (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = fibra,
+                        onValueChange = { fibra = soloDecimales(it).take(6) },
+                        label = { Text("Fibra (g)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gramosUnidad,
+                        onValueChange = { gramosUnidad = soloDecimales(it).take(6) },
+                        label = { Text("Gramos por porción") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = unidad,
+                    onValueChange = { unidad = it.take(20) },
+                    label = { Text("Unidad habitual (opcional)") },
+                    placeholder = { Text("Ej. unidad, taza, porción, plato") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Si indicas unidad habitual y gramos por porción, podrás añadir este alimento por unidades (p. ej. 1 plato ≈ 350 g).",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+                if (intentado && !valido) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Escribe un nombre y unas kcal válidas (mayor que 0 y hasta 900 por 100 g).",
+                        color = Danger,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    intentado = true
+                    if (valido && kcalVal != null) {
+                        onSave(
+                            CustomFoodInput(
+                                nombre = nombre.trim(),
+                                kcal100 = kcalVal,
+                                prote100 = parseNumero(prote)?.coerceAtLeast(0.0) ?: 0.0,
+                                carb100 = parseNumero(carb)?.coerceAtLeast(0.0) ?: 0.0,
+                                grasa100 = parseNumero(grasa)?.coerceAtLeast(0.0) ?: 0.0,
+                                fibra100 = parseNumero(fibra)?.coerceAtLeast(0.0) ?: 0.0,
+                                unidadHabitual = unidad.trim().takeIf { it.isNotBlank() },
+                                gramosPorUnidad = gramosUnidadVal,
+                            )
+                        )
+                    }
+                },
+                enabled = !intentado || valido,
+            ) {
+                Text(
+                    "Crear",
+                    color = if (valido || !intentado) BrandGreen else TrenoMuted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = TrenoMuted)
+            }
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Puerta de perfil incompleto y piezas menores
+// ---------------------------------------------------------------------------
 
 @Composable
 private fun IncompleteNutritionCard(profile: ProfileEntity?, onOpenProfile: () -> Unit) {
@@ -513,29 +1697,6 @@ private fun IncompleteNutritionCard(profile: ProfileEntity?, onOpenProfile: () -
 }
 
 @Composable
-private fun MacroRow(label: String, actual: Int, objetivo: Int) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = TrenoMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text(
-                "$actual / $objetivo g",
-                color = TrenoText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Spacer(Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(5.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(TrenoSurface2),
-        )
-    }
-}
-
-@Composable
 private fun UpcomingFeature(title: String, subtitle: String, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -560,70 +1721,25 @@ private fun UpcomingFeature(title: String, subtitle: String, modifier: Modifier 
     }
 }
 
-@Composable
-private fun FoodResultRow(item: FoodItemEntity) {
-    val shape = RoundedCornerShape(12.dp)
-    val origen = when {
-        item.fuente == FuenteAlimento.OPEN_FOOD_FACTS ->
-            "Open Food Facts" + (item.pais?.let { p -> " · ${nombrePais(p) ?: p}" } ?: "")
-        item.fuente == FuenteAlimento.USUARIO -> "Propio"
-        item.fuente == FuenteAlimento.RECETA -> "Receta"
-        item.pais != null -> "Local · ${nombrePais(item.pais) ?: item.pais}"
-        else -> "Básico"
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(TrenoSurface2)
-            .border(1.dp, TrenoBorder, shape)
-            .padding(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                item.nombre,
-                color = TrenoText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(6.dp))
-            val chip = RoundedCornerShape(999.dp)
-            Box(
-                modifier = Modifier
-                    .clip(chip)
-                    .background(BrandGreen.copy(alpha = 0.14f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-            ) {
-                Text(origen, color = BrandGreen, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            "${foodNumber(item.kcal100)} kcal · P ${foodNumber(item.prote100)} g · C ${foodNumber(item.carb100)} g · " +
-                "G ${foodNumber(item.grasa100)} g · Fibra ${foodNumber(item.fibra100)} g (por 100 g)",
-            color = TrenoMuted,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-        )
-        val gramos = item.gramosPorUnidad
-        val unidad = item.unidadHabitual
-        if (gramos != null && gramos > 0.0 && !unidad.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "1 $unidad ≈ ${foodNumber(gramos)} g · ${kcalEntera(kcalForGrams(item, gramos))} kcal",
-                color = TrenoText,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
+// ---------------------------------------------------------------------------
+// Formato y helpers
+// ---------------------------------------------------------------------------
 
 private fun foodNumber(value: Double): String =
     String.format(Locale.forLanguageTag("es-ES"), "%.1f", value).removeSuffix(",0")
 
 private fun kcalEntera(value: Double): String =
-    String.format(Locale.forLanguageTag("es-ES"), "%,.0f", value)
+    String.format(Locale.forLanguageTag("es-ES"), "%,.0f", value).ifBlank { "0" }
+
+private fun parseNumero(texto: String): Double? =
+    texto.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+
+private fun soloDecimales(texto: String): String =
+    texto.filter { it.isDigit() || it == ',' || it == '.' }
+
+private fun fechaLarga(epochDay: Long, locale: Locale): String {
+    val fecha = LocalDate.ofEpochDay(epochDay)
+    val texto = fecha.format(DateTimeFormatter.ofPattern("EEEE d MMM", locale))
+        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+    return texto.uppercase(locale)
+}

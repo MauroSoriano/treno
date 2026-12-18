@@ -13,9 +13,11 @@ import com.treno.app.data.model.FuenteAlimento
 import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.OrigenComida
 import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
@@ -118,6 +120,53 @@ data class FoodItemEntity(
     val vecesUsado: Int = 0,
     val ultimoUsoMillis: Long? = null,
     val actualizadoMillis: Long = 0L,
+)
+
+/**
+ * Comida (desayuno, almuerzo, cena o snack) de un día. Agrupa sus alimentos en `meal_items`.
+ */
+@Entity(tableName = "meal_entries", indices = [Index(value = ["fecha"])])
+data class MealEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val fecha: Long,
+    val tipoComida: TipoComida,
+    val horaMillis: Long = System.currentTimeMillis(),
+    val descripcion: String = "",
+    val origen: OrigenComida = OrigenComida.MANUAL,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * Alimento registrado dentro de una comida, con su porción y nutrientes ya calculados
+ * (kcal/macros/fibra) para que el historial no cambie si luego se edita el alimento base.
+ */
+@Entity(
+    tableName = "meal_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = MealEntryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["mealId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["mealId"])],
+)
+data class MealItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val mealId: Long,
+    val foodId: Long? = null,
+    val nombre: String,
+    val cantidad: Double,
+    val unidad: String,
+    val gramos: Double,
+    val kcal: Double,
+    val proteG: Double,
+    val carbG: Double,
+    val grasG: Double,
+    val fibraG: Double,
+    val fuente: FuenteAlimento = FuenteAlimento.LOCAL,
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 /**

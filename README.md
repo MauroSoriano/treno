@@ -51,7 +51,9 @@ Se abre desde tu avatar en Inicio. Puedes cambiar tu **foto de perfil**, tu nomb
 ### Nutrición
 Ya puedes completar tu perfil de nutrición (país, objetivo, ritmo, comidas al día, actividad, restricciones y alimentos que no te gustan) y ver tu objetivo diario estimado de calorías, macros y fibra. El **buscador de alimentos** combina una biblioteca local de platos típicos de Colombia, México y España y básicos con resultados de **Open Food Facts**, priorizando los de tu país, y guarda lo consultado en el teléfono para buscar sin conexión.
 
-Muy pronto: registro de comidas por voz o texto con porciones, diario de calorías y macros, racha, recomendaciones, planes de comida y recetas.
+Con cualquier alimento puedes **anotar comidas en tu diario**: elige desayuno, almuerzo, cena o snack, indica la porción en gramos o en su unidad habitual (una arepa, un plato…) y la app calcula calorías, proteínas, carbohidratos, grasa y fibra. El diario muestra el resumen del día frente a tu objetivo, permite moverte entre fechas, corregir gramos o eliminar registros, marcar **favoritos**, ver **recientes** y crear tus propios **alimentos** con los datos de la etiqueta.
+
+Muy pronto: registro de comidas por voz o texto, racha, recomendaciones, planes de comida y recetas.
 
 ---
 

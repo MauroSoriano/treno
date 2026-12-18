@@ -11,6 +11,8 @@ import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.FoodItemEntity
+import com.treno.app.data.entity.MealEntryEntity
+import com.treno.app.data.entity.MealItemEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -20,6 +22,7 @@ import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.entity.UnexpectedEventEntity
+import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.seed.ExerciseSeed
 import com.treno.app.data.seed.StandardPlanSeed
@@ -77,6 +80,68 @@ interface TrenoDao {
 
     @Query("DELETE FROM food_items")
     suspend fun deleteAllFoodItems()
+
+    // Diario de comidas (nutrición)
+    @Query("SELECT * FROM meal_entries WHERE fecha = :fecha ORDER BY id")
+    suspend fun mealEntriesForDate(fecha: Long): List<MealEntryEntity>
+
+    @Query("SELECT * FROM meal_entries WHERE fecha = :fecha AND tipoComida = :tipo ORDER BY id LIMIT 1")
+    suspend fun mealEntryFor(fecha: Long, tipo: TipoComida): MealEntryEntity?
+
+    @Query("SELECT * FROM meal_entries")
+    suspend fun allMealEntries(): List<MealEntryEntity>
+
+    @Insert
+    suspend fun insertMealEntry(entry: MealEntryEntity): Long
+
+    @Query("DELETE FROM meal_entries WHERE id = :id")
+    suspend fun deleteMealEntry(id: Long)
+
+    @Query("DELETE FROM meal_entries")
+    suspend fun deleteAllMealEntries()
+
+    @Query("SELECT * FROM meal_items WHERE mealId = :mealId ORDER BY id")
+    suspend fun mealItemsForMeal(mealId: Long): List<MealItemEntity>
+
+    @Query("SELECT * FROM meal_items WHERE mealId IN (SELECT id FROM meal_entries WHERE fecha = :fecha) ORDER BY id")
+    suspend fun mealItemsForDate(fecha: Long): List<MealItemEntity>
+
+    @Query("SELECT * FROM meal_items")
+    suspend fun allMealItems(): List<MealItemEntity>
+
+    @Query("SELECT * FROM meal_items WHERE id = :id LIMIT 1")
+    suspend fun mealItem(id: Long): MealItemEntity?
+
+    @Insert
+    suspend fun insertMealItem(item: MealItemEntity): Long
+
+    @Upsert
+    suspend fun upsertMealItem(item: MealItemEntity): Long
+
+    @Query("DELETE FROM meal_items WHERE id = :id")
+    suspend fun deleteMealItem(id: Long)
+
+    @Query("DELETE FROM meal_items WHERE mealId = :mealId")
+    suspend fun deleteMealItemsForMeal(mealId: Long)
+
+    @Query("DELETE FROM meal_items")
+    suspend fun deleteAllMealItems()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMealEntriesRaw(rows: List<MealEntryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMealItemsRaw(rows: List<MealItemEntity>)
+
+    // Alimentos: favoritos y uso
+    @Query("UPDATE food_items SET esFavorito = :favorito WHERE id = :id")
+    suspend fun setFoodFavorite(id: Long, favorito: Boolean)
+
+    @Query("UPDATE food_items SET vecesUsado = vecesUsado + 1, ultimoUsoMillis = :ahora WHERE id = :id")
+    suspend fun markFoodUsed(id: Long, ahora: Long)
+
+    @Query("SELECT * FROM food_items WHERE id = :id LIMIT 1")
+    suspend fun foodItem(id: Long): FoodItemEntity?
 
     // Ejercicios
     @Query("SELECT * FROM exercises ORDER BY orden, nombre")

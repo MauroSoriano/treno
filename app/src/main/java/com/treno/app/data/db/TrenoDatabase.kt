@@ -13,6 +13,8 @@ import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.FoodItemEntity
+import com.treno.app.data.entity.MealEntryEntity
+import com.treno.app.data.entity.MealItemEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -39,8 +41,10 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         DayPresetEntity::class,
         BodyEntryEntity::class,
         FoodItemEntity::class,
+        MealEntryEntity::class,
+        MealItemEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -438,6 +442,47 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v19 → v20: diario de comidas (meal_entries) y alimentos registrados (meal_items). */
+        private val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `meal_entries` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`fecha` INTEGER NOT NULL, " +
+                        "`tipoComida` TEXT NOT NULL, " +
+                        "`horaMillis` INTEGER NOT NULL, " +
+                        "`descripcion` TEXT NOT NULL, " +
+                        "`origen` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_meal_entries_fecha` ON `meal_entries` (`fecha`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `meal_items` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`mealId` INTEGER NOT NULL, " +
+                        "`foodId` INTEGER, " +
+                        "`nombre` TEXT NOT NULL, " +
+                        "`cantidad` REAL NOT NULL, " +
+                        "`unidad` TEXT NOT NULL, " +
+                        "`gramos` REAL NOT NULL, " +
+                        "`kcal` REAL NOT NULL, " +
+                        "`proteG` REAL NOT NULL, " +
+                        "`carbG` REAL NOT NULL, " +
+                        "`grasG` REAL NOT NULL, " +
+                        "`fibraG` REAL NOT NULL, " +
+                        "`fuente` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`mealId`) REFERENCES `meal_entries`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_meal_items_mealId` ON `meal_items` (`mealId`)"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -449,7 +494,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
-                    MIGRATION_17_18, MIGRATION_18_19,
+                    MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
                 )
                 .build()
                 .also { instance = it }
