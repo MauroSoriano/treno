@@ -27,13 +27,16 @@ import com.treno.app.data.model.ObjetivoNutricion
 import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.OrigenComida
 import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.nutrition.AssistantConfirmItem
 import com.treno.app.data.nutrition.CustomFoodInput
 import com.treno.app.data.nutrition.DayDiary
 import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodSearchResult
+import com.treno.app.data.nutrition.MealInterpretation
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
@@ -295,6 +298,29 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) {
             repository.myFoods(filtro, query)
         }
+
+    suspend fun foodItem(id: Long): FoodItemEntity? = withContext(Dispatchers.IO) {
+        repository.foodItem(id)
+    }
+
+    suspend fun interpretMeal(
+        texto: String,
+        pais: String?,
+        hora: Int,
+        origen: OrigenComida,
+    ): MealInterpretation = withContext(Dispatchers.IO) {
+        repository.interpretMeal(texto, pais, hora, origen)
+    }
+
+    suspend fun confirmAssistantMeal(
+        fecha: Long,
+        tipoComida: TipoComida,
+        origen: OrigenComida,
+        descripcion: String,
+        items: List<AssistantConfirmItem>,
+    ): Int = withContext(Dispatchers.IO) {
+        repository.confirmAssistantMeal(fecha, tipoComida, origen, descripcion, items)
+    }
 
     fun saveNutritionProfile(
         pais: String?,

@@ -9,6 +9,7 @@ import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
@@ -37,18 +38,28 @@ import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
+import com.treno.app.data.nutrition.AssistantConfirmItem
+import com.treno.app.data.nutrition.AssistantFoodItem
 import com.treno.app.data.nutrition.CustomFoodInput
 import com.treno.app.data.nutrition.DayDiary
 import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodDataSource
 import com.treno.app.data.nutrition.FoodSearchResult
+import com.treno.app.data.nutrition.MealInterpretation
 import com.treno.app.data.nutrition.OpenFoodFactsSource
+import com.treno.app.data.nutrition.ParsedFood
 import com.treno.app.data.nutrition.buildDayDiary
 import com.treno.app.data.nutrition.filtrarMisAlimentos
+import com.treno.app.data.nutrition.gramosPara
 import com.treno.app.data.nutrition.macroPorGramos
 import com.treno.app.data.nutrition.normalizarAlimento
+import com.treno.app.data.nutrition.parseMealPhrase
+import com.treno.app.data.nutrition.parsearFragmento
 import com.treno.app.data.nutrition.rankFoods
 import com.treno.app.data.nutrition.redondear1
+import com.treno.app.data.nutrition.resolverAlimento
+import com.treno.app.data.nutrition.tipoComidaPorHora
+import com.treno.app.data.nutrition.variantesBusqueda
 import com.treno.app.data.seed.FoodSeed
 import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.restOvertimeSeconds
@@ -104,8 +115,16 @@ class TrenoRepository(
 
     suspend fun allExercises(): List<ExerciseEntity> = dao.exercises()
 
+    /** Siembra la biblioteca local y añade a instalaciones existentes los alimentos nuevos del seed. */
     private suspend fun ensureFoodSeed() {
-        if (dao.foodItemCount() == 0) dao.insertFoodItems(FoodSeed.seedList())
+        val existentes = if (dao.foodItemCount() == 0) emptySet() else {
+            dao.allFoodItems()
+                .filter { it.fuente == FuenteAlimento.LOCAL }
+                .map { it.nombreNormalizado + "|" + it.pais.orEmpty() }
+                .toSet()
+        }
+        val faltan = FoodSeed.seedList().filter { (it.nombreNormalizado + "|" + it.pais.orEmpty()) !in existentes }
+        if (faltan.isNotEmpty()) dao.insertFoodItems(faltan)
     }
 
     /**
@@ -296,6 +315,201 @@ class TrenoRepository(
         query: String = "",
     ): List<FoodItemEntity> = withContext(Dispatchers.IO) {
         filtrarMisAlimentos(dao.allFoodItems(), filtro, query)
+    }
+
+    // ---- Asistente de comidas por texto y voz (N2) ----
+
+    suspend fun foodItem(id: Long): FoodItemEntity? = dao.foodItem(id)
+
+    /**
+     * Interpreta una frase («dos arepas con queso», «200 g de arroz con pollo»…) sin IA externa:
+     * el análisis es local y cada alimento se resuelve contra la biblioteca local, los propios,
+     * la caché y, si hace falta, Open Food Facts (solo se envía el nombre del alimento).
+     */
+    suspend fun interpretMeal(
+        input: String,
+        pais: String?,
+        hora: Int,
+        origen: OrigenComida,
+        useNetwork: Boolean = true,
+    ): MealInterpretation = withContext(Dispatchers.IO) {
+        val frase = input.trim()
+        val parsed = parseMealPhrase(frase, hora)
+        if (parsed == null || parsed.alimentos.isEmpty()) {
+            return@withContext MealInterpretation(
+                original = frase,
+                tipoComida = parsed?.tipoComida ?: tipoComidaPorHora(hora),
+                origen = origen,
+                items = emptyList(),
+                aviso = "No he reconocido ningún alimento. Prueba con «dos arepas con queso» o «200 g de arroz con pollo».",
+            )
+        }
+        val tipo = parsed.tipoComida ?: tipoComidaPorHora(hora)
+        val todos = dao.allFoodItems()
+        val alias = dao.allFoodAliases().associate { it.alias to it.foodId }
+        val items = mutableListOf<AssistantFoodItem>()
+        var aviso: String? = null
+        var clave = 0
+        for (pf in parsed.alimentos) {
+            val resuelto = resolverFraseAlimento(pf, todos, alias, pais, useNetwork, clave)
+            items += resuelto.first
+            clave += resuelto.first.size
+            if (aviso == null) aviso = resuelto.second
+        }
+        MealInterpretation(original = frase, tipoComida = tipo, origen = origen, items = items, aviso = aviso)
+    }
+
+    private suspend fun resolverFraseAlimento(
+        pf: ParsedFood,
+        todos: List<FoodItemEntity>,
+        alias: Map<String, Long>,
+        pais: String?,
+        useNetwork: Boolean,
+        claveInicio: Int,
+    ): Pair<List<AssistantFoodItem>, String?> {
+        val aliasId = alias[normalizarAlimento(pf.nombre)]
+        val local = resolverAlimento(todos, pf.nombre, pais, aliasId)
+        if (local.food != null || local.candidatos.isNotEmpty()) {
+            return listOf(construirItemAsistente(claveInicio, pf, local.food, local.candidatos, local.ambiguo)) to null
+        }
+        // «dos huevos revueltos con una arepa»: si el plato completo no existe, resolver por partes.
+        // (Antes de trocear, «arepa con queso» o «arroz con pollo» ya se habrían encontrado enteros.)
+        if (pf.nombre.contains(" con ")) {
+            val partes = pf.textoOriginal.split(Regex("\\bcon\\b", RegexOption.IGNORE_CASE))
+                .map { it.trim() }.filter { it.isNotBlank() }
+            if (partes.size >= 2) {
+                val sub = partes.mapNotNull { parsearFragmento(it) }.filter { it.nombre.isNotBlank() }
+                if (sub.size >= 2) {
+                    val salida = mutableListOf<AssistantFoodItem>()
+                    var aviso: String? = null
+                    var clave = claveInicio
+                    for (parte in sub) {
+                        val r = resolverFraseAlimento(parte, todos, alias, pais, useNetwork, clave)
+                        salida += r.first
+                        if (aviso == null) aviso = r.second
+                        clave += r.first.size
+                    }
+                    return salida to aviso
+                }
+            }
+        }
+        // Caché local + Open Food Facts (searchFoods guarda lo remoto en la caché)
+        var opciones: List<FoodItemEntity> = emptyList()
+        var aviso: String? = null
+        if (useNetwork) {
+            val res = runCatching { searchFoods(pf.nombre, pais, useNetwork = true) }.getOrNull()
+            if (res != null) {
+                opciones = res.items
+                aviso = res.aviso
+            }
+        }
+        if (opciones.isEmpty()) {
+            var cacheados = rankFoods(todos, pf.nombre, pais, limit = 6)
+            if (cacheados.isEmpty()) {
+                for (variante in variantesBusqueda(normalizarAlimento(pf.nombre)).drop(1)) {
+                    cacheados = rankFoods(todos, variante, pais, limit = 6)
+                    if (cacheados.isNotEmpty()) break
+                }
+            }
+            opciones = cacheados
+        }
+        if (opciones.isEmpty()) {
+            return listOf(construirItemAsistente(claveInicio, pf, null, emptyList(), false)) to
+                (aviso ?: "No he encontrado «${pf.nombre}». Puedes crearlo como alimento propio.")
+        }
+        val top = opciones.first()
+        return listOf(construirItemAsistente(claveInicio, pf, top, opciones.take(5), false)) to aviso
+    }
+
+    private fun construirItemAsistente(
+        clave: Int,
+        pf: ParsedFood,
+        food: FoodItemEntity?,
+        candidatos: List<FoodItemEntity>,
+        ambiguo: Boolean,
+    ): AssistantFoodItem {
+        val elegido = if (ambiguo) null else food
+        val gramos = elegido?.let { gramosPara(it, pf.cantidad, pf.unidad, pf.tamano) }
+        return AssistantFoodItem(
+            clave = clave,
+            textoOriginal = pf.textoOriginal,
+            nombreBuscado = pf.nombre,
+            cantidad = pf.cantidad,
+            unidad = pf.unidad,
+            tamano = pf.tamano,
+            food = elegido,
+            gramos = gramos,
+            candidatos = candidatos,
+            eligiendo = ambiguo,
+        )
+    }
+
+    /**
+     * Confirma la vista previa del asistente: añade los alimentos a la comida del día
+     * (reutiliza la comida de ese tipo si ya existe), marca su uso y recuerda los alias.
+     */
+    suspend fun confirmAssistantMeal(
+        fecha: Long,
+        tipoComida: TipoComida,
+        origen: OrigenComida,
+        descripcion: String,
+        items: List<AssistantConfirmItem>,
+    ): Int = database.withTransaction {
+        val validos = items.filter { it.gramos > 0.0 && it.foodId > 0L }
+        if (validos.isEmpty()) return@withTransaction 0
+        val ahora = System.currentTimeMillis()
+        val desc = descripcion.trim().take(200)
+        val existente = dao.mealEntryFor(fecha, tipoComida)
+        val comida = if (existente != null) {
+            val descPrevia = existente.descripcion.trim()
+            val nuevaDesc = when {
+                desc.isBlank() -> descPrevia
+                descPrevia.isBlank() || descPrevia == desc -> desc
+                else -> (descPrevia + " · " + desc).take(300)
+            }
+            val nuevoOrigen = if (existente.origen == OrigenComida.MANUAL) origen else existente.origen
+            val actualizada = existente.copy(descripcion = nuevaDesc, origen = nuevoOrigen)
+            dao.updateMealEntry(actualizada)
+            actualizada
+        } else {
+            MealEntryEntity(
+                fecha = fecha,
+                tipoComida = tipoComida,
+                horaMillis = ahora,
+                descripcion = desc,
+                origen = origen,
+                createdAt = ahora,
+            ).let { it.copy(id = dao.insertMealEntry(it)) }
+        }
+        var agregados = 0
+        for (item in validos) {
+            val food = dao.foodItem(item.foodId) ?: continue
+            val gramos = redondear1(item.gramos)
+            dao.insertMealItem(
+                MealItemEntity(
+                    mealId = comida.id,
+                    foodId = food.id,
+                    nombre = food.nombre,
+                    cantidad = redondear1(item.cantidad),
+                    unidad = item.unidad.trim().take(30).ifBlank { "g" },
+                    gramos = gramos,
+                    kcal = redondear1(macroPorGramos(food.kcal100, gramos)),
+                    proteG = redondear1(macroPorGramos(food.prote100, gramos)),
+                    carbG = redondear1(macroPorGramos(food.carb100, gramos)),
+                    grasG = redondear1(macroPorGramos(food.grasa100, gramos)),
+                    fibraG = redondear1(macroPorGramos(food.fibra100, gramos)),
+                    fuente = food.fuente,
+                    createdAt = ahora,
+                )
+            )
+            dao.markFoodUsed(food.id, ahora)
+            val alias = normalizarAlimento(item.nombreBuscado)
+            if (alias.isNotBlank()) {
+                dao.upsertFoodAlias(FoodAliasEntity(alias = alias, foodId = food.id, createdAt = ahora))
+            }
+            agregados++
+        }
+        agregados
     }
 
     // Biblioteca de ejercicios
@@ -1133,6 +1347,7 @@ class TrenoRepository(
         foodItems = dao.allFoodItems(),
         mealEntries = dao.allMealEntries(),
         mealItems = dao.allMealItems(),
+        foodAliases = dao.allFoodAliases(),
     )
 
     suspend fun exportBackupJson(): String = BackupCodec.encode(exportBackupData())
@@ -1163,6 +1378,7 @@ class TrenoRepository(
         if (data.foodItems.isNotEmpty()) dao.insertFoodItems(data.foodItems)
         if (data.mealEntries.isNotEmpty()) dao.insertMealEntriesRaw(data.mealEntries)
         if (data.mealItems.isNotEmpty()) dao.insertMealItemsRaw(data.mealItems)
+        if (data.foodAliases.isNotEmpty()) dao.insertFoodAliasesRaw(data.foodAliases)
         data.profile?.let { dao.insertProfiles(listOf(it)) }
         dao.ensureSeed()
         ensureFoodSeed()
@@ -1191,6 +1407,7 @@ class TrenoRepository(
         dao.deleteAllProfiles()
         dao.deleteAllMealItems()
         dao.deleteAllMealEntries()
+        dao.deleteAllFoodAliases()
         dao.deleteAllFoodItems()
     }
 

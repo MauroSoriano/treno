@@ -15,6 +15,14 @@ data class FoodSearchResult(
 /** Nombre normalizado para búsquedas (sin tildes, minúsculas). */
 fun normalizarAlimento(texto: String): String = normalizeSearch(texto)
 
+/** Alimento con su puntuación de relevancia para la búsqueda. */
+data class ScoredFood(
+    val item: FoodItemEntity,
+    val puntos: Int,
+    /** Calidad del emparejamiento del texto: 4 exacto, 3 empieza por, 2 contiene, 1 solo tokens. */
+    val nivel: Int = 0,
+)
+
 /**
  * Busca y ordena alimentos por relevancia:
  * - Todos los términos de la búsqueda deben aparecer en el nombre normalizado.
@@ -28,20 +36,33 @@ fun rankFoods(
     query: String,
     pais: String?,
     limit: Int = 30,
-): List<FoodItemEntity> {
+): List<FoodItemEntity> = rankFoodsScored(items, query, pais, limit).map { it.item }
+
+/** Igual que [rankFoods] pero conservando la puntuación (la usa el asistente para detectar ambigüedad). */
+fun rankFoodsScored(
+    items: List<FoodItemEntity>,
+    query: String,
+    pais: String?,
+    limit: Int = 30,
+): List<ScoredFood> {
     val q = normalizarAlimento(query)
     if (q.isBlank()) return emptyList()
     val tokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
     if (tokens.isEmpty()) return emptyList()
-    data class Puntuado(val item: FoodItemEntity, val puntos: Int)
 
     val puntuados = items.mapNotNull { item ->
         val nombre = item.nombreNormalizado.ifBlank { normalizarAlimento(item.nombre) }
         if (!tokens.all { nombre.contains(it) }) return@mapNotNull null
-        var puntos = when {
-            nombre == q -> 100
-            nombre.startsWith(q) -> 60
-            nombre.contains(q) -> 40
+        val nivel = when {
+            nombre == q -> 4
+            nombre.startsWith(q) -> 3
+            nombre.contains(q) -> 2
+            else -> 1
+        }
+        var puntos = when (nivel) {
+            4 -> 100
+            3 -> 60
+            2 -> 40
             else -> 15
         }
         puntos += when {
@@ -57,16 +78,16 @@ fun rankFoods(
         }
         if (item.esFavorito) puntos += 50
         puntos += item.vecesUsado.coerceIn(0, 10) * 2
-        Puntuado(item, puntos)
+        ScoredFood(item, puntos, nivel)
     }
     return puntuados
         .sortedWith(
-            compareByDescending<Puntuado> { it.puntos }
+            compareByDescending<ScoredFood> { it.puntos }
                 .thenBy { it.item.nombreNormalizado }
                 .thenBy { it.item.nombre }
         )
-        .map { it.item }
-        .distinctBy { item ->
+        .distinctBy { scored ->
+            val item = scored.item
             if (!item.codigoBarras.isNullOrBlank()) "b:${item.codigoBarras}"
             else "${item.fuente.name}:${item.nombreNormalizado}:${item.pais.orEmpty()}"
         }

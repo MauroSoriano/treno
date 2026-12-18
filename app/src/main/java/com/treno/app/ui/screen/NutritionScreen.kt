@@ -1,5 +1,9 @@
 package com.treno.app.ui.screen
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,24 +56,35 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealItemEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.model.FuenteAlimento
+import com.treno.app.data.model.OrigenComida
 import com.treno.app.data.model.TipoComida
+import com.treno.app.data.nutrition.AssistantConfirmItem
+import com.treno.app.data.nutrition.AssistantFoodItem
 import com.treno.app.data.nutrition.CustomFoodInput
 import com.treno.app.data.nutrition.DayDiary
+import com.treno.app.data.nutrition.EstadoAsistente
 import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.nutrition.MealBlock
+import com.treno.app.data.nutrition.MealInterpretation
 import com.treno.app.data.nutrition.NutritionTarget
 import com.treno.app.data.nutrition.UnidadPorcion
+import com.treno.app.data.nutrition.aConfirmar
+import com.treno.app.data.nutrition.aplicarRespuestaAsistente
+import com.treno.app.data.nutrition.conGramos
+import com.treno.app.data.nutrition.elegirAlimento
 import com.treno.app.data.nutrition.foodItemPaisLabel
 import com.treno.app.data.nutrition.gramosDePorcion
 import com.treno.app.data.nutrition.kcalForGrams
@@ -82,6 +97,7 @@ import com.treno.app.data.nutrition.tipoComidaPorHora
 import com.treno.app.data.nutrition.unidadesPorcion
 import com.treno.app.data.progress.formatInteger
 import com.treno.app.ui.theme.Amber
+import com.treno.app.ui.voice.rememberVoiceController
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.CardioEnd
 import com.treno.app.ui.theme.Danger
@@ -100,13 +116,15 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * Pestaña Nutrición (fases N0.1 + N0.2 + N1):
+ * Pestaña Nutrición (fases N0.1 + N0.2 + N1 + N2):
  * - Si falta país u objetivo en el perfil, invita a completarlo en Perfil.
  * - Diario por día con navegación, anillo de kcal objetivo, macros/fibra y comidas.
+ * - Asistente de comidas por texto o voz (una frase por toque): interpreta la frase en el
+ *   teléfono, resuelve alimentos con la biblioteca local/caché/Open Food Facts, pregunta
+ *   porción o candidatos, y abre una vista previa editable antes de añadir al diario.
  * - Buscador de alimentos (biblioteca local + Open Food Facts con caché) y añadir
  *   con porción (gramos o unidad habitual) a desayuno/almuerzo/cena/snack.
  * - Editar gramos / borrar alimentos, favoritos, recientes y alimentos propios.
- * - El registro por texto/voz con interpretación de frases llega en N2.
  */
 @Composable
 fun NutritionScreen(
@@ -121,6 +139,11 @@ fun NutritionScreen(
     onToggleFavorite: suspend (foodId: Long) -> Boolean? = { null },
     onAddCustomFood: suspend (CustomFoodInput) -> Long? = { null },
     onLoadMyFoods: suspend (FiltroMisAlimentos, String) -> List<FoodItemEntity> = { _, _ -> emptyList() },
+    onInterpretMeal: suspend (texto: String, pais: String?, hora: Int, origen: OrigenComida) -> MealInterpretation =
+        { texto, _, hora, origen -> MealInterpretation(texto, tipoComidaPorHora(hora), origen) },
+    onConfirmMeal: suspend (fecha: Long, tipoComida: TipoComida, origen: OrigenComida, descripcion: String, items: List<AssistantConfirmItem>) -> Int =
+        { _, _, _, _, _ -> 0 },
+    onLoadFood: suspend (id: Long) -> FoodItemEntity? = { null },
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
@@ -143,6 +166,17 @@ fun NutritionScreen(
     var itemParaEditar by remember { mutableStateOf<MealItemEntity?>(null) }
     var mostrarMisAlimentos by remember { mutableStateOf(false) }
     var mostrarNuevoAlimento by remember { mutableStateOf(false) }
+
+    // Asistente de texto/voz (N2)
+    val contexto = LocalContext.current
+    var frase by remember { mutableStateOf("") }
+    var interpretando by remember { mutableStateOf(false) }
+    var asistente by remember { mutableStateOf<MealInterpretation?>(null) }
+    var confirmandoComida by remember { mutableStateOf(false) }
+    var vozFeedback by remember { mutableStateOf<String?>(null) }
+    var itemGramos by remember { mutableStateOf<AssistantFoodItem?>(null) }
+    var itemCambiar by remember { mutableStateOf<AssistantFoodItem?>(null) }
+    var itemPropio by remember { mutableStateOf<AssistantFoodItem?>(null) }
 
     LaunchedEffect(fechaSel, refreshKey) {
         diary = runCatching { onLoadDay(fechaSel) }.getOrElse { DayDiary(fechaSel) }
@@ -172,6 +206,134 @@ fun NutritionScreen(
                     res.copy(items = res.items.map { if (it.id == food.id) it.copy(esFavorito = nuevo) else it })
                 }
                 feedback = if (nuevo) "«${food.nombre}» añadido a favoritos." else "«${food.nombre}» quitado de favoritos."
+            }
+        }
+    }
+
+    // ---- Asistente de comidas: interpretar texto/voz, responder preguntas y confirmar ----
+    val interpretarFrase: (String, OrigenComida) -> Unit = { texto, origen ->
+        val limpio = texto.trim()
+        if (limpio.isNotEmpty() && !interpretando) {
+            scope.launch {
+                interpretando = true
+                feedback = null
+                vozFeedback = null
+                val hora = LocalTime.now().hour
+                val res = runCatching { onInterpretMeal(limpio, profile?.pais, hora, origen) }
+                    .getOrElse {
+                        MealInterpretation(
+                            original = limpio,
+                            tipoComida = tipoComidaPorHora(hora),
+                            origen = origen,
+                            aviso = "No se pudo interpretar la comida. Inténtalo de nuevo.",
+                        )
+                    }
+                interpretando = false
+                if (res.items.isEmpty()) {
+                    feedback = res.aviso ?: "No he reconocido ningún alimento."
+                    asistente = null
+                } else {
+                    asistente = res
+                    frase = ""
+                }
+            }
+        }
+    }
+
+    val actualizarItemAsistente: (AssistantFoodItem) -> Unit = { nuevo ->
+        asistente = asistente?.let { actual ->
+            actual.copy(items = actual.items.map { if (it.clave == nuevo.clave) nuevo else it })
+        }
+    }
+
+    val quitarItemAsistente: (Int) -> Unit = { clave ->
+        val actual = asistente
+        if (actual != null) {
+            val restantes = actual.items.filter { it.clave != clave }
+            asistente = if (restantes.isEmpty()) null else actual.copy(items = restantes)
+            if (restantes.isEmpty()) feedback = "Vista previa descartada."
+        }
+    }
+
+    val voz = rememberVoiceController(
+        onResult = { texto ->
+            vozFeedback = "Has dicho: «$texto»"
+            val actual = asistente
+            if (actual != null && actual.pendientes > 0) {
+                val r = aplicarRespuestaAsistente(actual, texto, profile?.pais)
+                asistente = r.interpretacion
+                feedback = r.feedback
+                if (r.aplicada) frase = ""
+            } else {
+                interpretarFrase(texto, OrigenComida.VOZ)
+            }
+        },
+        onFeedback = { vozFeedback = it },
+    )
+
+    val permisoMicro = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { concedido ->
+        if (concedido) {
+            voz.start()
+        } else {
+            vozFeedback = "Sin permiso de micrófono no puedo escucharte. Actívalo en los ajustes del sistema."
+        }
+    }
+
+    val pulsarMicro: () -> Unit = {
+        if (voz.listening) {
+            voz.stopAll()
+            vozFeedback = null
+        } else if (
+            ContextCompat.checkSelfPermission(contexto, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            voz.start()
+        } else {
+            permisoMicro.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val enviarFrase: () -> Unit = {
+        val texto = frase.trim()
+        if (texto.isNotEmpty() && !interpretando) {
+            val actual = asistente
+            if (actual != null && actual.pendientes > 0) {
+                val r = aplicarRespuestaAsistente(actual, texto, profile?.pais)
+                asistente = r.interpretacion
+                feedback = r.feedback
+                if (r.aplicada) frase = ""
+                vozFeedback = null
+            } else {
+                interpretarFrase(texto, OrigenComida.TEXTO)
+            }
+        }
+    }
+
+    val confirmarAsistente: () -> Unit = {
+        val actual = asistente
+        if (actual != null && actual.pendientes == 0 && !confirmandoComida) {
+            val items = actual.items.mapNotNull { it.aConfirmar() }
+            if (items.isNotEmpty()) {
+                scope.launch {
+                    confirmandoComida = true
+                    val guardados = runCatching {
+                        onConfirmMeal(fechaSel, actual.tipoComida, actual.origen, actual.original, items)
+                    }.getOrElse { 0 }
+                    confirmandoComida = false
+                    if (guardados > 0) {
+                        val kcal = actual.totales.kcal
+                        asistente = null
+                        frase = ""
+                        vozFeedback = null
+                        refreshKey += 1
+                        feedback = "Comida añadida a ${actual.tipoComida.label.lowercase(esLocale)}: " +
+                            "${kcalEntera(kcal)} kcal ($guardados alimento${if (guardados == 1) "" else "s"})."
+                    } else {
+                        feedback = "No se pudo guardar la comida. Inténtalo de nuevo."
+                    }
+                }
             }
         }
     }
@@ -295,63 +457,39 @@ fun NutritionScreen(
             )
 
             Spacer(Modifier.height(12.dp))
-            // ---- Registro por texto/voz (llega en N2) ----
-            Surface(
-                color = TrenoSurface,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, TrenoBorder, RoundedCornerShape(18.dp)),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "REGISTRAR COMIDA",
-                        color = TrenoMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.2.sp,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    val fieldShape = RoundedCornerShape(12.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(fieldShape)
-                            .background(TrenoSurface2)
-                            .border(1.dp, TrenoBorder, fieldShape)
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Describe tu comida…",
-                            color = TrenoMuted,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(TrenoSurface),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Restaurant,
-                                contentDescription = null,
-                                tint = TrenoMuted,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "El registro por texto y voz con porciones llegará en la siguiente fase. " +
-                            "Mientras tanto, busca un alimento abajo y añádelo con su porción.",
-                        color = TrenoMuted,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
+            // ---- Registro por texto y voz (N2) ----
+            val respondible = asistente?.items?.firstOrNull {
+                it.estado == EstadoAsistente.ELEGIR || it.estado == EstadoAsistente.PORCION
+            }
+            RegisterMealCard(
+                value = frase,
+                onValueChange = { frase = it.take(240) },
+                onSubmit = enviarFrase,
+                analizando = interpretando,
+                listening = voz.listening,
+                onMicClick = pulsarMicro,
+                prompt = respondible?.let { preguntaPendiente(it) },
+                vozFeedback = vozFeedback,
+            )
+            asistente?.let { actual ->
+                Spacer(Modifier.height(12.dp))
+                MealAssistantPanel(
+                    interpretacion = actual,
+                    fechaTexto = if (fechaSel == hoyEpochDay) "Hoy" else fechaLarga(fechaSel, esLocale).lowercase(esLocale),
+                    confirmando = confirmandoComida,
+                    onTipoComida = { tipo -> asistente = actual.copy(tipoComida = tipo) },
+                    onUpdateItem = actualizarItemAsistente,
+                    onRemoveItem = quitarItemAsistente,
+                    onOpenGramos = { itemGramos = it },
+                    onOpenCambiar = { itemCambiar = it },
+                    onOpenPropio = { itemPropio = it },
+                    onConfirmar = confirmarAsistente,
+                    onDescartar = {
+                        asistente = null
+                        frase = ""
+                        vozFeedback = null
+                    },
+                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -527,16 +665,16 @@ fun NutritionScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                UpcomingFeature("Voz y texto", "Con porciones", Modifier.weight(1f))
                 UpcomingFeature("Racha", "Días registrados", Modifier.weight(1f))
+                UpcomingFeature("Recomendaciones", "Según tu objetivo", Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                UpcomingFeature("Recomendaciones", "Según tu objetivo", Modifier.weight(1f))
                 UpcomingFeature("Planes", "Comidas y recetas", Modifier.weight(1f))
+                UpcomingFeature("Código de barras", "Productos envasados", Modifier.weight(1f))
             }
         }
     }
@@ -612,6 +750,62 @@ fun NutritionScreen(
                     if (id != null && id > 0L) {
                         mostrarNuevoAlimento = false
                         feedback = "«${input.nombre.trim()}» creado en Mis alimentos."
+                    }
+                }
+            },
+        )
+    }
+
+    // ---- Diálogos del asistente (N2) ----
+    val gramosItem = itemGramos
+    if (gramosItem != null && gramosItem.food != null) {
+        val foodDialog = gramosItem.food
+        QuickGramsDialog(
+            food = foodDialog,
+            actualGramos = gramosItem.gramos,
+            onDismiss = { itemGramos = null },
+            onConfirm = { gramos ->
+                actualizarItemAsistente(gramosItem.conGramos(gramos))
+                itemGramos = null
+                feedback = "«${foodDialog.nombre}»: ${foodNumber(gramos)} g."
+            },
+        )
+    }
+
+    itemCambiar?.let { item ->
+        ChangeFoodDialog(
+            consultaInicial = item.nombreBuscado,
+            pais = profile?.pais,
+            onSearch = onSearchFoods,
+            onDismiss = { itemCambiar = null },
+            onPick = { food ->
+                actualizarItemAsistente(item.elegirAlimento(food))
+                itemCambiar = null
+            },
+        )
+    }
+
+    itemPropio?.let { item ->
+        val nombreInicial = item.nombreBuscado.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(esLocale) else it.toString()
+        }
+        CustomFoodDialog(
+            initialName = nombreInicial,
+            onDismiss = { itemPropio = null },
+            onSave = { input ->
+                scope.launch {
+                    val id = runCatching { onAddCustomFood(input) }.getOrNull()
+                    val nuevo = if (id != null && id > 0L) {
+                        runCatching { onLoadFood(id) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    itemPropio = null
+                    if (nuevo != null) {
+                        actualizarItemAsistente(item.elegirAlimento(nuevo))
+                        feedback = "«${nuevo.nombre}» creado y añadido a la vista previa."
+                    } else {
+                        feedback = "Ya existe un alimento propio con ese nombre o los datos no son válidos."
                     }
                 }
             },
@@ -852,9 +1046,10 @@ private fun MealBlockCard(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val unidadVisible = if (item.unidad == "unidad" && item.cantidad != 1.0) "unidades" else item.unidad
                                 Text(
                                     (if (item.unidad == "g") "${foodNumber(item.gramos)} g" else
-                                        "${foodNumber(item.cantidad)} ${item.unidad} · ${foodNumber(item.gramos)} g") +
+                                        "${foodNumber(item.cantidad)} $unidadVisible · ${foodNumber(item.gramos)} g") +
                                         " · ${kcalEntera(item.kcal)} kcal",
                                     color = TrenoMuted,
                                     fontSize = 10.sp,
@@ -1005,7 +1200,7 @@ private fun FoodResultRow(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SelectorChip(
+internal fun SelectorChip(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1429,11 +1624,12 @@ private fun MyFoodsDialog(
 }
 
 @Composable
-private fun CustomFoodDialog(
+internal fun CustomFoodDialog(
     onDismiss: () -> Unit,
     onSave: (CustomFoodInput) -> Unit,
+    initialName: String = "",
 ) {
-    var nombre by remember { mutableStateOf("") }
+    var nombre by remember { mutableStateOf(initialName.take(80)) }
     var kcal by remember { mutableStateOf("") }
     var prote by remember { mutableStateOf("") }
     var carb by remember { mutableStateOf("") }
@@ -1725,16 +1921,16 @@ private fun UpcomingFeature(title: String, subtitle: String, modifier: Modifier 
 // Formato y helpers
 // ---------------------------------------------------------------------------
 
-private fun foodNumber(value: Double): String =
+internal fun foodNumber(value: Double): String =
     String.format(Locale.forLanguageTag("es-ES"), "%.1f", value).removeSuffix(",0")
 
-private fun kcalEntera(value: Double): String =
+internal fun kcalEntera(value: Double): String =
     String.format(Locale.forLanguageTag("es-ES"), "%,.0f", value).ifBlank { "0" }
 
-private fun parseNumero(texto: String): Double? =
+internal fun parseNumero(texto: String): Double? =
     texto.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
 
-private fun soloDecimales(texto: String): String =
+internal fun soloDecimales(texto: String): String =
     texto.filter { it.isDigit() || it == ',' || it == '.' }
 
 private fun fechaLarga(epochDay: Long, locale: Locale): String {

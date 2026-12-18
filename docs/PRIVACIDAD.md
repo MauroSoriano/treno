@@ -11,7 +11,7 @@ Todos se almacenan **únicamente en tu dispositivo**, dentro del espacio privado
 - Perfil: nombre visible, unidad (kg/lb), objetivo semanal, datos corporales (peso, altura, edad, sexo, % de grasa, masa muscular y medidas de cuello, cintura, cadera, pecho y brazo) e historial de mediciones.
 - Entrenamiento: ejercicios de la biblioteca y propios, ejercicios habituales por tipo, plantillas por día, plan semanal, plan estándar, eventos y resoluciones, sesiones, series (peso, reps/minutos, calentamiento, notas).
 - Ajustes de recordatorios, resumen semanal y aviso de descanso.
-- Nutrición: país del perfil, objetivo, ritmo, comidas al día, actividad, restricciones/alergias y alimentos que no te gustan; biblioteca/caché de alimentos (incluidos alimentos propios); historial de búsquedas guardado solo como alimentos consultados.
+- Nutrición: país del perfil, objetivo, ritmo, comidas al día, actividad, restricciones/alergias y alimentos que no te gustan; biblioteca/caché de alimentos (incluidos alimentos propios); diario de comidas y alimentos registrados con su porción; alias de alimentos recordados por el asistente; historial de búsquedas guardado solo como alimentos consultados.
 - Copias locales automáticas diarias (últimos 7 días).
 
 No hay cuentas, servidores propios, analítica ni publicidad, y no se envía nada a GitHub. La **única conexión externa** es la búsqueda de alimentos en Nutrición: se envía únicamente el texto buscado a **Open Food Facts** (proyecto de datos abiertos, https://world.openfoodfacts.org), sin datos personales, cuentas ni identificadores del dispositivo. El país del perfil se aplica en el teléfono para ordenar resultados. Los productos consultados se guardan en la caché local. `android:allowBackup` está desactivado: Android no sube copias a la nube.
@@ -21,13 +21,14 @@ No hay cuentas, servidores propios, analítica ni publicidad, y no se envía nad
 - **Notificaciones** (`POST_NOTIFICATIONS`, Android 13+): recordatorio diario opcional, resumen semanal opcional, aviso de fin de descanso, aviso de nuevo récord y notificación de entrenamiento en curso (cronómetro y aviso de sesión más larga que el promedio). Solo se piden al activar recordatorios o al usar esas funciones.
 - **Internet** (`INTERNET`): solo para la búsqueda de alimentos en Nutrición contra Open Food Facts (únicamente el texto buscado; HTTPS). No se usa para cuentas, anuncios ni analítica.
 - **Galería/fotos** (selector del sistema, sin permisos de almacenamiento): la foto de perfil que elijas se copia y guarda solo dentro del almacenamiento privado de la app; no se sube a ningún sitio.
-- **Micrófono** (`RECORD_AUDIO`): solo al pulsar el micrófono dentro de la app para dictar una orden. No se graba ni se guarda audio.
+- **Micrófono** (`RECORD_AUDIO`): solo al pulsar el micrófono dentro de la app para dictar una orden de entrenamiento o una frase de comida. No se graba ni se guarda audio.
 - **Vibración** (`VIBRATE`): aviso al terminar el descanso.
 - **Inicio del teléfono** (`RECEIVE_BOOT_COMPLETED`): reprogramar el recordatorio diario y el resumen semanal tras reiniciar.
 
 ## 3. Voz y Asistente
 
 - El reconocimiento de voz interno usa el servicio `SpeechRecognizer` del sistema Android (por ejemplo, Google). El audio lo procesa ese servicio según sus propias condiciones; Treno solo recibe el texto reconocido y no almacena audio.
+- El asistente de comidas (texto o voz) interpreta la frase **en el teléfono**, sin servicios de IA externos: la frase completa no se envía a ningún servidor. Solo si un alimento no está en la biblioteca local ni en la caché se consulta su nombre a Open Food Facts, como en el buscador.
 - Las App Actions y los comandos mediante el Asistente de Google son procesados por Google Assistant; Treno solo recibe la acción/orden resultante.
 
 ## 4. Exportaciones y copias

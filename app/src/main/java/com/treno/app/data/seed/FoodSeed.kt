@@ -60,6 +60,11 @@ object FoodSeed {
         al("Papa cocida", null, 87.0, 1.9, 20.1, 0.1, 1.8, "unidad", 150.0),
         al("Almendra", null, 579.0, 21.2, 21.6, 49.9, 12.5, "puñado", 30.0),
         al("Queso fresco", null, 98.0, 11.0, 3.4, 4.3, 0.0, "porción", 60.0),
+        al("Huevos revueltos", null, 149.0, 10.0, 1.6, 11.0, 0.0, "porción", 150.0),
+        al("Café con leche", null, 50.0, 2.6, 4.8, 2.4, 0.0, "taza", 240.0),
+        al("Café solo", null, 2.0, 0.1, 0.3, 0.0, 0.0, "taza", 150.0),
+        al("Té", null, 1.0, 0.0, 0.2, 0.0, 0.0, "vaso", 240.0),
+        al("Jugo de naranja", null, 45.0, 0.7, 10.4, 0.2, 0.2, "vaso", 250.0),
     )
 
     private fun colombia(): List<FoodItemEntity> = listOf(

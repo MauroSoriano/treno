@@ -53,7 +53,9 @@ Ya puedes completar tu perfil de nutrición (país, objetivo, ritmo, comidas al 
 
 Con cualquier alimento puedes **anotar comidas en tu diario**: elige desayuno, almuerzo, cena o snack, indica la porción en gramos o en su unidad habitual (una arepa, un plato…) y la app calcula calorías, proteínas, carbohidratos, grasa y fibra. El diario muestra el resumen del día frente a tu objetivo, permite moverte entre fechas, corregir gramos o eliminar registros, marcar **favoritos**, ver **recientes** y crear tus propios **alimentos** con los datos de la etiqueta.
 
-Muy pronto: registro de comidas por voz o texto, racha, recomendaciones, planes de comida y recetas.
+También puedes **contarle lo que comiste por texto o voz**: escribe o dicta una frase como «dos arepas con queso», «200 g de arroz con pollo» o «desayuné dos huevos revueltos con una arepa y café». La app entiende cantidades en palabras o números, gramos, tazas, vasos, cucharadas y tamaños (pequeña, mediana, grande), detecta la comida por la frase o la hora y abre una **vista previa editable**: si falta la porción o hay varias opciones (por ejemplo, arepa de maíz o arepa con queso, o buñuelo colombiano o mexicano) te pregunta y puedes responder tocando las opciones o con otra frase de voz o escrita. Antes de guardar puedes cambiar el alimento, ajustar la porción o quitar lo que no quieras. El análisis de la frase se hace en el teléfono, sin servicios de IA externos, y el micrófono escucha una sola frase por toque.
+
+Muy pronto: racha, recomendaciones, planes de comida y recetas.
 
 ---
 

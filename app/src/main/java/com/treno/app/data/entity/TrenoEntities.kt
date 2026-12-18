@@ -170,6 +170,17 @@ data class MealItemEntity(
 )
 
 /**
+ * Alias recordado por el usuario para un nombre hablado/escrito: p. ej. «buñuelo» →
+ * «Buñuelo colombiano». Lo crea el asistente de comidas al confirmar o elegir un alimento.
+ */
+@Entity(tableName = "food_aliases")
+data class FoodAliasEntity(
+    @PrimaryKey val alias: String,
+    val foodId: Long,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/**
  * Medición corporal de un día (epochDay). Se guarda una por fecha: al guardar los datos
  * corporales en Perfil se actualiza la de hoy. Base del historial y de las gráficas.
  */

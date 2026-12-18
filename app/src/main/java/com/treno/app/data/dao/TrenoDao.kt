@@ -5,11 +5,13 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
 import com.treno.app.data.entity.EventResolutionEntity
 import com.treno.app.data.entity.ExerciseEntity
+import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
@@ -142,6 +144,25 @@ interface TrenoDao {
 
     @Query("SELECT * FROM food_items WHERE id = :id LIMIT 1")
     suspend fun foodItem(id: Long): FoodItemEntity?
+
+    // Alias de alimentos del asistente de texto/voz
+    @Query("SELECT * FROM food_aliases")
+    suspend fun allFoodAliases(): List<FoodAliasEntity>
+
+    @Query("SELECT * FROM food_aliases WHERE alias = :alias LIMIT 1")
+    suspend fun foodAlias(alias: String): FoodAliasEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFoodAlias(alias: FoodAliasEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFoodAliasesRaw(rows: List<FoodAliasEntity>)
+
+    @Query("DELETE FROM food_aliases")
+    suspend fun deleteAllFoodAliases()
+
+    @Update
+    suspend fun updateMealEntry(entry: MealEntryEntity)
 
     // Ejercicios
     @Query("SELECT * FROM exercises ORDER BY orden, nombre")

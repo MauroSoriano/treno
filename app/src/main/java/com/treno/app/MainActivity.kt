@@ -605,6 +605,13 @@ fun TrenoApp(
                     onToggleFavorite = { foodId -> viewModel.toggleFoodFavorite(foodId) },
                     onAddCustomFood = { input -> viewModel.addCustomFood(input) },
                     onLoadMyFoods = { filtro, query -> viewModel.myFoods(filtro, query) },
+                    onLoadFood = { id -> viewModel.foodItem(id) },
+                    onInterpretMeal = { texto, pais, hora, origen ->
+                        viewModel.interpretMeal(texto, pais, hora, origen)
+                    },
+                    onConfirmMeal = { fecha, tipo, origen, descripcion, items ->
+                        viewModel.confirmAssistantMeal(fecha, tipo, origen, descripcion, items)
+                    },
                 )
             }
             composable(EJERCICIOS_ROUTE) {
