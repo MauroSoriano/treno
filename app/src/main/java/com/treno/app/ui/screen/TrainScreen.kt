@@ -1160,6 +1160,7 @@ private fun LiveSessionContent(
                     onOpenNotes = { notesExercise = sessionExercise },
                     onOpenRest = { restExercise = sessionExercise },
                     onExtendRest = { onExtendRest(sessionExercise.id) },
+                    onSkipRest = { onSkipRest(sessionExercise.id) },
                     onRegisterSet = { input ->
                         onRegisterSet(sessionExercise.id, input)
                         // En cardio, tras registrar un tramo se limpia el tiempo para escribir
@@ -1528,6 +1529,7 @@ private fun SessionExerciseCard(
     onOpenNotes: () -> Unit,
     onOpenRest: () -> Unit,
     onExtendRest: () -> Unit,
+    onSkipRest: () -> Unit,
     onRegisterSet: (SetInput) -> Unit,
     onEditSet: (SetEntryEntity) -> Unit,
     onRemove: () -> Unit,
@@ -1712,6 +1714,7 @@ private fun SessionExerciseCard(
                     elapsedSeconds = restElapsedSeconds(descansoInicio, nowMillis),
                     targetSeconds = sessionExercise.descansoSegundos,
                     onExtend = onExtendRest,
+                    onFinish = onSkipRest,
                 )
             }
 
@@ -1996,6 +1999,7 @@ private fun RestTimerBar(
     elapsedSeconds: Int,
     targetSeconds: Int,
     onExtend: () -> Unit,
+    onFinish: () -> Unit,
 ) {
     val excedido = elapsedSeconds > targetSeconds
     val objetivoAlcanzado = !excedido && elapsedSeconds >= targetSeconds
@@ -2041,6 +2045,17 @@ private fun RestTimerBar(
             ) {
                 Text("+15 s", color = Amber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
+            TextButton(
+                onClick = onFinish,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    "Terminar",
+                    color = if (excedido) Danger else TrenoText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         Box(
@@ -2064,7 +2079,7 @@ private fun RestTimerBar(
         if (excedido) {
             Spacer(Modifier.height(4.dp))
             Text(
-                "Marca la siguiente serie para cerrar el descanso; el exceso quedará en tus estadísticas.",
+                "Puedes registrar la siguiente serie o pulsar Terminar; el exceso quedará en tus estadísticas.",
                 color = Danger,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
