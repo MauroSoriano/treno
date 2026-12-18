@@ -1478,15 +1478,14 @@ private fun SessionExerciseCard(
     var unidadPeso by remember(sessionExercise.id) { mutableStateOf(unit) }
     // Intensidad del siguiente tramo de cardio (se guarda en cada serie registrada).
     var intensidad by remember(sessionExercise.id) { mutableStateOf(IntensidadCardio.MODERADA) }
-    // Cronómetro opcional para ejercicios de resistencia/movilidad por tiempo (planchas…).
-    var modoCrono by remember(sessionExercise.id) { mutableStateOf(false) }
+    // Cronómetro para ejercicios de resistencia/movilidad por tiempo (planchas…): es el único modo.
     var cronoInicioMs by remember(sessionExercise.id) { mutableStateOf<Long?>(null) }
     var cronoAcumuladoMs by remember(sessionExercise.id) { mutableStateOf(0L) }
     val cronoCorriendo = cronoInicioMs != null
     val cronoTranscurridoMs = cronoAcumuladoMs +
         (cronoInicioMs?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L)
     val cronoSegundos = (cronoTranscurridoMs / 1000L).toInt()
-    val cronoActivo = esResistencia && modoCrono
+    val cronoActivo = esResistencia
 
     val pesoKg = when {
         timeBased -> null
@@ -1682,47 +1681,6 @@ private fun SessionExerciseCard(
                     onSelect = { intensidad = it },
                 )
                 Spacer(Modifier.height(9.dp))
-            }
-
-            if (esResistencia) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        "REGISTRO",
-                        color = TrenoMuted,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
-                    )
-                    listOf(false to "Minutos", true to "Cronómetro").forEach { (crono, label) ->
-                        val activo = modoCrono == crono
-                        val chipShape = RoundedCornerShape(999.dp)
-                        Box(
-                            modifier = Modifier
-                                .clip(chipShape)
-                                .background(if (activo) BrandGreen.copy(alpha = 0.18f) else TrenoSurface2)
-                                .border(1.dp, if (activo) BrandGreen else TrenoBorder, chipShape)
-                                .clickable {
-                                    if (modoCrono != crono) {
-                                        cronoInicioMs = null
-                                        cronoAcumuladoMs = 0L
-                                        modoCrono = crono
-                                    }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                label,
-                                color = if (activo) BrandGreen else TrenoMuted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
             }
 
             val fieldTextStyle = LocalTextStyle.current.copy(
@@ -1944,14 +1902,6 @@ private fun SessionExerciseCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "Escribe los minutos, elige la intensidad y toca ✓ para registrar el tramo. Puedes añadir otro tiempo con otra intensidad.",
-                        color = TrenoMuted,
-                        fontSize = 11.sp,
-                    )
-                }
-                esResistencia && sets.isEmpty() -> {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Escribe los minutos y toca ✓, o cambia a Cronómetro para medir el tiempo.",
                         color = TrenoMuted,
                         fontSize = 11.sp,
                     )

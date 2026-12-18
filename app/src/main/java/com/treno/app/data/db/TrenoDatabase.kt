@@ -38,7 +38,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         DayPresetEntity::class,
         BodyEntryEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -334,6 +334,20 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v14 → v15: las planchas se registran solo con cronómetro; se actualiza su nota. */
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "UPDATE `exercises` SET `notas` = 'Se mide con el cronómetro.' " +
+                        "WHERE `esPropio` = 0 AND LOWER(TRIM(`nombre`)) IN ('plancha', 'plancha lateral')"
+                )
+                db.execSQL(
+                    "UPDATE `session_exercises` SET `notas` = 'Se mide con el cronómetro.' " +
+                        "WHERE LOWER(TRIM(`nombre`)) IN ('plancha', 'plancha lateral')"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -344,7 +358,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                    MIGRATION_13_14,
+                    MIGRATION_13_14, MIGRATION_14_15,
                 )
                 .build()
                 .also { instance = it }

@@ -122,8 +122,8 @@ object ExerciseSeed {
 
             // Core
             ex("Abdominales crunch", CORE, "Abdominales", "", PESO_CORPORAL, KG),
-            ex("Plancha", CORE, "Core", "Hombros", PESO_CORPORAL, KG, "Se mide en minutos.", TipoRegistro.TIEMPO),
-            ex("Plancha lateral", CORE, "Oblicuos", "Core", PESO_CORPORAL, KG, "Se mide en minutos.", TipoRegistro.TIEMPO),
+            ex("Plancha", CORE, "Core", "Hombros", PESO_CORPORAL, KG, "Se mide con el cronómetro.", TipoRegistro.TIEMPO),
+            ex("Plancha lateral", CORE, "Oblicuos", "Core", PESO_CORPORAL, KG, "Se mide con el cronómetro.", TipoRegistro.TIEMPO),
             ex("Elevación de piernas", CORE, "Abdominales bajos", "", PESO_CORPORAL, KG),
             ex("Rueda abdominal", CORE, "Core", "Hombros", PESO_CORPORAL, KG),
             ex("Dead bug", CORE, "Core", "", PESO_CORPORAL, KG),
