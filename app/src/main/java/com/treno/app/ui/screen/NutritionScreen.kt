@@ -74,6 +74,7 @@ import com.treno.app.data.model.OrigenComida
 import com.treno.app.data.model.TipoComida
 import com.treno.app.data.nutrition.AssistantConfirmItem
 import com.treno.app.data.nutrition.AssistantFoodItem
+import com.treno.app.data.nutrition.BarcodeLookupResult
 import com.treno.app.data.nutrition.CustomFoodInput
 import com.treno.app.data.nutrition.DayDiary
 import com.treno.app.data.nutrition.EstadoAsistente
@@ -138,6 +139,8 @@ fun NutritionScreen(
     profile: ProfileEntity? = null,
     onOpenProfile: () -> Unit = {},
     onSearchFoods: suspend (query: String, pais: String?) -> FoodSearchResult = { _, _ -> FoodSearchResult() },
+    onLookupBarcode: suspend (codigo: String, pais: String?) -> BarcodeLookupResult =
+        { _, _ -> BarcodeLookupResult(aviso = "No se pudo consultar el código.") },
     onLoadDay: suspend (fecha: Long) -> DayDiary = { DayDiary(it) },
     onAddMealItem: suspend (fecha: Long, tipo: TipoComida, foodId: Long, cantidad: Double, unidad: String, gramos: Double) -> Long =
         { _, _, _, _, _, _ -> 0L },
@@ -158,6 +161,8 @@ fun NutritionScreen(
         { _, _, _ -> 0L },
     recipesActions: RecipesActions = RecipesActions(),
     planActions: PlanActions = PlanActions(),
+    assistantCommand: NutritionAssistantRequest? = null,
+    onAssistantCommandHandled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
@@ -180,6 +185,7 @@ fun NutritionScreen(
     var itemParaEditar by remember { mutableStateOf<MealItemEntity?>(null) }
     var mostrarMisAlimentos by remember { mutableStateOf(false) }
     var mostrarNuevoAlimento by remember { mutableStateOf(false) }
+    var mostrarEscaner by remember { mutableStateOf(false) }
 
     // Asistente de texto/voz (N2)
     val contexto = LocalContext.current
@@ -279,6 +285,22 @@ fun NutritionScreen(
                     frase = ""
                 }
             }
+        }
+    }
+
+    // Petición externa (deep link treno://nutricion?texto=... o Asistente «registrar comida»):
+    // analiza el texto, abre el escáner o deja el asistente listo para escribir/dictar.
+    LaunchedEffect(assistantCommand?.id) {
+        val orden = assistantCommand ?: return@LaunchedEffect
+        onAssistantCommandHandled()
+        val texto = orden.texto?.trim().orEmpty()
+        if (texto.isNotEmpty()) {
+            frase = texto.take(240)
+            interpretarFrase(texto, OrigenComida.TEXTO)
+        } else if (orden.escanear) {
+            mostrarEscaner = true
+        } else {
+            feedback = "Escribe o dicta tu comida, o toca «Código de barras» para escanear un producto."
         }
     }
 
@@ -649,6 +671,13 @@ fun NutritionScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            ActionTile(
+                title = "Código de barras",
+                subtitle = "Escanea el envase o escribe el código",
+                onClick = { mostrarEscaner = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             // ---- Comidas del día ----
             Spacer(Modifier.height(16.dp))
@@ -764,6 +793,19 @@ fun NutritionScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    if (mostrarEscaner) {
+        BarcodeLookupDialog(
+            pais = profile?.pais,
+            onDismiss = { mostrarEscaner = false },
+            onLookup = onLookupBarcode,
+            onFound = { food ->
+                mostrarEscaner = false
+                alimentoParaAnadir = food
+                feedback = "Producto encontrado: «${food.nombre}». Elige comida y porción para añadirlo."
+            },
+        )
     }
 
     alimentoParaAnadir?.let { food ->

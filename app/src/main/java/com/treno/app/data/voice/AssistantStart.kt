@@ -3,6 +3,7 @@ package com.treno.app.data.voice
 import com.treno.app.data.library.normalizeSearch
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import java.net.URLDecoder
 
 /**
  * Acción pedida desde fuera de la app (Asistente de Google / App Actions, atajo del launcher
@@ -18,6 +19,12 @@ sealed interface AssistantAction {
     ) : AssistantAction
 
     data class SessionCommand(val texto: String) : AssistantAction
+
+    /** Abre Nutrición con el asistente listo: texto para analizar o escáner de código de barras. */
+    data class RegistrarComida(
+        val texto: String? = null,
+        val escanear: Boolean = false,
+    ) : AssistantAction
 }
 
 const val ACTION_START_WORKOUT = "com.treno.app.action.START_WORKOUT"
@@ -58,6 +65,27 @@ fun parseAssistantAction(
         )
     val accionPropia = action == ACTION_START_WORKOUT
 
+    // 0) Deep link de nutrición: treno://nutricion?texto=... o ?escanear=1
+    if (esVista && (dataLower.startsWith("treno://nutricion") || dataLower.startsWith("https://treno.app/nutricion"))) {
+        val texto = queryValorCrudo(data, setOf("texto", "comida", "q"))
+        val escanear = queryValorCrudo(data, setOf("escanear", "barcode", "codigo"))
+            ?.lowercase() in setOf("1", "true", "si", "sí", "yes")
+        return AssistantAction.RegistrarComida(texto = texto, escanear = escanear && texto == null)
+    }
+
+    // 0b) App Actions: abrir Nutrición o «registrar comida» / escanear código
+    val featureNorm = feature?.let { normalizeSearch(it) }.orEmpty()
+    if (featureNorm.isNotBlank()) {
+        if (featureNorm.contains("escanear") && featureNorm.contains("codigo")) {
+            return AssistantAction.RegistrarComida(escanear = true)
+        }
+        if (featureNorm.contains("registrar comida") || featureNorm.contains("nutricion") ||
+            featureNorm.contains("alimento") || featureNorm == "comida"
+        ) {
+            return AssistantAction.RegistrarComida()
+        }
+    }
+
     // 1) Orden explícita para la sesión (extra o query del deep link)
     extraComando?.trim()?.takeIf { it.isNotBlank() }?.let { return AssistantAction.SessionCommand(it) }
     queryValue(dataLower, setOf("comando", "command", "texto"))
@@ -97,6 +125,20 @@ fun parseAssistantAction(
     if (vistaSinDatos || accionPropia) return AssistantAction.Start()
 
     return null
+}
+
+/** Lee un parámetro de la query sin perder mayúsculas ni acentos (URL-decodificado). */
+private fun queryValorCrudo(data: String?, claves: Set<String>): String? {
+    val query = data?.trim()?.substringAfter('?', "")?.substringBefore('#') ?: return null
+    if (query.isBlank()) return null
+    return query.split('&').firstNotNullOfOrNull { par ->
+        val clave = par.substringBefore('=').lowercase()
+        if (clave !in claves) return@firstNotNullOfOrNull null
+        val crudo = par.substringAfter('=', "")
+        runCatching { URLDecoder.decode(crudo, "UTF-8") }.getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
 }
 
 /** ¿El texto de `feature` es una orden reconocible para la sesión en vivo? */

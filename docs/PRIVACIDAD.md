@@ -11,15 +11,16 @@ Todos se almacenan **únicamente en tu dispositivo**, dentro del espacio privado
 - Perfil: nombre visible, unidad (kg/lb), objetivo semanal, datos corporales (peso, altura, edad, sexo, % de grasa, masa muscular y medidas de cuello, cintura, cadera, pecho y brazo) e historial de mediciones.
 - Entrenamiento: ejercicios de la biblioteca y propios, ejercicios habituales por tipo, plantillas por día, plan semanal, plan estándar, eventos y resoluciones, sesiones, series (peso, reps/minutos, calentamiento, notas).
 - Ajustes de recordatorios, resumen semanal y aviso de descanso.
-- Nutrición: país del perfil, objetivo, ritmo, comidas al día, actividad, restricciones/alergias y alimentos que no te gustan; biblioteca/caché de alimentos (incluidos alimentos propios); diario de comidas y alimentos registrados con su porción; alias de alimentos recordados por el asistente; franjas horarias de recordatorios de comidas; comidas frecuentes guardadas; recetas propias; plan de comidas guardado; lista de la compra; historial de búsquedas guardado solo como alimentos consultados.
+- Nutrición: país del perfil, objetivo, ritmo, comidas al día, actividad, restricciones/alergias y alimentos que no te gustan; biblioteca/caché de alimentos (incluidos alimentos propios); diario de comidas y alimentos registrados con su porción; alias de alimentos recordados por el asistente; franjas horarias de recordatorios de comidas; ajustes de resumen semanal de nutrición; comidas frecuentes guardadas; recetas propias; plan de comidas guardado; lista de la compra; historial de búsquedas guardado solo como alimentos consultados; productos guardados al escanear su código de barras.
 - Copias locales automáticas diarias (últimos 7 días).
 
-No hay cuentas, servidores propios, analítica ni publicidad, y no se envía nada a GitHub. La **única conexión externa** es la búsqueda de alimentos en Nutrición: se envía únicamente el texto buscado a **Open Food Facts** (proyecto de datos abiertos, https://world.openfoodfacts.org), sin datos personales, cuentas ni identificadores del dispositivo. El país del perfil se aplica en el teléfono para ordenar resultados. Los productos consultados se guardan en la caché local. `android:allowBackup` está desactivado: Android no sube copias a la nube.
+No hay cuentas, servidores propios, analítica ni publicidad, y no se envía nada a GitHub. La **única conexión externa** es la búsqueda de alimentos en Nutrición: se envía únicamente el texto buscado o el **código de barras** a **Open Food Facts** (proyecto de datos abiertos, https://world.openfoodfacts.org), sin datos personales, cuentas ni identificadores del dispositivo. El país del perfil se aplica en el teléfono para ordenar resultados. Los productos consultados se guardan en la caché local. `android:allowBackup` está desactivado: Android no sube copias a la nube. Al pulsar «Vídeo en español» se abre YouTube en el navegador o app del sistema; al pulsar «Escanear con la cámara» se usa la cámara solo para leer el código de barras en el propio teléfono (el escaneo es local y no se envían fotos ni vídeo).
 
 ## 2. Permisos
 
-- **Notificaciones** (`POST_NOTIFICATIONS`, Android 13+): recordatorio diario opcional, resumen semanal opcional, aviso de fin de descanso, aviso de nuevo récord, notificación de entrenamiento en curso (cronómetro y aviso de sesión más larga que el promedio) y recordatorios opcionales de comidas. Solo se piden al activar recordatorios o al usar esas funciones.
-- **Internet** (`INTERNET`): solo para la búsqueda de alimentos en Nutrición contra Open Food Facts (únicamente el texto buscado; HTTPS). No se usa para cuentas, anuncios ni analítica.
+- **Notificaciones** (`POST_NOTIFICATIONS`, Android 13+): recordatorio diario opcional, resumen semanal opcional de entrenamiento y de nutrición, aviso de fin de descanso, aviso de nuevo récord, notificación de entrenamiento en curso (cronómetro y aviso de sesión más larga que el promedio) y recordatorios opcionales de comidas. Solo se piden al activar recordatorios o al usar esas funciones.
+- **Internet** (`INTERNET`): solo para la búsqueda de alimentos o de un producto por código de barras en Nutrición contra Open Food Facts (únicamente el texto o el código; HTTPS). No se usa para cuentas, anuncios ni analítica.
+- **Cámara** (`CAMERA`): solo mientras usas «Escanear con la cámara» en Nutrición para leer un código de barras; la imagen no se guarda ni se envía. Puedes usar el código escrito a mano sin dar permiso de cámara.
 - **Galería/fotos** (selector del sistema, sin permisos de almacenamiento): la foto de perfil que elijas se copia y guarda solo dentro del almacenamiento privado de la app; no se sube a ningún sitio.
 - **Micrófono** (`RECORD_AUDIO`): solo al pulsar el micrófono dentro de la app para dictar una orden de entrenamiento o una frase de comida. No se graba ni se guarda audio.
 - **Vibración** (`VIBRATE`): aviso al terminar el descanso.
@@ -35,7 +36,7 @@ No hay cuentas, servidores propios, analítica ni publicidad, y no se envía nad
 
 ## 4. Exportaciones y copias
 
-- “Exportar backup (JSON)” y “Exportar historial (CSV)” los inicia el usuario y guardan el archivo donde el usuario elija (selector del sistema). Compartir o almacenar ese archivo fuera del teléfono es decisión y responsabilidad del usuario.
+- “Exportar backup (JSON)”, “Exportar historial (CSV)” y “Exportar nutrición (CSV)” los inicia el usuario y guardan el archivo donde el usuario elija (selector del sistema). Compartir o almacenar ese archivo fuera del teléfono es decisión y responsabilidad del usuario.
 - “Restaurar última copia local” e “Importar backup” leen archivos elegidos por el usuario.
 - **Borrar todos los datos** elimina la base de datos, preferencias y copias locales de la app y la deja como recién instalada.
 

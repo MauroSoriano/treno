@@ -8,6 +8,13 @@ import com.treno.app.data.nutrition.PlanGuardado
 import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.UserRecipeInput
 
+/** Petición externa para abrir Nutrición con el asistente listo (deep link o Asistente). */
+data class NutritionAssistantRequest(
+    val texto: String? = null,
+    val escanear: Boolean = false,
+    val id: Long = System.nanoTime(),
+)
+
 /** Acciones del recetario (recetas propias y añadir ingredientes a la compra). */
 data class RecipesActions(
     val loadUserRecipes: suspend () -> List<Receta> = { emptyList() },

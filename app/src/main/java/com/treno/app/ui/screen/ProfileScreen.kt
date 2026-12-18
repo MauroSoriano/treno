@@ -120,9 +120,11 @@ fun ProfileScreen(
     onChangeReminder: (activo: Boolean, hora: Int, minuto: Int) -> Unit = { _, _, _ -> },
     onChangeRestAlert: (Boolean) -> Unit = {},
     onChangeWeeklySummary: (Boolean) -> Unit = {},
+    onChangeWeeklyNutritionSummary: (Boolean) -> Unit = {},
     backupMessage: String? = null,
     onExportJson: (Uri) -> Unit = {},
     onExportCsv: (Uri) -> Unit = {},
+    onExportNutritionCsv: (Uri) -> Unit = {},
     onImportJson: (Uri) -> Unit = {},
     onRestoreLocal: () -> Unit = {},
     onDeleteAllData: () -> Unit = {},
@@ -147,6 +149,7 @@ fun ProfileScreen(
     val recordatorioMinuto = profile?.recordatorioMinuto ?: 0
     val avisoDescanso = profile?.avisoDescanso ?: true
     val resumenSemanalActivo = profile?.resumenSemanalActivo ?: false
+    val resumenSemanalNutricionActivo = profile?.resumenSemanalNutricion ?: false
     val context = LocalContext.current
     var nombre by remember(profile?.nombre) { mutableStateOf(profile?.nombre.orEmpty()) }
     var nombreGuardado by remember { mutableStateOf(false) }
@@ -161,6 +164,9 @@ fun ProfileScreen(
     val exportarCsv = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri -> if (uri != null) onExportCsv(uri) }
+    val exportarCsvNutricion = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> if (uri != null) onExportNutritionCsv(uri) }
     val importarJson = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportJson(uri) }
@@ -455,6 +461,29 @@ fun ProfileScreen(
                     onChangeWeeklySummary(activo)
                 },
             )
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TrenoBorder),
+            )
+            Spacer(Modifier.height(12.dp))
+            ToggleRow(
+                title = "Resumen semanal de nutrición",
+                subtitle = "Notificación los domingos a las 20:00 con tus días registrados, media de calorías, adherencia y racha.",
+                checked = resumenSemanalNutricionActivo,
+                onChange = { activo ->
+                    if (activo &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        permisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    onChangeWeeklyNutritionSummary(activo)
+                },
+            )
         }
 
         Spacer(Modifier.height(14.dp))
@@ -553,6 +582,11 @@ fun ProfileScreen(
                     title = "Exportar historial (CSV)",
                     subtitle = "Tus series en una hoja de cálculo, para leer o analizar.",
                     onClick = { exportarCsv.launch("treno-sesiones-${LocalDate.now()}.csv") },
+                )
+                SettingAction(
+                    title = "Exportar nutrición (CSV)",
+                    subtitle = "Comidas y alimentos del diario con porciones, macros y fuente.",
+                    onClick = { exportarCsvNutricion.launch("treno-nutricion-${LocalDate.now()}.csv") },
                 )
                 SettingAction(
                     title = "Importar backup (JSON)",

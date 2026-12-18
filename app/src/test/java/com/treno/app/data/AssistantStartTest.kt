@@ -144,6 +144,46 @@ class AssistantStartTest {
     }
 
     @Test
+    fun deepLinkYFeatureDeNutricionAbrenNutricion() {
+        assertEquals(
+            AssistantAction.RegistrarComida(texto = "dos arepas con queso"),
+            parseAssistantAction(view, data = "treno://nutricion?texto=dos%20arepas%20con%20queso"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(texto = "200 g de arroz con pollo"),
+            parseAssistantAction(view, data = "treno://nutricion?comida=200%20g%20de%20arroz%20con%20pollo"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(escanear = true),
+            parseAssistantAction(view, data = "treno://nutricion?escanear=1"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(),
+            parseAssistantAction(view, data = "treno://nutricion"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(),
+            parseAssistantAction(view, feature = "registrar comida"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(),
+            parseAssistantAction(view, feature = "nutrición"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(escanear = true),
+            parseAssistantAction(view, feature = "escanear código de barras"),
+        )
+        // Un texto vacío no es una orden de comida
+        assertEquals(
+            AssistantAction.RegistrarComida(),
+            parseAssistantAction(view, data = "treno://nutricion?texto=%20"),
+        )
+        // No afecta a los deep links de entrenamiento
+        assertTrue(parseAssistantAction(view, data = "treno://entrenar?tipo=piernas") is AssistantAction.Start)
+        assertNull(parseAssistantAction(view, feature = "perfil"))
+    }
+
+    @Test
     fun accionPropiaYExtraTipos() {
         assertEquals(AssistantAction.Start(), parseAssistantAction(ACTION_START_WORKOUT))
         assertEquals(

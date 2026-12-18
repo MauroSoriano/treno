@@ -32,6 +32,7 @@ import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.nutrition.AssistantConfirmItem
+import com.treno.app.data.nutrition.BarcodeLookupResult
 import com.treno.app.data.nutrition.CustomFoodInput
 import com.treno.app.data.nutrition.DayDiary
 import com.treno.app.data.nutrition.FiltroMisAlimentos
@@ -174,7 +175,11 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
                         perfil.recordatorioHora,
                         perfil.recordatorioMinuto,
                     )
-                    ReminderScheduler.syncWeekly(app, perfil.resumenSemanalActivo)
+                    ReminderScheduler.syncWeekly(
+                        app,
+                        perfil.resumenSemanalActivo,
+                        perfil.resumenSemanalNutricion,
+                    )
                 }
             }
         }
@@ -190,6 +195,10 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setWeeklySummary(activo: Boolean) {
         viewModelScope.launch { repository.setWeeklySummary(activo) }
+    }
+
+    fun setWeeklyNutritionSummary(activo: Boolean) {
+        viewModelScope.launch { repository.setWeeklyNutritionSummary(activo) }
     }
 
     fun exportBackupJson(uri: Uri) {
@@ -220,6 +229,20 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 "Historial CSV exportado ($filas series)."
             }.getOrElse { "No se pudo exportar el CSV." }
+        }
+    }
+
+    fun exportNutritionCsv(uri: Uri) {
+        viewModelScope.launch {
+            _dataMessage.value = runCatching {
+                val csv = withContext(Dispatchers.IO) { repository.exportNutritionCsv() }
+                withContext(Dispatchers.IO) {
+                    val salida = app.contentResolver.openOutputStream(uri, "wt")
+                        ?: error("No se pudo abrir el archivo de destino")
+                    salida.use { it.write(csv.texto.toByteArray(Charsets.UTF_8)) }
+                }
+                "Nutrición CSV exportada (${csv.filas} alimento${if (csv.filas == 1) "" else "s"})."
+            }.getOrElse { "No se pudo exportar el CSV de nutrición." }
         }
     }
 
@@ -271,6 +294,10 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun searchFoods(query: String, pais: String?): FoodSearchResult = withContext(Dispatchers.IO) {
         repository.searchFoods(query, pais)
+    }
+
+    suspend fun lookupBarcode(codigo: String, pais: String?): BarcodeLookupResult = withContext(Dispatchers.IO) {
+        repository.lookupBarcode(codigo, pais)
     }
 
     suspend fun dayDiary(fecha: Long): DayDiary = withContext(Dispatchers.IO) {

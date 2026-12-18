@@ -48,7 +48,13 @@ import com.treno.app.data.model.normalizeWorkoutTypes
 import java.time.Instant
 import com.treno.app.data.nutrition.AssistantConfirmItem
 import com.treno.app.data.nutrition.AssistantFoodItem
+import com.treno.app.data.nutrition.BarcodeLookupResult
 import com.treno.app.data.nutrition.ComidaGuardada
+import com.treno.app.data.nutrition.CsvNutricion
+import com.treno.app.data.nutrition.WeeklyNutritionSummary
+import com.treno.app.data.nutrition.generarCsvNutricion
+import com.treno.app.data.nutrition.normalizarCodigoBarras
+import com.treno.app.data.nutrition.resumenNutricionSemanal
 import com.treno.app.data.nutrition.CustomFoodInput
 import com.treno.app.data.nutrition.DayDiary
 import com.treno.app.data.nutrition.FiltroMisAlimentos
@@ -232,6 +238,46 @@ class TrenoRepository(
             fromNetwork = remotos.isNotEmpty(),
             aviso = aviso,
         )
+    }
+
+    /**
+     * Busca un producto por código de barras: primero en la biblioteca/caché local y, si no
+     * está, en Open Food Facts (solo se envía el código). El resultado remoto queda cacheado.
+     */
+    suspend fun lookupBarcode(
+        rawCode: String,
+        pais: String? = null,
+        useNetwork: Boolean = true,
+    ): BarcodeLookupResult = withContext(Dispatchers.IO) {
+        val codigo = normalizarCodigoBarras(rawCode)
+            ?: return@withContext BarcodeLookupResult(
+                aviso = "Código no válido: escribe entre 8 y 14 dígitos, sin letras.",
+            )
+        val cacheado = dao.allFoodItems().firstOrNull { it.codigoBarras == codigo }
+        if (cacheado != null) {
+            return@withContext BarcodeLookupResult(food = cacheado, fromCache = true)
+        }
+        if (!useNetwork) {
+            return@withContext BarcodeLookupResult(
+                aviso = "Sin conexión y ese código aún no está guardado en el teléfono. Prueba a buscar el producto por nombre.",
+            )
+        }
+        try {
+            val remoto = foodRemote.lookupBarcode(codigo)
+            if (remoto == null) {
+                BarcodeLookupResult(
+                    aviso = "No encontramos ese código en Open Food Facts o el producto no tiene datos de calorías.",
+                )
+            } else {
+                val entidad = remoto.copy(codigoBarras = remoto.codigoBarras ?: codigo)
+                val id = dao.upsertFoodItem(entidad)
+                BarcodeLookupResult(food = entidad.copy(id = id), fromCache = false)
+            }
+        } catch (_: Exception) {
+            BarcodeLookupResult(
+                aviso = "No se pudo consultar Open Food Facts. Revisa la conexión e inténtalo de nuevo.",
+            )
+        }
     }
 
     // ---- Diario de comidas (N1) ----
@@ -1207,10 +1253,16 @@ class TrenoRepository(
         dao.upsertProfile(current.copy(avisoDescanso = activo))
     }
 
-    /** Activa/desactiva la notificación del resumen semanal. */
+    /** Activa/desactiva la notificación del resumen semanal de entrenamiento. */
     suspend fun setWeeklySummary(activo: Boolean) {
         val current = dao.profile() ?: ProfileEntity()
         dao.upsertProfile(current.copy(resumenSemanalActivo = activo))
+    }
+
+    /** Activa/desactiva la notificación semanal opcional de nutrición. */
+    suspend fun setWeeklyNutritionSummary(activo: Boolean) {
+        val current = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(current.copy(resumenSemanalNutricion = activo))
     }
 
     /**
@@ -1387,6 +1439,15 @@ class TrenoRepository(
         sessions = dao.allSessions(),
         sessionId = sessionId,
     )
+
+    /** Resumen semanal de nutrición de la semana en curso (para la notificación del domingo). */
+    suspend fun weeklyNutritionSummaryToday(zone: ZoneId = ZoneId.systemDefault()): WeeklyNutritionSummary {
+        val perfil = dao.profile()
+        val target = nutritionTargetFor(perfil)
+        val dias = construirDiasNutricion(dao.allMealEntries(), dao.allMealItems())
+        val hoy = LocalDate.now(zone).toEpochDay()
+        return resumenNutricionSemanal(dias, target?.kcal, hoy)
+    }
 
     /** Resumen de la semana en curso (para la notificación del domingo). */
     suspend fun weeklySummaryToday(zone: ZoneId = ZoneId.systemDefault()): WeeklySummary {
@@ -1923,6 +1984,12 @@ class TrenoRepository(
     suspend fun exportBackupCsv(): String {
         val data = exportBackupData()
         return BackupCodec.encodeCsv(data.sessions, data.sessionExercises, data.sets)
+    }
+
+    /** Exporta una fila por alimento del diario de nutrición (con su comida, macros y fuente). */
+    suspend fun exportNutritionCsv(zone: ZoneId = ZoneId.systemDefault()): CsvNutricion {
+        val data = exportBackupData()
+        return generarCsvNutricion(data.mealEntries, data.mealItems, zone)
     }
 
     /**

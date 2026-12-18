@@ -15,6 +15,9 @@ import org.json.JSONObject
 /** Fuente remota de alimentos (se puede sustituir por otro proveedor sin tocar la UI). */
 interface FoodDataSource {
     suspend fun search(query: String, pais: String?, limit: Int = 20): List<FoodItemEntity>
+
+    /** Busca un producto por código de barras; null si no existe o no tiene datos válidos. */
+    suspend fun lookupBarcode(barcode: String): FoodItemEntity? = null
 }
 
 /** Códigos ISO-2 → etiqueta de país de Open Food Facts (en inglés, minúsculas). */
@@ -71,6 +74,37 @@ class OpenFoodFactsSource(
                 throw e
             }
         }
+
+    override suspend fun lookupBarcode(barcode: String): FoodItemEntity? = withContext(Dispatchers.IO) {
+        val codigo = normalizarCodigoBarras(barcode) ?: return@withContext null
+        val body = httpGet(productUrl(codigo))
+        parseOpenFoodFactsBarcode(body, nowMillis = nowMillis())
+    }
+}
+
+/** URL del producto por código de barras en la API v2 de Open Food Facts (solo se envía el código). */
+internal fun productUrl(barcode: String): String =
+    "https://world.openfoodfacts.org/api/v2/product/${normalizarCodigoBarras(barcode) ?: barcode}?fields=$OFF_FIELDS"
+
+/**
+ * Interpreta la respuesta de «producto por código de barras» de Open Food Facts. Acepta
+ * la respuesta v2 (`status` + `product`) y devuelve null si el producto no existe o no
+ * tiene calorías válidas por 100 g/ml.
+ */
+internal fun parseOpenFoodFactsBarcode(
+    json: String,
+    nowMillis: Long,
+    limit: Int = 1,
+): FoodItemEntity? {
+    val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+    if (root.has("status") && root.optInt("status", 0) != 1) return null
+    val product = root.optJSONObject("product") ?: return null
+    // La respuesta v2 puede traer el código en la raíz y no dentro de `product`.
+    val code = root.optString("code").trim().ifBlank { product.optString("code").trim() }
+    val copia = JSONObject(product.toString())
+    if (copia.optString("code").isBlank() && code.isNotBlank()) copia.put("code", code)
+    val wrapper = JSONObject().put("products", JSONArray().put(copia))
+    return parseOpenFoodFactsProducts(wrapper.toString(), pais = null, nowMillis = nowMillis, limit = limit).firstOrNull()
 }
 
 /**

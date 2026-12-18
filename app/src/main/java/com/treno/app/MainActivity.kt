@@ -71,6 +71,7 @@ import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
 import com.treno.app.ui.screen.PlanActions
 import com.treno.app.ui.screen.RecipesActions
+import com.treno.app.ui.screen.NutritionAssistantRequest
 import com.treno.app.ui.screen.NutritionScreen
 import com.treno.app.ui.screen.OnboardingScreen
 import com.treno.app.ui.screen.PlanScreen
@@ -258,6 +259,7 @@ fun TrenoApp(
         }.orEmpty()
     }
     var startRequest by remember { mutableStateOf<StartWorkoutRequest?>(null) }
+    var nutritionRequest by remember { mutableStateOf<NutritionAssistantRequest?>(null) }
     val navigateToTrain: () -> Unit = {
         navController.navigate(TrenoDestination.Entrenar.route) {
             popUpTo(TrenoDestination.Inicio.route) { saveState = true }
@@ -344,6 +346,18 @@ fun TrenoApp(
             is AssistantAction.SessionCommand -> {
                 navigateToTrain()
                 if (activeSession == null) onAssistantActionHandled()
+            }
+            is AssistantAction.RegistrarComida -> {
+                nutritionRequest = NutritionAssistantRequest(
+                    texto = accion.texto,
+                    escanear = accion.escanear,
+                )
+                navController.navigate(TrenoDestination.Nutricion.route) {
+                    popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                onAssistantActionHandled()
             }
         }
     }
@@ -582,9 +596,11 @@ fun TrenoApp(
                     },
                     onChangeRestAlert = { activo -> viewModel.setRestAlert(activo) },
                     onChangeWeeklySummary = { activo -> viewModel.setWeeklySummary(activo) },
+                    onChangeWeeklyNutritionSummary = { activo -> viewModel.setWeeklyNutritionSummary(activo) },
                     backupMessage = dataMessage,
                     onExportJson = { uri -> viewModel.exportBackupJson(uri) },
                     onExportCsv = { uri -> viewModel.exportBackupCsv(uri) },
+                    onExportNutritionCsv = { uri -> viewModel.exportNutritionCsv(uri) },
                     onImportJson = { uri -> viewModel.importBackupJson(uri) },
                     onRestoreLocal = { viewModel.restoreLatestLocalBackup() },
                     onDeleteAllData = { viewModel.deleteAllData() },
@@ -598,6 +614,7 @@ fun TrenoApp(
                         navController.navigate(PERFIL_ROUTE) { launchSingleTop = true }
                     },
                     onSearchFoods = { query, pais -> viewModel.searchFoods(query, pais) },
+                    onLookupBarcode = { codigo, pais -> viewModel.lookupBarcode(codigo, pais) },
                     onLoadDay = { fecha -> viewModel.dayDiary(fecha) },
                     onAddMealItem = { fecha, tipo, foodId, cantidad, unidad, gramos ->
                         viewModel.addMealItem(fecha, tipo, foodId, cantidad, unidad, gramos)
@@ -643,6 +660,8 @@ fun TrenoApp(
                         deleteCheckedShopping = { viewModel.deleteCheckedShoppingItems() },
                         clearShopping = { viewModel.clearShoppingItems() },
                     ),
+                    assistantCommand = nutritionRequest,
+                    onAssistantCommandHandled = { nutritionRequest = null },
                 )
             }
             composable(EJERCICIOS_ROUTE) {

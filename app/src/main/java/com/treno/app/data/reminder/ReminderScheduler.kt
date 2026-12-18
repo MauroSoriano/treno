@@ -19,6 +19,8 @@ import com.treno.app.MainActivity
 import com.treno.app.R
 import com.treno.app.TrenoApplication
 import com.treno.app.data.model.TipoComida
+import com.treno.app.data.nutrition.weeklyNutritionSummaryNotificationText
+import com.treno.app.data.nutrition.weeklyNutritionSummaryNotificationTitle
 import com.treno.app.data.progress.weeklySummaryNotificationText
 import com.treno.app.data.progress.weeklySummaryNotificationTitle
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,7 @@ object ReminderScheduler {
     private const val KEY_HOUR = "recordatorio_hora"
     private const val KEY_MINUTE = "recordatorio_minuto"
     private const val KEY_WEEKLY = "resumen_semanal_activo"
+    private const val KEY_WEEKLY_NUTRITION = "resumen_semanal_nutricion_activo"
     private const val KEY_MEALS_ENABLED = "comidas_activo"
     private const val KEY_MEALS_SLOTS = "comidas_slots"
     private const val REQUEST_CODE = 4101
@@ -48,6 +51,7 @@ object ReminderScheduler {
     const val CHANNEL_DAILY = "recordatorio_diario"
     const val CHANNEL_REST = "descanso_terminado"
     const val CHANNEL_WEEKLY = "resumen_semanal"
+    const val CHANNEL_WEEKLY_NUTRITION = "resumen_semanal_nutricion"
     const val CHANNEL_PRS = "records"
     const val CHANNEL_WORKOUT = "entrenamiento"
     const val CHANNEL_WORKOUT_ALERT = "entrenamiento_aviso"
@@ -55,6 +59,7 @@ object ReminderScheduler {
     const val DAILY_NOTIFICATION_ID = 2001
     const val REST_NOTIFICATION_ID = 2002
     const val WEEKLY_NOTIFICATION_ID = 2003
+    const val WEEKLY_NUTRITION_NOTIFICATION_ID = 2007
     const val PR_NOTIFICATION_ID = 2004
     const val SESSION_NOTIFICATION_ID = 2005
     const val SESSION_OVERTIME_NOTIFICATION_ID = 2006
@@ -121,12 +126,17 @@ object ReminderScheduler {
 
     // ---- Resumen semanal (domingos por la tarde) ----
 
-    /** Activa o desactiva la notificación del resumen semanal. */
-    fun syncWeekly(context: Context, activo: Boolean) {
+    /**
+     * Activa o desactiva las notificaciones del resumen semanal (entrenamiento y, opcionalmente,
+     * nutrición). Comparten el mismo aviso de los domingos por la tarde: si cualquiera está
+     * activo se programa la alarma, y el receptor muestra solo las que correspondan.
+     */
+    fun syncWeekly(context: Context, activo: Boolean, nutricionActivo: Boolean = false) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_WEEKLY, activo)
+            .putBoolean(KEY_WEEKLY_NUTRITION, nutricionActivo)
             .apply()
-        if (activo) scheduleNextWeekly(context) else cancelWeekly(context)
+        if (activo || nutricionActivo) scheduleNextWeekly(context) else cancelWeekly(context)
     }
 
     private fun weeklyPendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
@@ -161,7 +171,9 @@ object ReminderScheduler {
 
     fun rescheduleWeeklyFromPrefs(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_WEEKLY, false)) scheduleNextWeekly(context)
+        if (prefs.getBoolean(KEY_WEEKLY, false) || prefs.getBoolean(KEY_WEEKLY_NUTRITION, false)) {
+            scheduleNextWeekly(context)
+        }
     }
 
     // ---- Recordatorios de comidas (varias franjas al día, con rango horario opcional) ----
@@ -319,7 +331,14 @@ object ReminderScheduler {
             "Resumen semanal",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Resumen opcional de tu semana (domingos por la tarde)."
+            description = "Resumen opcional de tu semana de entrenamiento (domingos por la tarde)."
+        }
+        val semanalNutricion = NotificationChannel(
+            CHANNEL_WEEKLY_NUTRITION,
+            "Resumen semanal de nutrición",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "Resumen opcional de tu alimentación (domingos por la tarde): media, adherencia y racha."
         }
         val records = NotificationChannel(
             CHANNEL_PRS,
@@ -354,6 +373,7 @@ object ReminderScheduler {
         manager.createNotificationChannel(diario)
         manager.createNotificationChannel(descanso)
         manager.createNotificationChannel(semanal)
+        manager.createNotificationChannel(semanalNutricion)
         manager.createNotificationChannel(records)
         manager.createNotificationChannel(entrenamiento)
         manager.createNotificationChannel(avisoEntrenamiento)
@@ -531,6 +551,26 @@ object ReminderScheduler {
         }
     }
 
+    /** Notificación del resumen semanal de nutrición con el texto ya calculado. */
+    fun showNutritionWeeklySummary(context: Context, texto: String) {
+        ensureChannels(context)
+        if (!canNotify(context)) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_WEEKLY_NUTRITION)
+            .setSmallIcon(R.drawable.ic_stat_treno)
+            .setContentTitle(weeklyNutritionSummaryNotificationTitle())
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(openAppIntent(context))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(WEEKLY_NUTRITION_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Sin permiso de notificaciones: no se muestra.
+        }
+    }
+
     /** Aviso de fin de descanso: suena, vibra y muestra una notificación local. */
     fun notifyRestFinished(context: Context, ejercicio: String) {
         ensureChannels(context)
@@ -588,17 +628,32 @@ class WeeklySummaryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
         ReminderScheduler.rescheduleWeeklyFromPrefs(appContext)
-        val activo = appContext.getSharedPreferences("treno_recordatorios", Context.MODE_PRIVATE)
-            .getBoolean("resumen_semanal_activo", false)
-        if (!activo) return
+        val prefs = appContext.getSharedPreferences("treno_recordatorios", Context.MODE_PRIVATE)
+        val entrenoActivo = prefs.getBoolean("resumen_semanal_activo", false)
+        val nutricionActivo = prefs.getBoolean("resumen_semanal_nutricion_activo", false)
+        if (!entrenoActivo && !nutricionActivo) return
         val pendiente = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val app = appContext as TrenoApplication
-                val resumen = app.repository.weeklySummaryToday()
-                ReminderScheduler.showWeeklySummary(appContext, weeklySummaryNotificationText(resumen))
+                if (entrenoActivo) {
+                    val resumen = app.repository.weeklySummaryToday()
+                    ReminderScheduler.showWeeklySummary(appContext, weeklySummaryNotificationText(resumen))
+                }
             } catch (_: Throwable) {
-                // Si falla la lectura, no se muestra notificación; se reintentará la semana siguiente.
+                // Si falla la lectura del entrenamiento, se intenta igualmente la de nutrición.
+            }
+            try {
+                if (nutricionActivo) {
+                    val app = appContext as TrenoApplication
+                    val resumen = app.repository.weeklyNutritionSummaryToday()
+                    ReminderScheduler.showNutritionWeeklySummary(
+                        appContext,
+                        weeklyNutritionSummaryNotificationText(resumen),
+                    )
+                }
+            } catch (_: Throwable) {
+                // Si falla la lectura de nutrición, se reintentará la semana siguiente.
             } finally {
                 pendiente.finish()
             }
