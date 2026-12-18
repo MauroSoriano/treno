@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FitnessCenter
@@ -58,6 +59,7 @@ import androidx.core.content.ContextCompat
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.profile.AvatarStorage
 import com.treno.app.data.progress.estimateBodyComposition
 import com.treno.app.data.progress.estimateMuscleKg
 import com.treno.app.data.progress.formatOneDecimal
@@ -68,6 +70,7 @@ import com.treno.app.data.reminder.shiftReminderHour
 import com.treno.app.data.reminder.shiftReminderMinute
 import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.weightInputValue
+import com.treno.app.ui.components.ProfileAvatar
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
@@ -110,6 +113,8 @@ fun ProfileScreen(
     onRestoreLocal: () -> Unit = {},
     onDeleteAllData: () -> Unit = {},
     onClearBackupMessage: () -> Unit = {},
+    onSavePhoto: (String?) -> Unit = {},
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val unidad = profile?.weightUnit ?: WeightUnit.KG
@@ -136,6 +141,14 @@ fun ProfileScreen(
     val importarJson = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportJson(uri) }
+    val elegirFoto = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val ruta = AvatarStorage.saveFromUri(context, uri)
+            if (ruta != null) onSavePhoto(ruta)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -144,10 +157,73 @@ fun ProfileScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onBack)
+                .padding(vertical = 4.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Volver",
+                tint = TrenoMuted,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text("Volver", color = TrenoMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(6.dp))
         Text("PERFIL", color = TrenoMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
         Spacer(Modifier.height(6.dp))
         Text("Ajustes", color = TrenoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileAvatar(
+                photoPath = profile?.fotoPerfil,
+                nombre = profile?.nombre.orEmpty(),
+                size = 84.dp,
+                textSize = 30.sp,
+            )
+            Spacer(Modifier.width(18.dp))
+            Column {
+                Text(
+                    "FOTO DE PERFIL",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = { elegirFoto.launch("image/*") },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text(
+                        if (profile?.fotoPerfil.isNullOrBlank()) "Elegir foto" else "Cambiar foto",
+                        color = BrandGreen,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                    )
+                }
+                if (!profile?.fotoPerfil.isNullOrBlank()) {
+                    TextButton(
+                        onClick = {
+                            AvatarStorage.delete(context)
+                            onSavePhoto(null)
+                        },
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Text("Quitar foto", color = TrenoMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
 
         Section("Tu nombre") {
             OutlinedTextField(

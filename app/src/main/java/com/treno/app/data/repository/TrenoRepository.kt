@@ -156,6 +156,12 @@ class TrenoRepository(private val database: TrenoDatabase) {
         dao.upsertProfile(current.copy(nombre = nombre.trim().take(40)))
     }
 
+    /** Ruta local de la foto de perfil (null quita la foto y vuelve a la inicial). */
+    suspend fun setProfilePhoto(path: String?) {
+        val current = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(current.copy(fotoPerfil = path?.takeIf { it.isNotBlank() }))
+    }
+
     /** Activa/desactiva y fija la hora del recordatorio diario (0–23 / 0–59). */
     suspend fun setReminder(activo: Boolean, hora: Int, minuto: Int) {
         val current = dao.profile() ?: ProfileEntity()

@@ -18,6 +18,7 @@ No hay cuentas, servidores, analítica, publicidad ni envío de datos a GitHub n
 ## 2. Permisos
 
 - **Notificaciones** (`POST_NOTIFICATIONS`, Android 13+): recordatorio diario opcional, resumen semanal opcional, aviso de fin de descanso, aviso de nuevo récord y notificación de entrenamiento en curso (cronómetro y aviso de sesión más larga que el promedio). Solo se piden al activar recordatorios o al usar esas funciones.
+- **Galería/fotos** (selector del sistema, sin permisos de almacenamiento): la foto de perfil que elijas se copia y guarda solo dentro del almacenamiento privado de la app; no se sube a ningún sitio.
 - **Micrófono** (`RECORD_AUDIO`): solo al pulsar el micrófono dentro de la app para dictar una orden. No se graba ni se guarda audio.
 - **Vibración** (`VIBRATE`): aviso al terminar el descanso.
 - **Inicio del teléfono** (`RECEIVE_BOOT_COMPLETED`): reprogramar el recordatorio diario y el resumen semanal tras reiniciar.

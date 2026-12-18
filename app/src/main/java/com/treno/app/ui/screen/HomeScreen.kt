@@ -68,6 +68,7 @@ import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.PillarCard
 import com.treno.app.ui.components.PillarGuideDialog
 import com.treno.app.ui.components.PillarUi
+import com.treno.app.ui.components.ProfileAvatar
 import com.treno.app.ui.components.SessionDetailDialog
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
@@ -110,6 +111,8 @@ fun HomeScreen(
     exercises: List<ExerciseEntity> = emptyList(),
     entrenando: Boolean = false,
     hayEntrenoHoy: Boolean = false,
+    fotoPerfil: String? = null,
+    onOpenProfile: () -> Unit = {},
     onStartWorkout: () -> Unit = {},
     onUpdateSet: (Long, SetInput) -> Unit = { _, _ -> },
     onDeleteSet: (Long) -> Unit = {},
@@ -117,7 +120,6 @@ fun HomeScreen(
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
     val nombreVisible = nombre.trim().ifBlank { "Atleta" }
-    val inicial = nombreVisible.first().uppercaseChar().toString()
     val hoyEpochDay = remember { LocalDate.now().toEpochDay() }
     val saludo = remember { greetingForHour(LocalTime.now().hour) }
     val pillars = remember(xp) { buildPillars(xp) }
@@ -164,10 +166,15 @@ fun HomeScreen(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(BrandGreen, CardioEnd))),
-                contentAlignment = Alignment.Center
+                    .clickable(onClick = onOpenProfile),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(inicial, color = Color.White, fontWeight = FontWeight.Bold)
+                ProfileAvatar(
+                    photoPath = fotoPerfil,
+                    nombre = nombreVisible,
+                    size = 46.dp,
+                    textSize = 16.sp,
+                )
             }
         }
 

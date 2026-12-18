@@ -17,6 +17,7 @@ import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.profile.AvatarStorage
 import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
@@ -230,6 +231,7 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             ReminderScheduler.cancel(app)
             repository.clearLocalBackups(app.filesDir)
+            AvatarStorage.delete(app)
             repository.deleteAllData()
             _dataMessage.value = "Todos los datos fueron borrados. La app quedó como nueva."
         }
@@ -240,6 +242,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setWeightUnit(unit: WeightUnit) = viewModelScope.launch { repository.setWeightUnit(unit) }
+
+    fun updateProfilePhoto(path: String?) = viewModelScope.launch { repository.setProfilePhoto(path) }
 
     fun setWeeklyGoal(goal: Int) = viewModelScope.launch { repository.setWeeklyGoal(goal) }
 

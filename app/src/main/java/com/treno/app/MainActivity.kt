@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -68,6 +69,7 @@ import com.treno.app.ui.components.StartWorkoutRequest
 import com.treno.app.ui.navigation.TrenoDestination
 import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
+import com.treno.app.ui.screen.NutritionScreen
 import com.treno.app.ui.screen.OnboardingScreen
 import com.treno.app.ui.screen.PlanScreen
 import com.treno.app.ui.screen.ProfileScreen
@@ -88,6 +90,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val EJERCICIOS_ROUTE = "ejercicios"
+private const val PERFIL_ROUTE = "perfil"
 
 class MainActivity : ComponentActivity() {
     /** Petición venida del Asistente (App Actions), atajo o deep link: iniciar o ejecutar una orden. */
@@ -403,10 +406,15 @@ fun TrenoApp(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .statusBarsPadding()
         ) {
             composable(TrenoDestination.Inicio.route) {
                 HomeScreen(
                     nombre = profile?.nombre.orEmpty(),
+                    fotoPerfil = profile?.fotoPerfil,
+                    onOpenProfile = {
+                        navController.navigate(PERFIL_ROUTE) { launchSingleTop = true }
+                    },
                     unidad = profile?.weightUnit?.label ?: "kg",
                     weightUnit = profile?.weightUnit ?: WeightUnit.KG,
                     objetivoSemanal = profile?.weeklyGoal ?: 4,
@@ -528,10 +536,18 @@ fun TrenoApp(
                     onDeleteBodyEntry = { id -> viewModel.deleteBodyEntry(id) },
                 )
             }
-            composable(TrenoDestination.Perfil.route) {
+            composable(PERFIL_ROUTE) {
                 ProfileScreen(
                     profile = profile,
                     exerciseCount = exercises.size,
+                    onBack = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(TrenoDestination.Inicio.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    onSavePhoto = { ruta -> viewModel.updateProfilePhoto(ruta) },
                     onChangeUnit = { viewModel.setWeightUnit(it) },
                     onChangeGoal = { viewModel.setWeeklyGoal(it) },
                     onOpenExercises = {
@@ -561,6 +577,9 @@ fun TrenoApp(
                     onDeleteAllData = { viewModel.deleteAllData() },
                     onClearBackupMessage = { viewModel.clearDataMessage() },
                 )
+            }
+            composable(TrenoDestination.Nutricion.route) {
+                NutritionScreen()
             }
             composable(EJERCICIOS_ROUTE) {
                 ExercisesScreen(

@@ -55,6 +55,8 @@ data class ProfileEntity(
     /** true si el usuario fijó grasa/músculo a mano (no se recalculan con las fórmulas). */
     @ColumnInfo(defaultValue = "0")
     val composicionManual: Boolean = false,
+    /** Ruta local de la foto de perfil elegida por el usuario (null = inicial con degradado). */
+    val fotoPerfil: String? = null,
 )
 
 /**
