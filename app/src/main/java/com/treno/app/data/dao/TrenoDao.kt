@@ -15,6 +15,7 @@ import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
+import com.treno.app.data.entity.MealReminderEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -160,6 +161,16 @@ interface TrenoDao {
 
     @Query("DELETE FROM food_aliases")
     suspend fun deleteAllFoodAliases()
+
+    // Recordatorios de comidas
+    @Query("SELECT * FROM meal_reminders ORDER BY orden")
+    suspend fun allMealReminders(): List<MealReminderEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMealRemindersRaw(rows: List<MealReminderEntity>)
+
+    @Query("DELETE FROM meal_reminders")
+    suspend fun deleteAllMealReminders()
 
     @Update
     suspend fun updateMealEntry(entry: MealEntryEntity)

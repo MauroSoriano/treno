@@ -8,6 +8,7 @@ import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
+import com.treno.app.data.entity.MealReminderEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -61,11 +62,13 @@ data class BackupData(
     val mealEntries: List<MealEntryEntity> = emptyList(),
     val mealItems: List<MealItemEntity> = emptyList(),
     val foodAliases: List<FoodAliasEntity> = emptyList(),
+    val mealReminders: List<MealReminderEntity> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = profile == null && exercises.isEmpty() && planDays.isEmpty() &&
             sessions.isEmpty() && sets.isEmpty() && foodItems.isEmpty() &&
-            mealEntries.isEmpty() && mealItems.isEmpty() && foodAliases.isEmpty()
+            mealEntries.isEmpty() && mealItems.isEmpty() && foodAliases.isEmpty() &&
+            mealReminders.isEmpty()
 }
 
 /**
@@ -100,7 +103,20 @@ object BackupCodec {
         root.put("mealEntries", JSONArray().apply { data.mealEntries.forEach { put(encodeMealEntry(it)) } })
         root.put("mealItems", JSONArray().apply { data.mealItems.forEach { put(encodeMealItem(it)) } })
         root.put("foodAliases", JSONArray().apply { data.foodAliases.forEach { put(encodeFoodAlias(it)) } })
+        root.put("mealReminders", JSONArray().apply { data.mealReminders.forEach { put(encodeMealReminder(it)) } })
         return root.toString(2)
+    }
+
+    private fun encodeMealReminder(r: MealReminderEntity) = JSONObject().apply {
+        put("id", r.id)
+        put("orden", r.orden)
+        put("tipoComida", r.tipoComida.name)
+        put("etiqueta", r.etiqueta)
+        put("hora", r.hora)
+        put("minuto", r.minuto)
+        put("horaFin", r.horaFin ?: JSONObject.NULL)
+        put("minutoFin", r.minutoFin ?: JSONObject.NULL)
+        put("activo", r.activo)
     }
 
     private fun encodeFoodAlias(a: FoodAliasEntity) = JSONObject().apply {
@@ -140,6 +156,18 @@ object BackupCodec {
         alias = o.optString("alias", ""),
         foodId = o.optLong("foodId", 0),
         createdAt = o.optLong("createdAt", 0),
+    )
+
+    private fun decodeMealReminder(o: JSONObject) = MealReminderEntity(
+        id = o.optInt("id", 0),
+        orden = o.optInt("orden", 0),
+        tipoComida = o.enumOr("tipoComida", com.treno.app.data.model.TipoComida.SNACK),
+        etiqueta = o.optString("etiqueta", ""),
+        hora = o.optInt("hora", 12),
+        minuto = o.optInt("minuto", 0),
+        horaFin = o.nullableInt("horaFin"),
+        minutoFin = o.nullableInt("minutoFin"),
+        activo = o.optBoolean("activo", true),
     )
 
     private fun encodeFoodItem(f: FoodItemEntity) = JSONObject().apply {
@@ -434,6 +462,7 @@ object BackupCodec {
             mealEntries = root.objects("mealEntries").map { decodeMealEntry(it) },
             mealItems = root.objects("mealItems").map { decodeMealItem(it) },
             foodAliases = root.objects("foodAliases").map { decodeFoodAlias(it) },
+            mealReminders = root.objects("mealReminders").map { decodeMealReminder(it) },
         )
     }.getOrNull()
 

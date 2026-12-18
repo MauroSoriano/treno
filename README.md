@@ -57,7 +57,11 @@ También puedes **contarle lo que comiste por texto o voz**: escribe o dicta una
 
 Tu constancia y tu rumbo también tienen su sitio: la **racha** cuenta los días seguidos con al menos una comida registrada (hoy sin registrar no la rompe hasta que acaba el día) y muestra los últimos 7 días. La tarjeta **Tu promedio** calcula tu media diaria de los últimos 7, 14 y 30 días (solo días con registro) frente a tu objetivo, con una **gráfica de barras** y la línea del objetivo, los días dentro del ±10 %, la media de macros y fibra y una **proyección orientativa de cambio de peso**. Las **recomendaciones** te dicen qué te falta hoy (kcal, proteína, fibra) con alimentos concretos de tu país, respetando tus restricciones, alergias y alimentos evitados, y te dan claves para la semana, los días de entrenamiento y tu evolución de peso, sin culpabilizar.
 
-Muy pronto: planes de comida, recetas, lista de la compra, código de barras y recordatorios.
+Los alimentos y platos llevan **foto**: en el buscador, en el asistente, en el diario, en «Mis alimentos» y en las recomendaciones. El **plato del día «Típico de tu país»** cambia cada día, muestra su foto y, al tocarlo, abre su **receta**. El **Recetario** reúne más de 25 recetas típicas de Colombia, México y España y básicos saludables, cada una con foto, macros por ración, ingredientes, pasos, opción de **añadir 1 ración al diario** y un botón **«Vídeo en español»** que abre YouTube con resultados en tu idioma.
+
+También puedes activar **recordatorios de comidas** desde Nutrición: se generan franjas según las comidas al día de tu perfil y, si ya tienes historial, a las horas a las que sueles comer; cada franja se puede editar (hora de inicio y un **rango horario opcional** de fin) y silenciar por separado. Todo lo que elijas en tu perfil (país, objetivo, comidas al día, restricciones…) se conserva y se usa para las recomendaciones, el plato del día y los avisos.
+
+Próximamente: planes de comida semanales, lista de la compra, recetas propias, comidas guardadas y código de barras.
 
 ---
 
@@ -76,6 +80,7 @@ Muy pronto: planes de comida, recetas, lista de la compra, código de barras y r
 
 - Todo se guarda **solo en tu dispositivo**, dentro del almacenamiento privado de la app.
 - La única conexión a Internet es la **búsqueda de alimentos** en Nutrición: se envía solo el texto buscado a **Open Food Facts** (datos abiertos), sin datos personales ni identificadores. Tu país se usa en el teléfono para priorizar resultados. Lo consultado queda en caché local.
+- Las fotos de alimentos y recetas son locales (Wikimedia Commons y Openverse con licencias libres; autoría y licencias en `docs/CREDITS_IMAGENES.md`). Los **vídeos de las recetas** no se alojan en la app: el botón «Vídeo en español» abre YouTube en el navegador o app del sistema; Treno no envía datos en esa acción.
 - Puedes hacer copias completas (JSON), exportar tu historial (CSV), restaurar una copia local diaria de los últimos 7 días y borrar todos tus datos desde Perfil.
 - El repositorio de GitHub solo contiene el código: nunca tus datos.
 - Más detalles en [la política de privacidad](docs/PRIVACIDAD.md).

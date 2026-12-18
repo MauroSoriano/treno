@@ -2,6 +2,7 @@ package com.treno.app.ui.screen
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -81,6 +82,8 @@ import com.treno.app.data.nutrition.MealBlock
 import com.treno.app.data.nutrition.MealInterpretation
 import com.treno.app.data.nutrition.NutritionInsights
 import com.treno.app.data.nutrition.NutritionTarget
+import com.treno.app.data.nutrition.RecipeBook
+import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.UnidadPorcion
 import com.treno.app.data.nutrition.aConfirmar
 import com.treno.app.data.nutrition.aplicarRespuestaAsistente
@@ -97,6 +100,8 @@ import com.treno.app.data.nutrition.porcionPorDefecto
 import com.treno.app.data.nutrition.tipoComidaPorHora
 import com.treno.app.data.nutrition.unidadesPorcion
 import com.treno.app.data.progress.formatInteger
+import com.treno.app.data.reminder.MealReminderConfig
+import com.treno.app.data.reminder.MealReminderSlot
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.voice.rememberVoiceController
 import com.treno.app.ui.theme.BrandGreen
@@ -146,6 +151,10 @@ fun NutritionScreen(
         { _, _, _, _, _ -> 0 },
     onLoadFood: suspend (id: Long) -> FoodItemEntity? = { null },
     onLoadInsights: suspend (profile: ProfileEntity?, hoy: Long) -> NutritionInsights? = { _, _ -> null },
+    onLoadReminderConfig: suspend () -> MealReminderConfig = { MealReminderConfig() },
+    onSaveReminders: suspend (activo: Boolean, slots: List<MealReminderSlot>) -> Unit = { _, _ -> },
+    onAddRecipeToDiary: suspend (fecha: Long, tipoComida: TipoComida, receta: Receta) -> Long =
+        { _, _, _ -> 0L },
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
@@ -182,6 +191,15 @@ fun NutritionScreen(
 
     // Racha, promedio, proyección y recomendaciones (N3)
     var insights by remember { mutableStateOf<NutritionInsights?>(null) }
+
+    // Recetario y recordatorios de comidas
+    var mostrarRecetario by remember { mutableStateOf(false) }
+    var recetaInicialId by remember { mutableStateOf<Long?>(null) }
+    var mostrarRecordatorios by remember { mutableStateOf(false) }
+    var recordatorioConfig by remember { mutableStateOf<MealReminderConfig?>(null) }
+    val permisoNotificaciones = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* Si se concede o no, el recordatorio queda guardado; la notificación depende del permiso. */ }
 
     LaunchedEffect(fechaSel, refreshKey) {
         diary = runCatching { onLoadDay(fechaSel) }.getOrElse { DayDiary(fechaSel) }
@@ -558,8 +576,7 @@ fun NutritionScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Biblioteca local + Open Food Facts (solo se envía el texto buscado; tu país se usa en el teléfono, sin datos personales). " +
-                            "Los resultados quedan guardados en el teléfono para buscar sin conexión.",
+                        "Local + Open Food Facts. Lo consultado queda guardado en el teléfono.",
                         color = TrenoMuted,
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
@@ -592,7 +609,7 @@ fun NutritionScreen(
                             if (res.items.size > 12) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "Mostrando 12 de ${res.items.size} resultados. Afina la búsqueda si quieres ver menos.",
+                                    "Mostrando 12 de ${res.items.size}. Afina la búsqueda.",
                                     color = TrenoMuted,
                                     fontSize = 10.sp,
                                 )
@@ -652,7 +669,7 @@ fun NutritionScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Busca un alimento arriba y pulsa Añadir para registrarlo con su porción.",
+                            "Busca o dicta tu comida para empezar.",
                             color = TrenoMuted,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
@@ -692,6 +709,10 @@ fun NutritionScreen(
                     RecommendationsSection(
                         recomendacionesHoy = datos.recomendacionesHoy,
                         recomendacionesSemana = datos.recomendacionesSemana,
+                        onOpenReceta = { id ->
+                            recetaInicialId = id
+                            mostrarRecetario = true
+                        },
                     )
                 }
             }
@@ -701,8 +722,27 @@ fun NutritionScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                UpcomingFeature("Planes", "Comidas y recetas", Modifier.weight(1f))
-                UpcomingFeature("Código de barras", "Productos envasados", Modifier.weight(1f))
+                ActionTile(
+                    title = "Recetario",
+                    subtitle = "Platos con foto y vídeo",
+                    onClick = {
+                        recetaInicialId = null
+                        mostrarRecetario = true
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionTile(
+                    title = "Recordatorios",
+                    subtitle = "Avisos por comida",
+                    onClick = {
+                        scope.launch {
+                            recordatorioConfig = runCatching { onLoadReminderConfig() }
+                                .getOrElse { MealReminderConfig() }
+                            mostrarRecordatorios = true
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -839,6 +879,49 @@ fun NutritionScreen(
             },
         )
     }
+
+    // ---- Recetario y recordatorios de comidas ----
+    if (mostrarRecordatorios) {
+        recordatorioConfig?.let { cfg ->
+            MealReminderDialog(
+                config = cfg,
+                onDismiss = { mostrarRecordatorios = false },
+                onSave = { activo, slots ->
+                    scope.launch {
+                        runCatching { onSaveReminders(activo, slots) }
+                        mostrarRecordatorios = false
+                        feedback = if (activo) "Recordatorios de comidas activados." else "Recordatorios de comidas desactivados."
+                    }
+                    if (activo && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        permisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+            )
+        }
+    }
+
+    if (mostrarRecetario) {
+        RecipesDialog(
+            recetas = RecipeBook.recetas,
+            pais = profile?.pais,
+            recetaInicialId = recetaInicialId,
+            onDismiss = { mostrarRecetario = false },
+            onAddToDiary = { tipo, receta ->
+                scope.launch {
+                    val id = runCatching { onAddRecipeToDiary(fechaSel, tipo, receta) }.getOrElse { 0L }
+                    if (id > 0L) {
+                        refreshKey += 1
+                        feedback = "«${receta.nombre}» añadido a ${tipo.label.lowercase(esLocale)} (1 ración · ${receta.kcal} kcal)."
+                    } else {
+                        feedback = "No se pudo añadir la receta al diario."
+                    }
+                }
+            },
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -902,7 +985,7 @@ private fun DaySummaryCard(
             } else {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Completa peso, altura, edad y sexo en Datos corporales (Perfil) para calcular tu objetivo diario.",
+                    "Completa tus datos corporales en Perfil para calcular tu objetivo diario.",
                     color = TrenoMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -1065,6 +1148,8 @@ private fun MealBlockCard(
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            FoodThumb(nombre = item.nombre, size = 46.dp, corner = 11.dp)
+                            Spacer(Modifier.width(9.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     item.nombre,
@@ -1074,11 +1159,14 @@ private fun MealBlockCard(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val esReceta = item.unidad == "ración"
                                 val unidadVisible = if (item.unidad == "unidad" && item.cantidad != 1.0) "unidades" else item.unidad
                                 Text(
-                                    (if (item.unidad == "g") "${foodNumber(item.gramos)} g" else
-                                        "${foodNumber(item.cantidad)} $unidadVisible · ${foodNumber(item.gramos)} g") +
-                                        " · ${kcalEntera(item.kcal)} kcal",
+                                    when {
+                                        esReceta -> "${foodNumber(item.cantidad)} ración${if (item.cantidad == 1.0) "" else "es"} · ${kcalEntera(item.kcal)} kcal"
+                                        item.unidad == "g" -> "${foodNumber(item.gramos)} g · ${kcalEntera(item.kcal)} kcal"
+                                        else -> "${foodNumber(item.cantidad)} $unidadVisible · ${foodNumber(item.gramos)} g · ${kcalEntera(item.kcal)} kcal"
+                                    },
                                     color = TrenoMuted,
                                     fontSize = 10.sp,
                                     lineHeight = 14.sp,
@@ -1152,15 +1240,47 @@ private fun FoodResultRow(
             .padding(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                item.nombre,
-                color = TrenoText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            FoodThumb(nombre = item.nombre, size = 46.dp, corner = 11.dp)
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.nombre,
+                    color = TrenoText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                val chip = RoundedCornerShape(999.dp)
+                Box(
+                    modifier = Modifier
+                        .clip(chip)
+                        .background(BrandGreen.copy(alpha = 0.12f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(origen, color = BrandGreen, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "${foodNumber(item.kcal100)} kcal · P ${foodNumber(item.prote100)} g · C ${foodNumber(item.carb100)} g · " +
+                        "G ${foodNumber(item.grasa100)} g · Fibra ${foodNumber(item.fibra100)} g (por 100 g)",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+                val gramos = item.gramosPorUnidad
+                val unidad = item.unidadHabitual
+                if (gramos != null && gramos > 0.0 && !unidad.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "1 $unidad ≈ ${foodNumber(gramos)} g · ${kcalEntera(kcalForGrams(item, gramos))} kcal",
+                        color = TrenoText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             if (onToggleFavorite != null) {
                 Box(
                     modifier = Modifier
@@ -1190,35 +1310,6 @@ private fun FoodResultRow(
                     Text("Añadir", color = BrandGreen, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-        }
-        Spacer(Modifier.height(3.dp))
-        val chip = RoundedCornerShape(999.dp)
-        Box(
-            modifier = Modifier
-                .clip(chip)
-                .background(BrandGreen.copy(alpha = 0.12f))
-                .padding(horizontal = 7.dp, vertical = 2.dp),
-        ) {
-            Text(origen, color = BrandGreen, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            "${foodNumber(item.kcal100)} kcal · P ${foodNumber(item.prote100)} g · C ${foodNumber(item.carb100)} g · " +
-                "G ${foodNumber(item.grasa100)} g · Fibra ${foodNumber(item.fibra100)} g (por 100 g)",
-            color = TrenoMuted,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-        )
-        val gramos = item.gramosPorUnidad
-        val unidad = item.unidadHabitual
-        if (gramos != null && gramos > 0.0 && !unidad.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "1 $unidad ≈ ${foodNumber(gramos)} g · ${kcalEntera(kcalForGrams(item, gramos))} kcal",
-                color = TrenoText,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
         }
     }
 }
@@ -1582,6 +1673,8 @@ private fun MyFoodsDialog(
                                     .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                FoodThumb(nombre = food.nombre, size = 40.dp, corner = 10.dp)
+                                Spacer(Modifier.width(9.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         food.nombre,
@@ -1857,7 +1950,7 @@ private fun IncompleteNutritionCard(profile: ProfileEntity?, onOpenProfile: () -
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Para empezar necesitamos saber tu país y tu objetivo. Así calculamos tus calorías y priorizamos los platos típicos de tu zona.",
+                "Elige tu país y objetivo para calcular tus calorías y priorizar platos de tu zona.",
                 color = TrenoMuted,
                 fontSize = 13.sp,
                 lineHeight = 19.sp,

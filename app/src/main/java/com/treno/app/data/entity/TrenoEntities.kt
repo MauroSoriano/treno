@@ -181,6 +181,24 @@ data class FoodAliasEntity(
 )
 
 /**
+ * Franja de recordatorio de comida configurada por el usuario (una por comida del día según
+ * `comidasPorDia`). [hora]/[minuto] es el inicio del aviso; [horaFin]/[minutoFin] es un
+ * rango opcional que se muestra en la notificación.
+ */
+@Entity(tableName = "meal_reminders")
+data class MealReminderEntity(
+    @PrimaryKey val id: Int,
+    val orden: Int,
+    val tipoComida: TipoComida,
+    val etiqueta: String,
+    val hora: Int,
+    val minuto: Int,
+    val horaFin: Int? = null,
+    val minutoFin: Int? = null,
+    val activo: Boolean = true,
+)
+
+/**
  * Medición corporal de un día (epochDay). Se guarda una por fecha: al guardar los datos
  * corporales en Perfil se actualiza la de hoy. Base del historial y de las gráficas.
  */

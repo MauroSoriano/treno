@@ -613,6 +613,11 @@ fun TrenoApp(
                         viewModel.confirmAssistantMeal(fecha, tipo, origen, descripcion, items)
                     },
                     onLoadInsights = { perfilActual, hoy -> viewModel.nutritionInsights(perfilActual, hoy) },
+                    onLoadReminderConfig = { viewModel.mealReminderConfig() },
+                    onSaveReminders = { activo, slots -> viewModel.saveMealReminderConfig(activo, slots) },
+                    onAddRecipeToDiary = { fecha, tipo, receta ->
+                        viewModel.addRecipeToDiary(fecha, tipo, receta)
+                    },
                 )
             }
             composable(EJERCICIOS_ROUTE) {

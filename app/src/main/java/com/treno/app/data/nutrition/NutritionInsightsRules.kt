@@ -79,6 +79,8 @@ data class Recomendacion(
     val titulo: String,
     val detalle: String,
     val etiqueta: String = "",
+    /** Si la recomendación enlaza con una receta del recetario (p. ej. «Típico de tu país»). */
+    val recetaId: Long? = null,
 )
 
 /** Resumen de nutrición para la pestaña: objetivo, racha, promedios, proyección y recomendaciones. */
@@ -365,6 +367,8 @@ fun recomendacionesDiarias(
     alimentos: List<FoodItemEntity>,
     entrenoHoy: Boolean,
     fuerzaHoy: Boolean,
+    recetario: List<Receta> = emptyList(),
+    hoy: Long = 0L,
 ): List<Recomendacion> {
     val t = target ?: return emptyList()
     val lista = mutableListOf<Recomendacion>()
@@ -478,30 +482,43 @@ fun recomendacionesDiarias(
         )
     }
 
-    // 4) Sugerencia típica del país (solo si cabe en lo que queda del día)
+    // 4) Plato típico del país: con recetario rota cada día (recetaDelDia) y enlaza a la receta;
+    //    sin recetario (llamadas antiguas) se sugiere un alimento local que quepa en el día.
     if (!pais.isNullOrBlank()) {
         val nombreP = nombrePais(pais) ?: pais
-        val cabida = if (restKcal > 200.0) restKcal.coerceAtMost(700.0) else 350.0
-        val tip = permitidos.filter { it.pais == pais }.filter { f ->
-            val hab = f.gramosPorUnidad ?: 100.0
-            f.kcal100 * hab / 100.0 <= cabida
-        }.sortedWith(
-            compareByDescending<FoodItemEntity> {
-                (if (it.esFavorito) 30 else 0) + it.vecesUsado.coerceIn(0, 5) * 4 +
-                    (if (restProte > 10.0) (it.prote100 * 3).toInt() else 0) +
-                    (if (restFibra > 5.0) (it.fibra100 * 3).toInt() else 0) +
-                    (if (it.fuente == FuenteAlimento.USUARIO) 10 else 0)
-            }.thenBy { it.nombreNormalizado }
-        ).firstOrNull()
-        if (tip != null) {
-            val gramos = tip.gramosPorUnidad ?: 100.0
-            val unidad = tip.unidadHabitual?.takeIf { it.isNotBlank() }
-            val porcion = if (unidad != null) "1 $unidad (≈ ${gramosTexto(gramos)} g)" else "${gramosTexto(gramos)} g"
-            lista += Recomendacion(
-                titulo = "Típico de $nombreP",
-                detalle = "$porcion de ${tip.nombre}: ≈ ${kcalTexto(tip.kcal100 * gramos / 100.0)} kcal y ${gramosTexto(tip.prote100 * gramos / 100.0)} g de proteína. Buena opción si te apetece algo de tu tierra.",
-                etiqueta = "País",
-            )
+        if (recetario.isNotEmpty()) {
+            val recetaHoy = recetaDelDia(recetario, pais, hoy, restricciones, evitados)
+            if (recetaHoy != null) {
+                lista += Recomendacion(
+                    titulo = "Típico de $nombreP: ${recetaHoy.nombre}",
+                    detalle = "${recetaHoy.kcal} kcal · ${recetaHoy.minutos} min · ${recetaHoy.descripcion}",
+                    etiqueta = "País",
+                    recetaId = recetaHoy.id,
+                )
+            }
+        } else {
+            val cabida = if (restKcal > 200.0) restKcal.coerceAtMost(700.0) else 350.0
+            val tip = permitidos.filter { it.pais == pais }.filter { f ->
+                val hab = f.gramosPorUnidad ?: 100.0
+                f.kcal100 * hab / 100.0 <= cabida
+            }.sortedWith(
+                compareByDescending<FoodItemEntity> {
+                    (if (it.esFavorito) 30 else 0) + it.vecesUsado.coerceIn(0, 5) * 4 +
+                        (if (restProte > 10.0) (it.prote100 * 3).toInt() else 0) +
+                        (if (restFibra > 5.0) (it.fibra100 * 3).toInt() else 0) +
+                        (if (it.fuente == FuenteAlimento.USUARIO) 10 else 0)
+                }.thenBy { it.nombreNormalizado }
+            ).firstOrNull()
+            if (tip != null) {
+                val gramos = tip.gramosPorUnidad ?: 100.0
+                val unidad = tip.unidadHabitual?.takeIf { it.isNotBlank() }
+                val porcion = if (unidad != null) "1 $unidad (≈ ${gramosTexto(gramos)} g)" else "${gramosTexto(gramos)} g"
+                lista += Recomendacion(
+                    titulo = "Típico de $nombreP",
+                    detalle = "$porcion de ${tip.nombre}: ≈ ${kcalTexto(tip.kcal100 * gramos / 100.0)} kcal y ${gramosTexto(tip.prote100 * gramos / 100.0)} g de proteína. Buena opción si te apetece algo de tu tierra.",
+                    etiqueta = "País",
+                )
+            }
         }
     }
     return lista.take(5)

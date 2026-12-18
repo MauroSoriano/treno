@@ -178,8 +178,7 @@ internal fun RegisterMealCard(
             when {
                 prompt != null -> Text(prompt, color = Amber, fontSize = 11.sp, lineHeight = 15.sp)
                 else -> Text(
-                    "Escribe o dicta lo que comiste («dos arepas con queso», «200 g de arroz con pollo»). " +
-                        "Se entiende en el teléfono, sin IA externa; el micro escucha una frase por toque.",
+                    "Escribe o dicta tu comida; el micro escucha una frase por toque.",
                     color = TrenoMuted,
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
@@ -196,10 +195,9 @@ internal fun RegisterMealCard(
 /** Pregunta que la vista previa está esperando para el primer alimento respondible. */
 internal fun preguntaPendiente(item: AssistantFoodItem): String? = when (item.estado) {
     EstadoAsistente.ELEGIR ->
-        "¿Cuál era «${item.nombreBuscado}»? Elige abajo o escribe/di una opción: " +
-            item.candidatos.take(3).joinToString(" / ") { it.nombre } + "."
+        "¿Cuál era «${item.nombreBuscado}»? Elige abajo o escribe una opción."
     EstadoAsistente.PORCION ->
-        "¿Qué porción de «${item.food?.nombre.orEmpty()}»? Toca una opción abajo o escribe/di «mediana», «2» o «200 g»."
+        "¿Qué porción de «${item.food?.nombre.orEmpty()}»? Toca una opción o escribe «mediana», «2» o «200 g»."
     else -> null
 }
 
@@ -440,6 +438,8 @@ private fun AssistantItemCard(
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            FoodThumb(nombre = candidato.nombre, size = 42.dp, corner = 10.dp)
+                            Spacer(Modifier.width(9.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     candidato.nombre,
@@ -489,6 +489,8 @@ private fun AssistantItemCard(
                 val food = item.food
                 if (food != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        FoodThumb(nombre = food.nombre, size = 42.dp, corner = 10.dp)
+                        Spacer(Modifier.width(9.dp))
                         Text(
                             food.nombre,
                             color = TrenoText,
@@ -584,15 +586,32 @@ private fun AssistantItemCard(
                 val food = item.food
                 if (item.estado == EstadoAsistente.LISTO && food != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            food.nombre,
-                            color = TrenoText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        FoodThumb(nombre = food.nombre, size = 44.dp, corner = 10.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                food.nombre,
+                                color = TrenoText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                porcionResueltaTexto(item, food),
+                                color = TrenoText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "P ${foodNumber(item.proteG)} g · C ${foodNumber(item.carbG)} g · " +
+                                    "G ${foodNumber(item.grasG)} g · Fibra ${foodNumber(item.fibraG)} g",
+                                color = TrenoMuted,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp,
+                            )
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(
                             "${kcalEntera(item.kcal)} kcal",
@@ -601,20 +620,6 @@ private fun AssistantItemCard(
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        porcionResueltaTexto(item, food),
-                        color = TrenoText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        "Proteína ${foodNumber(item.proteG)} g · Carbohidratos ${foodNumber(item.carbG)} g · " +
-                            "Grasa ${foodNumber(item.grasG)} g · Fibra ${foodNumber(item.fibraG)} g",
-                        color = TrenoMuted,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                    )
                     val entendido = item.nombreBuscado
                     if (entendido.isNotBlank() && !nombreEquivale(entendido, food.nombreNormalizado)) {
                         Text("Entendido: «$entendido»", color = TrenoMuted, fontSize = 10.sp)
@@ -642,21 +647,8 @@ private fun AssistantItemCard(
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Amber.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Restaurant,
-                                contentDescription = null,
-                                tint = Amber,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
+                        FoodThumb(nombre = item.nombreBuscado, size = 42.dp, corner = 10.dp)
+                        Spacer(Modifier.width(9.dp))
                         Text(
                             "No he encontrado «${item.nombreBuscado}»",
                             color = TrenoText,
@@ -668,7 +660,7 @@ private fun AssistantItemCard(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Puedes crearlo como alimento propio con los datos de la etiqueta o quitarlo de la vista previa.",
+                        "Créalo como alimento propio o quítalo de la vista previa.",
                         color = TrenoMuted,
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
@@ -968,6 +960,8 @@ internal fun ChangeFoodDialog(
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        FoodThumb(nombre = food.nombre, size = 40.dp, corner = 10.dp)
+                                        Spacer(Modifier.width(9.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 food.nombre,

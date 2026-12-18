@@ -13,6 +13,7 @@ import com.treno.app.data.entity.FoodAliasEntity
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
+import com.treno.app.data.entity.MealReminderEntity
 import com.treno.app.data.entity.PlanDayEntity
 import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.entity.SessionEntity
@@ -52,6 +53,8 @@ import com.treno.app.data.nutrition.NutritionInsights
 import com.treno.app.data.nutrition.OpenFoodFactsSource
 import com.treno.app.data.nutrition.ParsedFood
 import com.treno.app.data.nutrition.PeriodoPromedio
+import com.treno.app.data.nutrition.RecipeBook
+import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.buildDayDiary
 import com.treno.app.data.nutrition.calcularPromedio
 import com.treno.app.data.nutrition.calcularProyeccion
@@ -71,6 +74,11 @@ import com.treno.app.data.nutrition.redondear1
 import com.treno.app.data.nutrition.resolverAlimento
 import com.treno.app.data.nutrition.tipoComidaPorHora
 import com.treno.app.data.nutrition.variantesBusqueda
+import com.treno.app.data.reminder.MealReminderConfig
+import com.treno.app.data.reminder.MealReminderSlot
+import com.treno.app.data.reminder.aEntidad
+import com.treno.app.data.reminder.aSlot
+import com.treno.app.data.reminder.asegurarSlots
 import com.treno.app.data.seed.FoodSeed
 import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.restOvertimeSeconds
@@ -122,6 +130,7 @@ class TrenoRepository(
     suspend fun initialize() = database.withTransaction {
         dao.ensureSeed()
         ensureFoodSeed()
+        ensureMealReminderSlots()
     }
 
     suspend fun allExercises(): List<ExerciseEntity> = dao.exercises()
@@ -523,6 +532,95 @@ class TrenoRepository(
         agregados
     }
 
+    // ---- Recordatorios de comidas y recetario (N4/N5) ----
+
+    /** Genera las franjas de recordatorio por defecto (según comidas/día e historial) si faltan o cambiaron. */
+    private suspend fun ensureMealReminderSlots(): List<MealReminderSlot> {
+        val perfil = dao.profile()
+        val comidasPorDia = perfil?.comidasPorDia ?: 3
+        val actuales = dao.allMealReminders().map { it.aSlot() }
+        val slots = asegurarSlots(comidasPorDia, actuales, dao.allMealEntries())
+        if (slots.map { it.aEntidad() } != actuales.map { it.aEntidad() }) {
+            dao.deleteAllMealReminders()
+            dao.insertMealRemindersRaw(slots.map { it.aEntidad() })
+        }
+        return slots
+    }
+
+    suspend fun mealReminderConfig(): MealReminderConfig = database.withTransaction {
+        val perfil = dao.profile()
+        val slots = ensureMealReminderSlots()
+        MealReminderConfig(
+            activo = perfil?.recordatorioComidasActivo ?: false,
+            slots = slots,
+            comidasPorDia = (perfil?.comidasPorDia ?: 3).coerceIn(2, 6),
+        )
+    }
+
+    suspend fun saveMealReminderConfig(
+        activo: Boolean,
+        slots: List<MealReminderSlot>,
+    ): MealReminderConfig = database.withTransaction {
+        val perfil = dao.profile() ?: ProfileEntity()
+        dao.upsertProfile(perfil.copy(recordatorioComidasActivo = activo))
+        val comidas = perfil.comidasPorDia.coerceIn(2, 6)
+        val ordenados = slots.sortedBy { it.orden }
+            .mapIndexed { i, slot -> com.treno.app.data.reminder.sanitizarSlot(slot, id = i, orden = i) }
+        dao.deleteAllMealReminders()
+        dao.insertMealRemindersRaw(ordenados.map { it.aEntidad() })
+        MealReminderConfig(activo = activo, slots = ordenados, comidasPorDia = comidas)
+    }
+
+    /** Añade 1 ración de una receta del recetario como alimento registrado del diario. */
+    suspend fun addRecipeToDiary(
+        fecha: Long,
+        tipoComida: TipoComida,
+        receta: Receta,
+    ): Long = database.withTransaction {
+        val ahora = System.currentTimeMillis()
+        val desc = "Receta: ${receta.nombre}".take(200)
+        val existente = dao.mealEntryFor(fecha, tipoComida)
+        val comida = if (existente != null) {
+            val previa = existente.descripcion.trim()
+            val nueva = when {
+                previa.isBlank() || previa == desc -> desc
+                else -> (previa + " · " + desc).take(300)
+            }
+            val actualizada = existente.copy(
+                descripcion = nueva,
+                origen = if (existente.origen == OrigenComida.MANUAL) OrigenComida.PLAN else existente.origen,
+            )
+            dao.updateMealEntry(actualizada)
+            actualizada
+        } else {
+            MealEntryEntity(
+                fecha = fecha,
+                tipoComida = tipoComida,
+                horaMillis = ahora,
+                descripcion = desc,
+                origen = OrigenComida.PLAN,
+                createdAt = ahora,
+            ).let { it.copy(id = dao.insertMealEntry(it)) }
+        }
+        dao.insertMealItem(
+            MealItemEntity(
+                mealId = comida.id,
+                foodId = null,
+                nombre = receta.nombre.take(80),
+                cantidad = 1.0,
+                unidad = "ración",
+                gramos = 100.0,
+                kcal = receta.kcal.toDouble(),
+                proteG = receta.proteG.toDouble(),
+                carbG = receta.carbG.toDouble(),
+                grasG = receta.grasG.toDouble(),
+                fibraG = receta.fibraG.toDouble(),
+                fuente = FuenteAlimento.RECETA,
+                createdAt = ahora,
+            )
+        )
+    }
+
     // ---- Racha, promedio, proyección y recomendaciones (N3) ----
 
     /**
@@ -572,6 +670,8 @@ class TrenoRepository(
             alimentos = alimentos,
             entrenoHoy = entrenoHoy,
             fuerzaHoy = fuerzaHoy,
+            recetario = RecipeBook.recetas,
+            hoy = hoy,
         )
         val pesos = dao.allBodyEntries()
             .filter { (it.pesoKg ?: 0.0) > 0.0 }
@@ -714,6 +814,8 @@ class TrenoRepository(
                 nutricionOnboardingDone = paisLimpio != null && objetivoNutricion != null,
             )
         )
+        // Si cambió el número de comidas al día, regenera las franjas de recordatorio.
+        ensureMealReminderSlots()
     }
 
     /** Activa/desactiva y fija la hora del recordatorio diario (0–23 / 0–59). */
@@ -1436,6 +1538,7 @@ class TrenoRepository(
         mealEntries = dao.allMealEntries(),
         mealItems = dao.allMealItems(),
         foodAliases = dao.allFoodAliases(),
+        mealReminders = dao.allMealReminders(),
     )
 
     suspend fun exportBackupJson(): String = BackupCodec.encode(exportBackupData())
@@ -1467,9 +1570,11 @@ class TrenoRepository(
         if (data.mealEntries.isNotEmpty()) dao.insertMealEntriesRaw(data.mealEntries)
         if (data.mealItems.isNotEmpty()) dao.insertMealItemsRaw(data.mealItems)
         if (data.foodAliases.isNotEmpty()) dao.insertFoodAliasesRaw(data.foodAliases)
+        if (data.mealReminders.isNotEmpty()) dao.insertMealRemindersRaw(data.mealReminders)
         data.profile?.let { dao.insertProfiles(listOf(it)) }
         dao.ensureSeed()
         ensureFoodSeed()
+        ensureMealReminderSlots()
     }
 
     /** Borra todos los datos del usuario y deja la app como recién instalada (con el catálogo base). */
@@ -1496,6 +1601,7 @@ class TrenoRepository(
         dao.deleteAllMealItems()
         dao.deleteAllMealEntries()
         dao.deleteAllFoodAliases()
+        dao.deleteAllMealReminders()
         dao.deleteAllFoodItems()
     }
 

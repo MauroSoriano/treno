@@ -18,11 +18,14 @@ import androidx.core.app.NotificationManagerCompat
 import com.treno.app.MainActivity
 import com.treno.app.R
 import com.treno.app.TrenoApplication
+import com.treno.app.data.model.TipoComida
 import com.treno.app.data.progress.weeklySummaryNotificationText
 import com.treno.app.data.progress.weeklySummaryNotificationTitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Programa el recordatorio diario (AlarmManager + receptor) y las notificaciones locales de
@@ -35,8 +38,12 @@ object ReminderScheduler {
     private const val KEY_HOUR = "recordatorio_hora"
     private const val KEY_MINUTE = "recordatorio_minuto"
     private const val KEY_WEEKLY = "resumen_semanal_activo"
+    private const val KEY_MEALS_ENABLED = "comidas_activo"
+    private const val KEY_MEALS_SLOTS = "comidas_slots"
     private const val REQUEST_CODE = 4101
     private const val REQUEST_CODE_WEEKLY = 4102
+    private const val REQUEST_CODE_MEAL_BASE = 4200
+    private const val MAX_MEAL_SLOTS = 6
 
     const val CHANNEL_DAILY = "recordatorio_diario"
     const val CHANNEL_REST = "descanso_terminado"
@@ -44,12 +51,14 @@ object ReminderScheduler {
     const val CHANNEL_PRS = "records"
     const val CHANNEL_WORKOUT = "entrenamiento"
     const val CHANNEL_WORKOUT_ALERT = "entrenamiento_aviso"
+    const val CHANNEL_MEALS = "recordatorio_comidas"
     const val DAILY_NOTIFICATION_ID = 2001
     const val REST_NOTIFICATION_ID = 2002
     const val WEEKLY_NOTIFICATION_ID = 2003
     const val PR_NOTIFICATION_ID = 2004
     const val SESSION_NOTIFICATION_ID = 2005
     const val SESSION_OVERTIME_NOTIFICATION_ID = 2006
+    const val MEAL_NOTIFICATION_BASE = 2100
     private const val REQUEST_CODE_FINISH = 4103
 
     /** Sincroniza preferencias del recordatorio con la alarma programada. */
@@ -155,6 +164,138 @@ object ReminderScheduler {
         if (prefs.getBoolean(KEY_WEEKLY, false)) scheduleNextWeekly(context)
     }
 
+    // ---- Recordatorios de comidas (varias franjas al día, con rango horario opcional) ----
+
+    private fun parseSlots(raw: String?): List<MealReminderSlot> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val tipo = runCatching { TipoComida.valueOf(o.optString("tipoComida")) }.getOrNull()
+                    ?: return@mapNotNull null
+                MealReminderSlot(
+                    id = o.optInt("id", i),
+                    orden = o.optInt("orden", i),
+                    tipoComida = tipo,
+                    etiqueta = o.optString("etiqueta", tipo.label),
+                    hora = o.optInt("hora", 12),
+                    minuto = o.optInt("minuto", 0),
+                    horaFin = if (o.isNull("horaFin")) null else o.optInt("horaFin"),
+                    minutoFin = if (o.isNull("minutoFin")) null else o.optInt("minutoFin"),
+                    activo = o.optBoolean("activo", true),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun slotsToJson(slots: List<MealReminderSlot>): String {
+        val arr = JSONArray()
+        slots.forEach { s ->
+            arr.put(JSONObject().apply {
+                put("id", s.id)
+                put("orden", s.orden)
+                put("tipoComida", s.tipoComida.name)
+                put("etiqueta", s.etiqueta)
+                put("hora", s.hora)
+                put("minuto", s.minuto)
+                put("horaFin", s.horaFin ?: JSONObject.NULL)
+                put("minutoFin", s.minutoFin ?: JSONObject.NULL)
+                put("activo", s.activo)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun mealPendingIntent(context: Context, slot: MealReminderSlot): PendingIntent {
+        val intent = Intent(context, MealReminderReceiver::class.java).apply {
+            putExtra("id", slot.id)
+            putExtra("tipo", slot.tipoComida.name)
+            putExtra("etiqueta", slot.etiqueta)
+            putExtra("hora", slot.hora)
+            putExtra("minuto", slot.minuto)
+            putExtra("horaFin", slot.horaFin ?: -1)
+            putExtra("minutoFin", slot.minutoFin ?: -1)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_MEAL_BASE + slot.id,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun cancelMealAlarm(context: Context, id: Int) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_MEAL_BASE + id,
+            Intent(context, MealReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        alarmManager.cancel(pending)
+        pending.cancel()
+    }
+
+    internal fun scheduleNextMeal(context: Context, slot: MealReminderSlot) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = mealPendingIntent(context, slot)
+        val triggerAt = nextReminderMillis(System.currentTimeMillis(), slot.hora, slot.minuto)
+        try {
+            val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+            if (exact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        }
+    }
+
+    /** Guarda la configuración de recordatorios de comidas y reprograma las alarmas de cada franja. */
+    fun syncMealReminders(context: Context, activo: Boolean, slots: List<MealReminderSlot>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_MEALS_ENABLED, activo)
+            .putString(KEY_MEALS_SLOTS, slotsToJson(slots))
+            .apply()
+        for (i in 0 until MAX_MEAL_SLOTS) cancelMealAlarm(context, i)
+        if (!activo) return
+        slots.filter { it.activo }
+            .forEach { slot -> scheduleNextMeal(context, slot.copy(id = slot.id.coerceIn(0, MAX_MEAL_SLOTS - 1))) }
+    }
+
+    /** Tras reiniciar o reprogramar: vuelve a poner las alarmas de comidas activas. */
+    fun rescheduleMealRemindersFromPrefs(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_MEALS_ENABLED, false)) return
+        parseSlots(prefs.getString(KEY_MEALS_SLOTS, null))
+            .filter { it.activo && it.id in 0 until MAX_MEAL_SLOTS }
+            .forEach { slot -> scheduleNextMeal(context, slot) }
+    }
+
+    /** Notificación de una franja de comida (desayuno, almuerzo, cena, snack…). */
+    fun showMealReminder(context: Context, slot: MealReminderSlot) {
+        ensureChannels(context)
+        if (!canNotify(context)) return
+        val texto = textoNotificacionComida(slot)
+        val notification = NotificationCompat.Builder(context, CHANNEL_MEALS)
+            .setSmallIcon(R.drawable.ic_stat_treno)
+            .setContentTitle(tituloNotificacionComida(slot))
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setColor(0xFFB7E07A.toInt())
+            .setContentIntent(openAppIntent(context))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(MEAL_NOTIFICATION_BASE + slot.id.coerceIn(0, MAX_MEAL_SLOTS - 1), notification)
+        } catch (_: SecurityException) {
+            // Sin permiso de notificaciones no se muestra.
+        }
+    }
+
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val diario = NotificationChannel(
@@ -203,12 +344,20 @@ object ReminderScheduler {
             description = "Avisa si la sesión supera tu tiempo promedio para que no olvides finalizarla."
             enableVibration(true)
         }
+        val comidas = NotificationChannel(
+            CHANNEL_MEALS,
+            "Recordatorios de comidas",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "Avisos opcionales a la hora de cada comida (desayuno, almuerzo, cena, snacks)."
+        }
         manager.createNotificationChannel(diario)
         manager.createNotificationChannel(descanso)
         manager.createNotificationChannel(semanal)
         manager.createNotificationChannel(records)
         manager.createNotificationChannel(entrenamiento)
         manager.createNotificationChannel(avisoEntrenamiento)
+        manager.createNotificationChannel(comidas)
     }
 
     // ---- Notificación de sesión en curso ----
@@ -457,12 +606,39 @@ class WeeklySummaryReceiver : BroadcastReceiver() {
     }
 }
 
+/** Se dispara a la hora de una franja de comida: notifica y reprograma la del día siguiente. */
+class MealReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val appContext = context.applicationContext
+        val tipo = runCatching { TipoComida.valueOf(intent?.getStringExtra("tipo").orEmpty()) }.getOrNull() ?: return
+        val hora = intent?.getIntExtra("hora", 12) ?: 12
+        val minuto = intent?.getIntExtra("minuto", 0) ?: 0
+        val horaFin = intent?.getIntExtra("horaFin", -1)?.takeIf { it >= 0 }
+        val minutoFin = intent?.getIntExtra("minutoFin", -1)?.takeIf { it >= 0 }
+        val id = (intent?.getIntExtra("id", 0) ?: 0).coerceIn(0, 5)
+        val slot = MealReminderSlot(
+            id = id,
+            orden = id,
+            tipoComida = tipo,
+            etiqueta = intent?.getStringExtra("etiqueta") ?: tipo.label,
+            hora = hora,
+            minuto = minuto,
+            horaFin = if (horaFin != null && minutoFin != null) horaFin else null,
+            minutoFin = if (horaFin != null && minutoFin != null) minutoFin else null,
+            activo = true,
+        )
+        ReminderScheduler.showMealReminder(appContext, slot)
+        ReminderScheduler.scheduleNextMeal(appContext, slot)
+    }
+}
+
 /** Tras reiniciar el teléfono, reprograma recordatorio diario y resumen semanal si estaban activos. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
             ReminderScheduler.rescheduleFromPrefs(context.applicationContext)
             ReminderScheduler.rescheduleWeeklyFromPrefs(context.applicationContext)
+            ReminderScheduler.rescheduleMealRemindersFromPrefs(context.applicationContext)
         }
     }
 }

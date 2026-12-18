@@ -58,6 +58,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".data.reminder.MealReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".data.reminder.BootReceiver"
             android:enabled="true"
             android:exported="true">

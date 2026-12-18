@@ -38,6 +38,9 @@ import com.treno.app.data.nutrition.FiltroMisAlimentos
 import com.treno.app.data.nutrition.FoodSearchResult
 import com.treno.app.data.nutrition.MealInterpretation
 import com.treno.app.data.nutrition.NutritionInsights
+import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.reminder.MealReminderConfig
+import com.treno.app.data.reminder.MealReminderSlot
 import com.treno.app.data.entity.FoodItemEntity
 import com.treno.app.data.entity.MealEntryEntity
 import com.treno.app.data.entity.MealItemEntity
@@ -154,6 +157,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 runCatching { repository.ensureDailyLocalBackup(app.filesDir) }
             }
+            // Mantiene las alarmas de recordatorios de comidas sincronizadas con la BD.
+            runCatching { syncMealReminders() }
         }
         // Mantiene la alarma del recordatorio sincronizada con los ajustes guardados.
         viewModelScope.launch {
@@ -328,6 +333,27 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
             repository.nutritionInsights(profile, hoy)
         }
 
+    private suspend fun syncMealReminders() {
+        val cfg = withContext(Dispatchers.IO) { repository.mealReminderConfig() }
+        ReminderScheduler.syncMealReminders(app, cfg.activo, cfg.slots)
+    }
+
+    suspend fun mealReminderConfig(): MealReminderConfig = withContext(Dispatchers.IO) {
+        repository.mealReminderConfig()
+    }
+
+    fun saveMealReminderConfig(activo: Boolean, slots: List<MealReminderSlot>) {
+        viewModelScope.launch {
+            val cfg = repository.saveMealReminderConfig(activo, slots)
+            ReminderScheduler.syncMealReminders(app, cfg.activo, cfg.slots)
+        }
+    }
+
+    suspend fun addRecipeToDiary(fecha: Long, tipoComida: TipoComida, receta: Receta): Long =
+        withContext(Dispatchers.IO) {
+            repository.addRecipeToDiary(fecha, tipoComida, receta)
+        }
+
     fun saveNutritionProfile(
         pais: String?,
         objetivoNutricion: ObjetivoNutricion?,
@@ -346,6 +372,8 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
             alimentosEvitados = alimentosEvitados,
             actividadDiaria = actividadDiaria,
         )
+        // Si cambió el número de comidas al día, las franjas de recordatorio se han regenerado.
+        runCatching { syncMealReminders() }
     }
 
     fun setWeeklyGoal(goal: Int) = viewModelScope.launch { repository.setWeeklyGoal(goal) }

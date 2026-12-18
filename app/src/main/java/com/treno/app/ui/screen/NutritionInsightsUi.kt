@@ -458,9 +458,8 @@ internal fun PromedioSection(
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            "Según tu media de los últimos 7 días frente a tu gasto diario estimado " +
-                                "(GET ≈ ${kcalFmt(target.tdee.toDouble())} kcal). El peso real fluctúa por agua, " +
-                                "sueño y entrenamiento: es una estimación, no una promesa.",
+                            "Según tu media de 7 días frente a tu GET (≈ ${kcalFmt(target.tdee.toDouble())} kcal). " +
+                                "El peso real fluctúa; es orientativo.",
                             color = TrenoMuted,
                             fontSize = 10.sp,
                             lineHeight = 14.sp,
@@ -487,6 +486,7 @@ internal fun PromedioSection(
 internal fun RecommendationsSection(
     recomendacionesHoy: List<Recomendacion>,
     recomendacionesSemana: List<Recomendacion>,
+    onOpenReceta: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (recomendacionesHoy.isEmpty() && recomendacionesSemana.isEmpty()) return
@@ -526,7 +526,7 @@ internal fun RecommendationsSection(
                 )
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recomendacionesHoy.forEach { RecomendacionCard(it) }
+                    recomendacionesHoy.forEach { RecomendacionCard(it, onOpenReceta) }
                 }
             }
             if (recomendacionesSemana.isNotEmpty()) {
@@ -540,12 +540,12 @@ internal fun RecommendationsSection(
                 )
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recomendacionesSemana.forEach { RecomendacionCard(it) }
+                    recomendacionesSemana.forEach { RecomendacionCard(it, onOpenReceta) }
                 }
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "Son sugerencias orientativas basadas en tus registros; no sustituyen el consejo de un profesional sanitario.",
+                "Sugerencias orientativas según tus registros.",
                 color = TrenoMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp,
@@ -555,8 +555,59 @@ internal fun RecommendationsSection(
 }
 
 @Composable
-private fun RecomendacionCard(rec: Recomendacion) {
+private fun RecomendacionCard(rec: Recomendacion, onOpenReceta: (Long) -> Unit) {
     val shape = RoundedCornerShape(12.dp)
+    val recetaId = rec.recetaId
+    if (recetaId != null) {
+        // Recomendación con receta (plato típico del día): foto + toque para abrir la receta
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(TrenoSurface2)
+                .border(1.dp, BrandGreen.copy(alpha = 0.40f), shape)
+                .clickable { onOpenReceta(recetaId) }
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FoodThumb(nombre = rec.titulo.substringAfterLast(": "), size = 68.dp, corner = 12.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(BrandGreen.copy(alpha = 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            "Plato del día",
+                            color = BrandGreen,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("Ver receta ›", color = BrandGreen, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    rec.titulo,
+                    color = TrenoText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    rec.detalle,
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+        }
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
