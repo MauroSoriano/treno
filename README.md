@@ -95,6 +95,7 @@ El keystore y `keystore.properties` no se suben al repositorio. Sin `keystore.pr
 ## Documentación
 
 - [Plan de desarrollo](docs/PLAN_DESARROLLO.md)
+- [Plan de desarrollo — Nutrición](docs/PLAN_NUTRICION.md)
 - [Política de privacidad](docs/PRIVACIDAD.md)
 - [Créditos de imágenes](docs/CREDITS_IMAGENES.md)
 
