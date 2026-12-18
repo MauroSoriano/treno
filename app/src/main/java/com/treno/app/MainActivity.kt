@@ -564,6 +564,17 @@ fun TrenoApp(
                     },
                     onClearManualComposition = { viewModel.clearManualComposition() },
                     onSaveName = { nombre -> viewModel.updateName(nombre) },
+                    onSaveNutrition = { pais, objetivo, ritmo, comidas, restricciones, evitados, actividad ->
+                        viewModel.saveNutritionProfile(
+                            pais = pais,
+                            objetivoNutricion = objetivo,
+                            ritmoNutricion = ritmo,
+                            comidasPorDia = comidas,
+                            restriccionesNutricion = restricciones,
+                            alimentosEvitados = evitados,
+                            actividadDiaria = actividad,
+                        )
+                    },
                     onChangeReminder = { activo, hora, minuto ->
                         viewModel.setReminder(activo, hora, minuto)
                     },
@@ -579,7 +590,12 @@ fun TrenoApp(
                 )
             }
             composable(TrenoDestination.Nutricion.route) {
-                NutritionScreen()
+                NutritionScreen(
+                    profile = profile,
+                    onOpenProfile = {
+                        navController.navigate(PERFIL_ROUTE) { launchSingleTop = true }
+                    },
+                )
             }
             composable(EJERCICIOS_ROUTE) {
                 ExercisesScreen(

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -40,6 +42,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,10 +60,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.treno.app.data.entity.ProfileEntity
+import com.treno.app.data.model.NivelActividad
+import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.nutrition.PAISES_NUTRICION
+import com.treno.app.data.nutrition.nutritionTargetFor
+import com.treno.app.data.nutrition.nombrePais
+import com.treno.app.data.nutrition.paisSugeridoPorRegion
+import com.treno.app.data.nutrition.ritmoOpciones
+import com.treno.app.data.nutrition.ritmoPorDefecto
 import com.treno.app.data.profile.AvatarStorage
 import com.treno.app.data.progress.estimateBodyComposition
+import com.treno.app.data.progress.formatInteger
 import com.treno.app.data.progress.estimateMuscleKg
 import com.treno.app.data.progress.formatOneDecimal
 import com.treno.app.data.progress.parseDecimalInput
@@ -81,6 +94,7 @@ import com.treno.app.ui.theme.TrenoSurface
 import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
 import java.time.LocalDate
+import java.util.Locale
 
 @Composable
 fun ProfileScreen(
@@ -115,6 +129,15 @@ fun ProfileScreen(
     onClearBackupMessage: () -> Unit = {},
     onSavePhoto: (String?) -> Unit = {},
     onBack: () -> Unit = {},
+    onSaveNutrition: (
+        pais: String?,
+        objetivoNutricion: ObjetivoNutricion?,
+        ritmoNutricion: Int,
+        comidasPorDia: Int,
+        restriccionesNutricion: List<RestriccionNutricion>,
+        alimentosEvitados: List<String>,
+        actividadDiaria: NivelActividad?,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val unidad = profile?.weightUnit ?: WeightUnit.KG
@@ -446,6 +469,13 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(14.dp))
 
+        NutritionProfileSection(
+            profile = profile,
+            onSave = onSaveNutrition,
+        )
+
+        Spacer(Modifier.height(14.dp))
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -647,6 +677,502 @@ private fun SettingAction(
         )
         Spacer(Modifier.height(2.dp))
         Text(subtitle, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NutritionProfileSection(
+    profile: ProfileEntity?,
+    onSave: (
+        String?,
+        ObjetivoNutricion?,
+        Int,
+        Int,
+        List<RestriccionNutricion>,
+        List<String>,
+        NivelActividad?,
+    ) -> Unit,
+) {
+    var pais by remember(profile?.pais) { mutableStateOf(profile?.pais) }
+    LaunchedEffect(profile?.pais) {
+        if (pais == null) {
+            pais = paisSugeridoPorRegion(Locale.getDefault().country)
+        }
+    }
+    var objetivo by remember(profile?.objetivoNutricion) { mutableStateOf(profile?.objetivoNutricion) }
+    var ritmo by remember(profile?.ritmoNutricion) { mutableStateOf(profile?.ritmoNutricion ?: 0) }
+    var comidas by remember(profile?.comidasPorDia) { mutableStateOf(profile?.comidasPorDia ?: 3) }
+    var actividad by remember(profile?.actividadDiaria) { mutableStateOf(profile?.actividadDiaria) }
+    var restricciones by remember(profile?.restriccionesNutricion) {
+        mutableStateOf(profile?.restriccionesNutricion?.toSet() ?: emptySet())
+    }
+    var evitados by remember(profile?.alimentosEvitados) {
+        mutableStateOf(profile?.alimentosEvitados.orEmpty())
+    }
+    var nuevoEvitado by remember { mutableStateOf("") }
+    var mostrarPaises by remember { mutableStateOf(false) }
+    var guardado by remember { mutableStateOf(false) }
+
+    val opcionesRitmo = remember(objetivo) { objetivo?.let { ritmoOpciones(it) }.orEmpty() }
+    val ritmoSeleccionado = if (opcionesRitmo.any { it.kcal == ritmo }) {
+        ritmo
+    } else {
+        objetivo?.let { ritmoPorDefecto(it) } ?: 0
+    }
+    val actividadEfectiva = actividad ?: NivelActividad.LIGERO
+    val target = remember(profile, objetivo, ritmoSeleccionado, actividad) {
+        nutritionTargetFor(profile, objetivo, ritmoSeleccionado, actividad)
+    }
+    val etiquetaCampo = 10.sp
+
+    Section("Nutrición") {
+        Text(
+            "País",
+            color = TrenoText,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Se usa para priorizar alimentos y distinguir platos típicos de tu país.",
+            color = TrenoMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        val rowShape = RoundedCornerShape(12.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(rowShape)
+                .background(TrenoSurface2)
+                .border(1.dp, TrenoBorder, rowShape)
+                .clickable { mostrarPaises = true }
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = nombrePais(pais) ?: "Elegir país",
+                color = if (pais != null) TrenoText else TrenoMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.Rounded.ChevronRight, contentDescription = "Elegir país", tint = TrenoMuted)
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "OBJETIVO",
+            color = TrenoMuted,
+            fontSize = etiquetaCampo,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ObjetivoNutricion.entries.forEach { opcion ->
+                NutritionChip(
+                    text = opcion.label,
+                    selected = objetivo == opcion,
+                    onClick = {
+                        objetivo = opcion
+                        ritmo = ritmoPorDefecto(opcion)
+                        guardado = false
+                    },
+                )
+            }
+        }
+        objetivo?.let { opcion ->
+            Spacer(Modifier.height(4.dp))
+            Text(opcion.descripcion, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+        }
+
+        if (objetivo != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "RITMO",
+                color = TrenoMuted,
+                fontSize = etiquetaCampo,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                opcionesRitmo.forEach { opcion ->
+                    val etiqueta = if (opcion.kcal == 0) {
+                        "${opcion.etiqueta} (0 kcal)"
+                    } else {
+                        val signo = if (opcion.kcal > 0) "+" else ""
+                        "${opcion.etiqueta} ($signo${opcion.kcal} kcal)"
+                    }
+                    NutritionChip(
+                        text = etiqueta,
+                        selected = ritmoSeleccionado == opcion.kcal,
+                        onClick = {
+                            ritmo = opcion.kcal
+                            guardado = false
+                        },
+                    )
+                }
+            }
+            opcionesRitmo.firstOrNull { it.kcal == ritmoSeleccionado }?.let { opcion ->
+                Spacer(Modifier.height(4.dp))
+                Text(opcion.descripcion, color = TrenoMuted, fontSize = 11.sp)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Comidas al día", color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Entre 2 y 6", color = TrenoMuted, fontSize = 11.sp)
+            }
+            Stepper(
+                value = comidas,
+                onChange = {
+                    comidas = it.coerceIn(2, 6)
+                    guardado = false
+                },
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "ACTIVIDAD DIARIA",
+            color = TrenoMuted,
+            fontSize = etiquetaCampo,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NivelActividad.entries.forEach { nivel ->
+                NutritionChip(
+                    text = nivel.label,
+                    selected = actividadEfectiva == nivel,
+                    onClick = {
+                        actividad = nivel
+                        guardado = false
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(actividadEfectiva.descripcion, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "RESTRICCIONES Y ALERGIAS",
+            color = TrenoMuted,
+            fontSize = etiquetaCampo,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RestriccionNutricion.entries.forEach { restriccion ->
+                NutritionChip(
+                    text = restriccion.label,
+                    selected = restriccion in restricciones,
+                    accent = Amber,
+                    onClick = {
+                        restricciones = if (restriccion in restricciones) {
+                            restricciones - restriccion
+                        } else {
+                            restricciones + restriccion
+                        }
+                        guardado = false
+                    },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "ALIMENTOS QUE NO TE GUSTAN",
+            color = TrenoMuted,
+            fontSize = etiquetaCampo,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = nuevoEvitado,
+                onValueChange = {
+                    nuevoEvitado = it.take(40)
+                    guardado = false
+                },
+                placeholder = { Text("Ej. cebolla, hígado", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            TextButton(
+                onClick = {
+                    val texto = nuevoEvitado.trim()
+                    if (texto.isNotEmpty() && evitados.none { it.equals(texto, ignoreCase = true) }) {
+                        evitados = evitados + texto
+                        nuevoEvitado = ""
+                        guardado = false
+                    }
+                },
+                enabled = nuevoEvitado.isNotBlank(),
+            ) {
+                Text(
+                    "Añadir",
+                    color = if (nuevoEvitado.isNotBlank()) BrandGreen else TrenoMuted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+        if (evitados.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                evitados.forEach { alimento ->
+                    val chipShape = RoundedCornerShape(999.dp)
+                    Row(
+                        modifier = Modifier
+                            .clip(chipShape)
+                            .background(TrenoSurface2)
+                            .border(1.dp, TrenoBorder, chipShape)
+                            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(alimento, color = TrenoText, fontSize = 11.sp)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Quitar $alimento",
+                            tint = TrenoMuted,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clickable {
+                                    evitados = evitados - alimento
+                                    guardado = false
+                                },
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        if (target != null) {
+            val boxShape = RoundedCornerShape(12.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(boxShape)
+                    .background(BrandGreen.copy(alpha = 0.10f))
+                    .border(1.dp, BrandGreen.copy(alpha = 0.35f), boxShape)
+                    .padding(12.dp),
+            ) {
+                Text(
+                    "OBJETIVO DIARIO ESTIMADO",
+                    color = TrenoMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        formatInteger(target.kcal),
+                        color = TrenoText,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "kcal / día",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Proteína ${target.proteinG} g · Carbohidratos ${target.carbsG} g · " +
+                        "Grasa ${target.fatG} g · Fibra ${target.fiberG} g",
+                    color = TrenoText,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Gasto diario estimado: ${formatInteger(target.tdee)} kcal " +
+                        "(metabolismo basal ${formatInteger(target.bmr)} kcal)",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                )
+                if (target.ajustado && target.nota != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(target.nota, color = Amber, fontSize = 10.sp, lineHeight = 14.sp)
+                }
+            }
+        } else {
+            val faltanDatosCorporales = profile?.pesoKg == null || profile?.alturaCm == null ||
+                profile?.edad == null || profile?.sexo == null
+            Text(
+                if (faltanDatosCorporales) {
+                    "Completa peso, altura, edad y sexo en Datos corporales para calcular tu objetivo diario."
+                } else {
+                    "Elige un objetivo para calcular tu objetivo diario."
+                },
+                color = TrenoMuted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        val saveShape = RoundedCornerShape(14.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(saveShape)
+                .background(BrandGreen)
+                .clickable {
+                    onSave(
+                        pais,
+                        objetivo,
+                        if (objetivo == null) 0 else ritmoSeleccionado,
+                        comidas,
+                        restricciones.toList(),
+                        evitados,
+                        actividad,
+                    )
+                    guardado = true
+                }
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Guardar nutrición",
+                color = Color(0xFF182108),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+            )
+        }
+        if (guardado) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Datos de nutrición guardados.",
+                color = BrandGreen,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+
+    if (mostrarPaises) {
+        AlertDialog(
+            onDismissRequest = { mostrarPaises = false },
+            containerColor = TrenoSurface,
+            title = { Text("País", color = TrenoText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 430.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        "Se usa para priorizar alimentos y distinguir platos típicos de tu país.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PAISES_NUTRICION.forEach { opcion ->
+                        val seleccionado = pais == opcion.codigo
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (seleccionado) BrandGreen.copy(alpha = 0.16f) else Color.Transparent
+                                )
+                                .clickable {
+                                    pais = opcion.codigo
+                                    guardado = false
+                                    mostrarPaises = false
+                                }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                opcion.nombre,
+                                color = if (seleccionado) BrandGreen else TrenoText,
+                                fontSize = 13.sp,
+                                fontWeight = if (seleccionado) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (seleccionado) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "Seleccionado",
+                                    tint = BrandGreen,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mostrarPaises = false }) {
+                    Text("Cerrar", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun NutritionChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    accent: Color = BrandGreen,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.20f) else TrenoSurface2)
+            .border(1.dp, if (selected) accent else TrenoBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (selected) accent else TrenoMuted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 

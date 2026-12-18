@@ -38,7 +38,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         DayPresetEntity::class,
         BodyEntryEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -379,6 +379,27 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v17 → v18: perfil de nutrición (país, objetivo, ritmo, comidas por día,
+         * restricciones, alimentos evitados, actividad diaria y preferencias de avisos).
+         */
+        private val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `pais` TEXT")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `objetivoNutricion` TEXT")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `ritmoNutricion` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `comidasPorDia` INTEGER NOT NULL DEFAULT 3")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `restriccionesNutricion` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `alimentosEvitados` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `actividadDiaria` TEXT")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `recordatorioComidasActivo` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `recordatorioComidaHora` INTEGER NOT NULL DEFAULT 13")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `recordatorioComidaMinuto` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `resumenSemanalNutricion` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `nutricionOnboardingDone` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -390,6 +411,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
+                    MIGRATION_17_18,
                 )
                 .build()
                 .also { instance = it }

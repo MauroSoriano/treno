@@ -10,6 +10,9 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.IntensidadCardio
+import com.treno.app.data.model.NivelActividad
+import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
@@ -57,6 +60,30 @@ data class ProfileEntity(
     val composicionManual: Boolean = false,
     /** Ruta local de la foto de perfil elegida por el usuario (null = inicial con degradado). */
     val fotoPerfil: String? = null,
+    // ---- Nutrición (v18) ----
+    /** País del usuario en ISO-2 (CO, MX, ES…); necesario para buscar alimentos y desambiguar platos. */
+    val pais: String? = null,
+    val objetivoNutricion: ObjetivoNutricion? = null,
+    /** Ajuste diario en kcal: negativo = déficit, positivo = volumen, 0 = mantenimiento. */
+    @ColumnInfo(defaultValue = "0")
+    val ritmoNutricion: Int = 0,
+    @ColumnInfo(defaultValue = "3")
+    val comidasPorDia: Int = 3,
+    @ColumnInfo(defaultValue = "''")
+    val restriccionesNutricion: List<RestriccionNutricion> = emptyList(),
+    @ColumnInfo(defaultValue = "''")
+    val alimentosEvitados: List<String> = emptyList(),
+    val actividadDiaria: NivelActividad? = null,
+    @ColumnInfo(defaultValue = "0")
+    val recordatorioComidasActivo: Boolean = false,
+    @ColumnInfo(defaultValue = "13")
+    val recordatorioComidaHora: Int = 13,
+    @ColumnInfo(defaultValue = "0")
+    val recordatorioComidaMinuto: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val resumenSemanalNutricion: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val nutricionOnboardingDone: Boolean = false,
 )
 
 /**

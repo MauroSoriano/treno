@@ -22,6 +22,9 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
+import com.treno.app.data.model.NivelActividad
+import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
@@ -160,6 +163,36 @@ class TrenoRepository(private val database: TrenoDatabase) {
     suspend fun setProfilePhoto(path: String?) {
         val current = dao.profile() ?: ProfileEntity()
         dao.upsertProfile(current.copy(fotoPerfil = path?.takeIf { it.isNotBlank() }))
+    }
+
+    /** Guarda el perfil de nutrición (país, objetivo, ritmo, comidas, restricciones y actividad). */
+    suspend fun saveNutritionProfile(
+        pais: String?,
+        objetivoNutricion: ObjetivoNutricion?,
+        ritmoNutricion: Int,
+        comidasPorDia: Int,
+        restriccionesNutricion: List<RestriccionNutricion>,
+        alimentosEvitados: List<String>,
+        actividadDiaria: NivelActividad?,
+    ) {
+        val current = dao.profile() ?: ProfileEntity()
+        val paisLimpio = pais?.takeIf { it.isNotBlank() }
+        val evitados = alimentosEvitados
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        dao.upsertProfile(
+            current.copy(
+                pais = paisLimpio,
+                objetivoNutricion = objetivoNutricion,
+                ritmoNutricion = ritmoNutricion,
+                comidasPorDia = comidasPorDia.coerceIn(2, 6),
+                restriccionesNutricion = restriccionesNutricion.distinct(),
+                alimentosEvitados = evitados,
+                actividadDiaria = actividadDiaria,
+                nutricionOnboardingDone = paisLimpio != null && objetivoNutricion != null,
+            )
+        )
     }
 
     /** Activa/desactiva y fija la hora del recordatorio diario (0–23 / 0–59). */

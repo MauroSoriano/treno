@@ -6,6 +6,9 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.IntensidadCardio
+import com.treno.app.data.model.NivelActividad
+import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
@@ -81,4 +84,32 @@ class TrenoConverters {
 
     @TypeConverter
     fun nameToSensacion(value: String): SensacionEntrenamiento = SensacionEntrenamiento.valueOf(value)
+
+    @TypeConverter
+    fun objetivoNutricionToName(value: ObjetivoNutricion): String = value.name
+
+    @TypeConverter
+    fun nameToObjetivoNutricion(value: String): ObjetivoNutricion = ObjetivoNutricion.valueOf(value)
+
+    @TypeConverter
+    fun nivelActividadToName(value: NivelActividad): String = value.name
+
+    @TypeConverter
+    fun nameToNivelActividad(value: String): NivelActividad = NivelActividad.valueOf(value)
+
+    @TypeConverter
+    fun restriccionesToNames(value: List<RestriccionNutricion>): String =
+        value.joinToString(",") { it.name }
+
+    @TypeConverter
+    fun namesToRestricciones(value: String): List<RestriccionNutricion> =
+        if (value.isBlank()) emptyList()
+        else value.split(",").mapNotNull { name -> RestriccionNutricion.entries.firstOrNull { it.name == name } }
+
+    @TypeConverter
+    fun stringListToText(value: List<String>): String = value.joinToString("\u001F")
+
+    @TypeConverter
+    fun textToStringList(value: String): List<String> =
+        if (value.isBlank()) emptyList() else value.split("\u001F").map { it.trim() }.filter { it.isNotEmpty() }
 }

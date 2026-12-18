@@ -18,6 +18,9 @@ import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.IntensidadCardio
+import com.treno.app.data.model.NivelActividad
+import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
@@ -136,7 +139,27 @@ object BackupCodec {
         putNullable("brazoCm", p.brazoCm)
         put("composicionManual", p.composicionManual)
         put("fotoPerfil", p.fotoPerfil ?: JSONObject.NULL)
+        put("pais", p.pais ?: JSONObject.NULL)
+        put("objetivoNutricion", p.objetivoNutricion?.name ?: JSONObject.NULL)
+        put("ritmoNutricion", p.ritmoNutricion)
+        put("comidasPorDia", p.comidasPorDia)
+        put("restriccionesNutricion", JSONArray().apply { p.restriccionesNutricion.forEach { put(it.name) } })
+        put("alimentosEvitados", JSONArray().apply { p.alimentosEvitados.forEach { put(it) } })
+        put("actividadDiaria", p.actividadDiaria?.name ?: JSONObject.NULL)
+        put("recordatorioComidasActivo", p.recordatorioComidasActivo)
+        put("recordatorioComidaHora", p.recordatorioComidaHora)
+        put("recordatorioComidaMinuto", p.recordatorioComidaMinuto)
+        put("resumenSemanalNutricion", p.resumenSemanalNutricion)
+        put("nutricionOnboardingDone", p.nutricionOnboardingDone)
     }
+
+    private fun JSONObject.stringList(key: String): List<String> {
+        val arr = optJSONArray(key) ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
+    }
+
+    private fun JSONArray.enumNames(): List<String> =
+        (0 until length()).mapNotNull { i -> optString(i).takeIf { it.isNotBlank() } }
 
     private fun encodeExercise(e: ExerciseEntity) = JSONObject().apply {
         put("id", e.id)
@@ -336,6 +359,19 @@ object BackupCodec {
         brazoCm = o.nullableDouble("brazoCm"),
         composicionManual = o.optBoolean("composicionManual", false),
         fotoPerfil = if (o.isNull("fotoPerfil")) null else o.optString("fotoPerfil", "").ifBlank { null },
+        pais = if (o.isNull("pais")) null else o.optString("pais", "").ifBlank { null },
+        objetivoNutricion = o.enumOrNull<ObjetivoNutricion>("objetivoNutricion"),
+        ritmoNutricion = o.optInt("ritmoNutricion", 0),
+        comidasPorDia = o.optInt("comidasPorDia", 3).coerceIn(2, 6),
+        restriccionesNutricion = o.optJSONArray("restriccionesNutricion")?.enumNames().orEmpty()
+            .mapNotNull { name -> RestriccionNutricion.entries.firstOrNull { it.name == name } },
+        alimentosEvitados = o.stringList("alimentosEvitados"),
+        actividadDiaria = o.enumOrNull<NivelActividad>("actividadDiaria"),
+        recordatorioComidasActivo = o.optBoolean("recordatorioComidasActivo", false),
+        recordatorioComidaHora = o.optInt("recordatorioComidaHora", 13).coerceIn(0, 23),
+        recordatorioComidaMinuto = o.optInt("recordatorioComidaMinuto", 0).coerceIn(0, 59),
+        resumenSemanalNutricion = o.optBoolean("resumenSemanalNutricion", false),
+        nutricionOnboardingDone = o.optBoolean("nutricionOnboardingDone", false),
     )
 
     private fun decodeExercise(o: JSONObject): ExerciseEntity {

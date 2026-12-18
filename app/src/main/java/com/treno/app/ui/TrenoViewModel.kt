@@ -22,6 +22,9 @@ import com.treno.app.data.entity.StandardPlanDayEntity
 import com.treno.app.data.entity.StandardPlanEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.model.ExerciseDraft
+import com.treno.app.data.model.NivelActividad
+import com.treno.app.data.model.ObjetivoNutricion
+import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.WeightUnit
@@ -244,6 +247,26 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
     fun setWeightUnit(unit: WeightUnit) = viewModelScope.launch { repository.setWeightUnit(unit) }
 
     fun updateProfilePhoto(path: String?) = viewModelScope.launch { repository.setProfilePhoto(path) }
+
+    fun saveNutritionProfile(
+        pais: String?,
+        objetivoNutricion: ObjetivoNutricion?,
+        ritmoNutricion: Int,
+        comidasPorDia: Int,
+        restriccionesNutricion: List<RestriccionNutricion>,
+        alimentosEvitados: List<String>,
+        actividadDiaria: NivelActividad?,
+    ) = viewModelScope.launch {
+        repository.saveNutritionProfile(
+            pais = pais,
+            objetivoNutricion = objetivoNutricion,
+            ritmoNutricion = ritmoNutricion,
+            comidasPorDia = comidasPorDia,
+            restriccionesNutricion = restriccionesNutricion,
+            alimentosEvitados = alimentosEvitados,
+            actividadDiaria = actividadDiaria,
+        )
+    }
 
     fun setWeeklyGoal(goal: Int) = viewModelScope.launch { repository.setWeeklyGoal(goal) }
 

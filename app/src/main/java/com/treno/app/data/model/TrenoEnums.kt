@@ -64,6 +64,32 @@ enum class IntensidadCardio(val label: String) {
     INTENSA("Intensa"),
 }
 
+/** Objetivo nutricional elegido por el usuario en su perfil. */
+enum class ObjetivoNutricion(val label: String, val descripcion: String) {
+    DEFICIT("Déficit", "Perder grasa comiendo algo menos de lo que gastas."),
+    MANTENIMIENTO("Mantenimiento", "Mantener tu peso actual."),
+    VOLUMEN("Volumen", "Ganar músculo comiendo algo más de lo que gastas."),
+}
+
+/** Nivel de actividad diaria fuera de los entrenamientos (multiplicador del metabolismo basal). */
+enum class NivelActividad(val label: String, val descripcion: String, val factor: Double) {
+    SEDENTARIO("Sedentario", "Poco movimiento fuera de entrenar", 1.2),
+    LIGERO("Ligero", "Camino o actividad suave varios días", 1.375),
+    MODERADO("Moderado", "Actividad regular o trabajo en movimiento", 1.55),
+    ALTO("Alto", "Trabajo físico o mucho movimiento diario", 1.725),
+}
+
+/** Restricciones y alergias alimentarias que se aplican a recomendaciones y planes. */
+enum class RestriccionNutricion(val label: String) {
+    VEGETARIANO("Vegetariano"),
+    VEGANO("Vegano"),
+    SIN_GLUTEN("Sin gluten"),
+    SIN_LACTOSA("Sin lactosa"),
+    ALERGIA_FRUTOS_SECOS("Alergia a frutos secos"),
+    ALERGIA_MARISCO("Alergia a marisco"),
+    ALERGIA_HUEVO("Alergia al huevo"),
+}
+
 /**
  * Cómo se sintió el usuario al terminar una sesión (opcional). Se guarda con la sesión
  * y se usa para dar recomendaciones ajustadas en Progreso.
