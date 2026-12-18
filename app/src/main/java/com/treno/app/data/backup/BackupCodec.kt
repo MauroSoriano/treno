@@ -17,6 +17,7 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
@@ -239,6 +240,8 @@ object BackupCodec {
         put("calentamiento", s.calentamiento)
         put("rir", s.rir ?: JSONObject.NULL)
         put("notas", s.notas)
+        put("intensidad", s.intensidad?.name ?: JSONObject.NULL)
+        put("duracionSegundos", s.duracionSegundos ?: JSONObject.NULL)
     }
 
     private fun JSONObject.putNullable(key: String, value: Double?) {
@@ -450,6 +453,8 @@ object BackupCodec {
         calentamiento = o.optBoolean("calentamiento", false),
         rir = o.nullableInt("rir"),
         notas = o.optString("notas", ""),
+        intensidad = o.enumOrNull<IntensidadCardio>("intensidad"),
+        duracionSegundos = o.nullableInt("duracionSegundos"),
     )
 
     // ---------- CSV (historial legible) ----------

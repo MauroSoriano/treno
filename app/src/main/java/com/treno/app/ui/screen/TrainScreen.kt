@@ -88,11 +88,18 @@ import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.TypeExerciseEntity
 import com.treno.app.data.library.filterExercises
 import com.treno.app.data.library.normalizeSearch
+import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.displayLabel
 import com.treno.app.data.reminder.ReminderScheduler
+import com.treno.app.data.session.SetInput
+import com.treno.app.data.session.duracionSegundosEfectivos
+import com.treno.app.data.session.esCardio
+import com.treno.app.data.session.esResistenciaPorTiempo
 import com.treno.app.data.session.exercisesWithSets
+import com.treno.app.data.session.formatCronometro
+import com.treno.app.data.session.formatDuracion
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatRest
 import com.treno.app.data.session.formatVolume
@@ -101,6 +108,7 @@ import com.treno.app.data.session.isTimeBased
 import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.planSessionExercises
 import com.treno.app.data.session.restRemainingSeconds
+import com.treno.app.data.session.resumenTimeBased
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.data.session.weightInputValue
 import com.treno.app.data.voice.VOICE_HELP_IDLE
@@ -110,8 +118,10 @@ import com.treno.app.data.voice.parseVoiceCommands
 import com.treno.app.ui.components.ExerciseThumb
 import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
+import com.treno.app.ui.components.IntensitySelector
 import com.treno.app.ui.components.SessionDetailDialog
 import com.treno.app.ui.components.WeightUnitToggle
+import com.treno.app.ui.components.intensidadColor
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
@@ -131,6 +141,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -160,8 +171,8 @@ fun TrainScreen(
     onSetRest: (Long, Int) -> Unit,
     onExtendRest: (Long) -> Unit,
     onSkipRest: (Long) -> Unit,
-    onRegisterSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit,
-    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit,
+    onRegisterSet: (Long, SetInput) -> Unit,
+    onUpdateSet: (Long, SetInput) -> Unit,
     onDeleteSet: (Long) -> Unit,
     onMoveSet: (Long, Int) -> Unit,
     onFinishSession: (Long, String) -> Unit,
@@ -228,7 +239,7 @@ private fun TrainIdleContent(
     weightUnit: WeightUnit,
     onRequestStart: (List<WorkoutType>, Long?) -> Unit,
     onStartByVoice: (List<WorkoutType>, Long?) -> Unit,
-    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit,
+    onUpdateSet: (Long, SetInput) -> Unit,
     onDeleteSet: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -238,6 +249,7 @@ private fun TrainIdleContent(
     var detalle by remember { mutableStateOf<SessionEntity?>(null) }
     var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
     var editarSerieTimeBased by remember { mutableStateOf(false) }
+    var editarSerieEsCardio by remember { mutableStateOf(false) }
     val ejerciciosPorSesion = remember(allSessionExercises) { allSessionExercises.groupBy { it.sessionId } }
     val tiposHoy = todayTypes.filter { it != WorkoutType.DESCANSO }
     val esDescanso = WorkoutType.DESCANSO in todayTypes
@@ -387,8 +399,9 @@ private fun TrainIdleContent(
             sets = setsPorSesion[session.id].orEmpty(),
             unit = weightUnit,
             onDismiss = { detalle = null },
-            onEditSet = { set, timeBased ->
+            onEditSet = { set, timeBased, esCardio ->
                 editarSerieTimeBased = timeBased
+                editarSerieEsCardio = esCardio
                 editarSerie = set
             },
             onDeleteSession = {
@@ -402,9 +415,10 @@ private fun TrainIdleContent(
         EditSetDialog(
             set = set,
             timeBased = editarSerieTimeBased,
+            esCardio = editarSerieEsCardio,
             unit = weightUnit,
-            onSave = { pesoKg, unidad, reps, calentamiento ->
-                onUpdateSet(set.id, pesoKg, unidad, reps, calentamiento)
+            onSave = { input ->
+                onUpdateSet(set.id, input)
                 editarSerie = null
             },
             onDelete = {
@@ -732,8 +746,8 @@ private fun LiveSessionContent(
     onSetRest: (Long, Int) -> Unit,
     onExtendRest: (Long) -> Unit,
     onSkipRest: (Long) -> Unit,
-    onRegisterSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit,
-    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit,
+    onRegisterSet: (Long, SetInput) -> Unit,
+    onUpdateSet: (Long, SetInput) -> Unit,
     onDeleteSet: (Long) -> Unit,
     onMoveSet: (Long, Int) -> Unit,
     onFinishSession: (Long, String) -> Unit,
@@ -793,7 +807,8 @@ private fun LiveSessionContent(
                 if (borradoresPeso[ex.id].isNullOrBlank() && ultima.pesoKg != null) {
                     borradoresPeso[ex.id] = weightInputValue(ultima.pesoKg, weightUnit)
                 }
-                if (borradoresReps[ex.id].isNullOrBlank() && ultima.reps != null) {
+                val esCardioTiempo = ex.isTimeBased() && ex.esCardio()
+                if (borradoresReps[ex.id].isNullOrBlank() && ultima.reps != null && !esCardioTiempo) {
                     borradoresReps[ex.id] = ultima.reps.toString()
                 }
             }
@@ -883,7 +898,16 @@ private fun LiveSessionContent(
                                 mensajes += "No entiendo el peso. Di por ejemplo «peso 60»."
                             else -> {
                                 ejercicioActivoId = activo.id
-                                onRegisterSet(activo.id, pesoKg, weightUnit, reps, false)
+                                onRegisterSet(
+                                    activo.id,
+                                    SetInput(
+                                        pesoKg = pesoKg,
+                                        unidad = weightUnit,
+                                        reps = reps,
+                                        intensidad = null,
+                                        duracionSegundos = if (timeBased) reps * 60 else null,
+                                    ),
+                                )
                                 val resumen = if (timeBased) {
                                     "$reps min"
                                 } else {
@@ -1071,8 +1095,13 @@ private fun LiveSessionContent(
                     onOpenRest = { restExercise = sessionExercise },
                     onExtendRest = { onExtendRest(sessionExercise.id) },
                     onSkipRest = { onSkipRest(sessionExercise.id) },
-                    onRegisterSet = { peso, unit, reps ->
-                        onRegisterSet(sessionExercise.id, peso, unit, reps, false)
+                    onRegisterSet = { input ->
+                        onRegisterSet(sessionExercise.id, input)
+                        // En cardio, tras registrar un tramo se limpia el tiempo para escribir
+                        // el siguiente con otra intensidad sin borrar a mano.
+                        if (sessionExercise.isTimeBased() && sessionExercise.esCardio()) {
+                            borradoresReps[sessionExercise.id] = ""
+                        }
                     },
                     onEditSet = { editingSet = it },
                     onRemove = { removeExercise = sessionExercise },
@@ -1199,16 +1228,14 @@ private fun LiveSessionContent(
     }
 
     editingSet?.let { set ->
-        val timeBased = sessionExercises
-            .firstOrNull { it.orden == set.orden }
-            ?.isTimeBased()
-            ?: false
+        val ejercicioEdicion = sessionExercises.firstOrNull { it.orden == set.orden }
         EditSetDialog(
             set = set,
-            timeBased = timeBased,
+            timeBased = ejercicioEdicion?.isTimeBased() ?: false,
+            esCardio = ejercicioEdicion?.esCardio() ?: false,
             unit = weightUnit,
-            onSave = { pesoKg, unidad, reps, calentamiento ->
-                onUpdateSet(set.id, pesoKg, unidad, reps, calentamiento)
+            onSave = { input ->
+                onUpdateSet(set.id, input)
                 editingSet = null
             },
             onDelete = {
@@ -1437,16 +1464,29 @@ private fun SessionExerciseCard(
     onOpenRest: () -> Unit,
     onExtendRest: () -> Unit,
     onSkipRest: () -> Unit,
-    onRegisterSet: (Double?, WeightUnit, Int?) -> Unit,
+    onRegisterSet: (SetInput) -> Unit,
     onEditSet: (SetEntryEntity) -> Unit,
     onRemove: () -> Unit,
 ) {
     val timeBased = sessionExercise.isTimeBased()
+    val esCardio = timeBased && sessionExercise.esCardio()
+    val esResistencia = sessionExercise.esResistenciaPorTiempo()
     val shape = RoundedCornerShape(18.dp)
     val focus = LocalFocusManager.current
     // Unidad en la que se escribe el peso de esta serie: por defecto la de la cuenta,
     // pero se puede cambiar a la otra solo para este registro (se guarda en kg canónicos).
     var unidadPeso by remember(sessionExercise.id) { mutableStateOf(unit) }
+    // Intensidad del siguiente tramo de cardio (se guarda en cada serie registrada).
+    var intensidad by remember(sessionExercise.id) { mutableStateOf(IntensidadCardio.MODERADA) }
+    // Cronómetro opcional para ejercicios de resistencia/movilidad por tiempo (planchas…).
+    var modoCrono by remember(sessionExercise.id) { mutableStateOf(false) }
+    var cronoInicioMs by remember(sessionExercise.id) { mutableStateOf<Long?>(null) }
+    var cronoAcumuladoMs by remember(sessionExercise.id) { mutableStateOf(0L) }
+    val cronoCorriendo = cronoInicioMs != null
+    val cronoTranscurridoMs = cronoAcumuladoMs +
+        (cronoInicioMs?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L)
+    val cronoSegundos = (cronoTranscurridoMs / 1000L).toInt()
+    val cronoActivo = esResistencia && modoCrono
 
     val pesoKg = when {
         timeBased -> null
@@ -1455,7 +1495,11 @@ private fun SessionExerciseCard(
     }
     val pesoInvalido = !timeBased && peso.isNotBlank() && pesoKg == null
     val repsInt = reps.trim().toIntOrNull()?.takeIf { it > 0 }
-    val puedeRegistrar = repsInt != null && !pesoInvalido
+    val puedeRegistrar = if (cronoActivo) {
+        cronoTranscurridoMs >= 500L
+    } else {
+        repsInt != null && !pesoInvalido
+    }
     val volumen = remember(sets) { sessionVolumeKg(sets) }
 
     Surface(
@@ -1522,7 +1566,9 @@ private fun SessionExerciseCard(
                     if (sets.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
                         val texto = if (timeBased) {
-                            if (sets.size == 1) "1 serie" else "${sets.size} series"
+                            val base = if (sets.size == 1) "1 serie" else "${sets.size} series"
+                            val total = sets.sumOf { it.duracionSegundosEfectivos() }
+                            if (total > 0) "$base · ${formatDuracion(total)}" else base
                         } else {
                             val base = if (sets.size == 1) "1 serie" else "${sets.size} series"
                             if (volumen > 0.0) {
@@ -1622,91 +1668,310 @@ private fun SessionExerciseCard(
 
             Spacer(Modifier.height(10.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val fieldTextStyle = LocalTextStyle.current.copy(
-                    color = TrenoText,
-                    fontSize = 15.sp,
+            if (esCardio) {
+                Text(
+                    "INTENSIDAD DEL TRAMO",
+                    color = TrenoMuted,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
                 )
-                if (!timeBased) {
-                    OutlinedTextField(
-                        value = peso,
-                        onValueChange = onPesoChange,
-                        placeholder = { Text("0", fontSize = 14.sp) },
-                        singleLine = true,
-                        isError = pesoInvalido,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        textStyle = fieldTextStyle,
-                        modifier = Modifier.weight(1f),
-                    )
-                    WeightUnitToggle(
-                        selected = unidadPeso,
-                        onSelect = { nueva ->
-                            if (nueva != unidadPeso) {
-                                val kg = parseWeightInput(peso, unidadPeso)
-                                if (kg != null) onPesoChange(weightInputValue(kg, nueva))
-                                unidadPeso = nueva
-                            }
-                        },
-                    )
-                }
-                OutlinedTextField(
-                    value = reps,
-                    onValueChange = { valor -> onRepsChange(valor.filter(Char::isDigit).take(4)) },
-                    placeholder = { Text(if (timeBased) "0" else "10", fontSize = 14.sp) },
-                    suffix = {
-                        Text(if (timeBased) "min" else "reps", color = TrenoMuted, fontSize = 11.sp)
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = fieldTextStyle,
-                    modifier = Modifier.weight(if (timeBased) 1f else 0.85f),
+                Spacer(Modifier.height(5.dp))
+                IntensitySelector(
+                    selected = intensidad,
+                    onSelect = { intensidad = it },
                 )
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(if (puedeRegistrar) BrandGreen else TrenoSurface3)
-                        .clickable(enabled = puedeRegistrar) {
-                            onRegisterSet(
-                                if (timeBased) null else parseWeightInput(peso, unidadPeso),
-                                unidadPeso,
-                                repsInt,
-                            )
-                            focus.clearFocus()
-                        },
-                    contentAlignment = Alignment.Center,
+                Spacer(Modifier.height(9.dp))
+            }
+
+            if (esResistencia) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = "Registrar serie de ${sessionExercise.nombre}",
-                        tint = if (puedeRegistrar) Color(0xFF182108) else TrenoMuted,
-                        modifier = Modifier.size(22.dp),
+                    Text(
+                        "REGISTRO",
+                        color = TrenoMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.sp,
                     )
+                    listOf(false to "Minutos", true to "Cronómetro").forEach { (crono, label) ->
+                        val activo = modoCrono == crono
+                        val chipShape = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(chipShape)
+                                .background(if (activo) BrandGreen.copy(alpha = 0.18f) else TrenoSurface2)
+                                .border(1.dp, if (activo) BrandGreen else TrenoBorder, chipShape)
+                                .clickable {
+                                    if (modoCrono != crono) {
+                                        cronoInicioMs = null
+                                        cronoAcumuladoMs = 0L
+                                        modoCrono = crono
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                label,
+                                color = if (activo) BrandGreen else TrenoMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            val fieldTextStyle = LocalTextStyle.current.copy(
+                color = TrenoText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            if (cronoActivo) {
+                val panelShape = RoundedCornerShape(14.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(panelShape)
+                        .background(TrenoSurface2)
+                        .border(1.dp, TrenoBorder, panelShape)
+                        .padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            formatCronometro(cronoSegundos),
+                            color = TrenoText,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        cronoCorriendo -> BrandGreen
+                                        cronoSegundos > 0 -> Amber
+                                        else -> TrenoMuted
+                                    }
+                                ),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            when {
+                                cronoCorriendo -> "EN MARCHA"
+                                cronoSegundos > 0 -> "EN PAUSA"
+                                else -> "LISTO"
+                            },
+                            color = if (cronoCorriendo) BrandGreen else TrenoMuted,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val btnShape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(btnShape)
+                                .background(if (cronoCorriendo) TrenoSurface3 else BrandGreen)
+                                .clickable {
+                                    if (cronoCorriendo) {
+                                        val ahora = System.currentTimeMillis()
+                                        cronoAcumuladoMs += (ahora - (cronoInicioMs ?: ahora)).coerceAtLeast(0L)
+                                        cronoInicioMs = null
+                                    } else {
+                                        cronoInicioMs = System.currentTimeMillis()
+                                    }
+                                }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = when {
+                                    cronoCorriendo -> "Pausar"
+                                    cronoSegundos > 0 -> "Reanudar"
+                                    else -> "Iniciar"
+                                },
+                                color = if (cronoCorriendo) TrenoText else Color(0xFF182108),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(btnShape)
+                                .background(if (puedeRegistrar) Good.copy(alpha = 0.22f) else TrenoSurface3)
+                                .border(1.dp, if (puedeRegistrar) Good else TrenoBorder, btnShape)
+                                .clickable(enabled = puedeRegistrar) {
+                                    val ahora = System.currentTimeMillis()
+                                    val totalMs = cronoAcumuladoMs +
+                                        (cronoInicioMs?.let { (ahora - it).coerceAtLeast(0L) } ?: 0L)
+                                    val segundos = ceil(totalMs / 1000.0).toInt().coerceAtLeast(1)
+                                    onRegisterSet(
+                                        SetInput(
+                                            pesoKg = null,
+                                            unidad = unit,
+                                            reps = ceil(segundos / 60.0).toInt().coerceAtLeast(1),
+                                            intensidad = null,
+                                            duracionSegundos = segundos,
+                                        )
+                                    )
+                                    cronoInicioMs = null
+                                    cronoAcumuladoMs = 0L
+                                }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Detener",
+                                color = if (puedeRegistrar) Good else TrenoMuted,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                    if (!cronoCorriendo && cronoSegundos > 0) {
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = {
+                                cronoInicioMs = null
+                                cronoAcumuladoMs = 0L
+                            },
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Text("Reiniciar cronómetro", color = TrenoMuted, fontSize = 11.sp)
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!timeBased) {
+                        OutlinedTextField(
+                            value = peso,
+                            onValueChange = onPesoChange,
+                            placeholder = { Text("0", fontSize = 14.sp) },
+                            singleLine = true,
+                            isError = pesoInvalido,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = fieldTextStyle,
+                            modifier = Modifier.weight(1f),
+                        )
+                        WeightUnitToggle(
+                            selected = unidadPeso,
+                            onSelect = { nueva ->
+                                if (nueva != unidadPeso) {
+                                    val kg = parseWeightInput(peso, unidadPeso)
+                                    if (kg != null) onPesoChange(weightInputValue(kg, nueva))
+                                    unidadPeso = nueva
+                                }
+                            },
+                        )
+                    }
+                    OutlinedTextField(
+                        value = reps,
+                        onValueChange = { valor -> onRepsChange(valor.filter(Char::isDigit).take(4)) },
+                        placeholder = { Text(if (timeBased) "0" else "10", fontSize = 14.sp) },
+                        suffix = {
+                            Text(if (timeBased) "min" else "reps", color = TrenoMuted, fontSize = 11.sp)
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        textStyle = fieldTextStyle,
+                        modifier = Modifier.weight(if (timeBased) 1f else 0.85f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(if (puedeRegistrar) BrandGreen else TrenoSurface3)
+                            .clickable(enabled = puedeRegistrar) {
+                                onRegisterSet(
+                                    SetInput(
+                                        pesoKg = if (timeBased) null else parseWeightInput(peso, unidadPeso),
+                                        unidad = unidadPeso,
+                                        reps = repsInt,
+                                        intensidad = if (esCardio) intensidad else null,
+                                        duracionSegundos = if (timeBased) repsInt?.times(60) else null,
+                                    )
+                                )
+                                focus.clearFocus()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = "Registrar serie de ${sessionExercise.nombre}",
+                            tint = if (puedeRegistrar) Color(0xFF182108) else TrenoMuted,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
 
-            if (pesoInvalido) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Escribe un peso válido, por ejemplo 60 o 60,5.",
-                    color = Danger,
-                    fontSize = 11.sp,
-                )
-            } else if (sets.isEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (timeBased) {
-                        "Escribe los minutos y toca ✓ para registrar la serie."
-                    } else {
-                        "Escribe peso y reps y toca ✓ para registrar la serie."
-                    },
-                    color = TrenoMuted,
-                    fontSize = 11.sp,
-                )
+            when {
+                pesoInvalido -> {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Escribe un peso válido, por ejemplo 60 o 60,5.",
+                        color = Danger,
+                        fontSize = 11.sp,
+                    )
+                }
+                cronoActivo -> {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Pulsa Iniciar; al pulsar Detener se registra la serie con ese tiempo.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                esCardio -> {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Escribe los minutos, elige la intensidad y toca ✓ para registrar el tramo. Puedes añadir otro tiempo con otra intensidad.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                esResistencia && sets.isEmpty() -> {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Escribe los minutos y toca ✓, o cambia a Cronómetro para medir el tiempo.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                timeBased && sets.isEmpty() -> {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Escribe los minutos y toca ✓ para registrar la serie.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                !timeBased && sets.isEmpty() -> {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Escribe peso y reps y toca ✓ para registrar la serie.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                    )
+                }
             }
         }
     }
@@ -1826,7 +2091,7 @@ private fun SessionSetRow(
         Spacer(Modifier.width(10.dp))
         if (timeBased) {
             Text(
-                "${set.reps ?: 0} min",
+                set.resumenTimeBased(),
                 color = TrenoText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

@@ -51,6 +51,7 @@ import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.formatWeight
 import com.treno.app.data.session.isTimeBased
+import com.treno.app.data.session.resumenTimeBased
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
@@ -71,6 +72,7 @@ private data class DetailExercise(
     val equipo: String?,
     val sets: List<SetEntryEntity>,
     val timeBased: Boolean,
+    val esCardio: Boolean,
 )
 
 /**
@@ -87,7 +89,7 @@ fun SessionDetailDialog(
     sets: List<SetEntryEntity>,
     unit: WeightUnit,
     onDismiss: () -> Unit,
-    onEditSet: ((SetEntryEntity, Boolean) -> Unit)? = null,
+    onEditSet: ((SetEntryEntity, Boolean, Boolean) -> Unit)? = null,
     onDeleteSession: (() -> Unit)? = null,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -106,6 +108,7 @@ fun SessionDetailDialog(
                     equipo = ex.equipo.label,
                     sets = setsPorOrden[ex.orden].orEmpty().sortedBy { it.numeroSerie },
                     timeBased = ex.tipoRegistro == TipoRegistro.TIEMPO,
+                    esCardio = ex.tipo == WorkoutType.CARDIO,
                 )
             }
         } else {
@@ -121,6 +124,7 @@ fun SessionDetailDialog(
                         equipo = primera.equipo.label,
                         sets = lista.sortedBy { it.numeroSerie },
                         timeBased = tipo.isTimeBased(),
+                        esCardio = tipo == WorkoutType.CARDIO,
                     )
                 }
         }
@@ -287,7 +291,7 @@ private fun DetailStat(label: String, value: String, modifier: Modifier = Modifi
 private fun DetailExerciseBlock(
     ejercicio: DetailExercise,
     unit: WeightUnit,
-    onEditSet: ((SetEntryEntity, Boolean) -> Unit)? = null,
+    onEditSet: ((SetEntryEntity, Boolean, Boolean) -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(14.dp)
     Column(
@@ -342,7 +346,7 @@ private fun DetailExerciseBlock(
                             .background(TrenoSurface3.copy(alpha = 0.6f))
                             .then(
                                 if (onEditSet != null) {
-                                    Modifier.clickable { onEditSet(set, ejercicio.timeBased) }
+                                    Modifier.clickable { onEditSet(set, ejercicio.timeBased, ejercicio.esCardio) }
                                 } else {
                                     Modifier
                                 }
@@ -367,7 +371,7 @@ private fun DetailExerciseBlock(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (ejercicio.timeBased) {
-                                "${set.reps ?: 0} min"
+                                set.resumenTimeBased()
                             } else {
                                 val peso = set.pesoKg?.let { "${formatWeight(it, unit)} ${unit.label}" } ?: "Peso corporal"
                                 "$peso × ${set.reps ?: 0} reps"

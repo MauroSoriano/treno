@@ -103,12 +103,15 @@ import com.treno.app.data.progress.weekVolumeKg
 import com.treno.app.data.progress.weeklyActivitySeries
 import com.treno.app.data.progress.weeklyRecommendations
 import com.treno.app.data.progress.weeklySummaryFor
+import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.formatWeight
 import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.sessionVolumeKg
 import com.treno.app.data.session.weightInputValue
+import com.treno.app.data.session.formatDuracion
+import com.treno.app.data.session.resumenTimeBased
 import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
 import com.treno.app.ui.components.SessionDetailDialog
@@ -141,7 +144,7 @@ fun ProgressScreen(
     weightUnit: WeightUnit,
     profile: ProfileEntity? = null,
     bodyEntries: List<BodyEntryEntity> = emptyList(),
-    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onUpdateSet: (Long, SetInput) -> Unit = { _, _ -> },
     onDeleteSet: (Long) -> Unit = {},
     onDeleteSession: (Long) -> Unit = {},
     onUpdateBodyEntry: (Long, Double?, Double?, Double?, Double?, Double?, Double?, Double?, Double?) -> Unit =
@@ -175,6 +178,7 @@ fun ProgressScreen(
     var detalleRecord by remember { mutableStateOf<ExerciseRecord?>(null) }
     var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
     var editarSerieTimeBased by remember { mutableStateOf(false) }
+    var editarSerieEsCardio by remember { mutableStateOf(false) }
     var mostrarTodosRecords by remember { mutableStateOf(false) }
     val recordsVisibles = if (mostrarTodosRecords) records else records.take(RECORDS_VISIBLES_POR_DEFECTO)
     val semanaSeleccionadaActual = semanas.getOrNull(
@@ -454,8 +458,9 @@ fun ProgressScreen(
             sets = setsPorSesion[session.id].orEmpty(),
             unit = weightUnit,
             onDismiss = { detalleSesion = null },
-            onEditSet = { set, timeBased ->
+            onEditSet = { set, timeBased, esCardio ->
                 editarSerieTimeBased = timeBased
+                editarSerieEsCardio = esCardio
                 editarSerie = set
             },
             onDeleteSession = {
@@ -469,9 +474,10 @@ fun ProgressScreen(
         EditSetDialog(
             set = set,
             timeBased = editarSerieTimeBased,
+            esCardio = editarSerieEsCardio,
             unit = weightUnit,
-            onSave = { pesoKg, unidad, reps, calentamiento ->
-                onUpdateSet(set.id, pesoKg, unidad, reps, calentamiento)
+            onSave = { input ->
+                onUpdateSet(set.id, input)
                 editarSerie = null
             },
             onDelete = {
@@ -1051,9 +1057,10 @@ private fun ExerciseRecordCard(
                 val prLabel: String
                 val prValue: String
                 when {
-                    record.timeBased && record.bestMinutes != null -> {
+                    record.timeBased && (record.bestSeconds != null || record.bestMinutes != null) -> {
                         prLabel = "MEJOR DURACIÓN"
-                        prValue = "${record.bestMinutes} min"
+                        prValue = record.bestSeconds?.let { formatDuracion(it) }
+                            ?: "${record.bestMinutes} min"
                     }
                     record.bestWeightSet?.pesoKg != null -> {
                         prLabel = "MEJOR SERIE"
@@ -1272,7 +1279,8 @@ private fun ExerciseHistoryDialog(
                     RecordStat(
                         label = "RÉCORD",
                         value = when {
-                            record.timeBased && record.bestMinutes != null -> "${record.bestMinutes} min"
+                            record.timeBased && (record.bestSeconds != null || record.bestMinutes != null) ->
+                                record.bestSeconds?.let { formatDuracion(it) } ?: "${record.bestMinutes} min"
                             record.bestWeightSet?.pesoKg != null ->
                                 "${formatWeight(record.bestWeightSet.pesoKg, weightUnit)} ${weightUnit.label} × ${record.bestWeightSet.reps ?: 0}"
                             record.bestRepsSet != null -> "${record.bestRepsSet.reps ?: 0} reps"
@@ -1344,7 +1352,7 @@ private fun ExerciseHistoryDialog(
                                         Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = if (record.timeBased) {
-                                                "${set.reps ?: 0} min"
+                                                set.resumenTimeBased()
                                             } else {
                                                 val peso = set.pesoKg?.let { "${formatWeight(it, weightUnit)} ${weightUnit.label}" }
                                                     ?: "Peso corporal"

@@ -55,6 +55,16 @@ enum class TipoRegistro(val label: String, val ayuda: String) {
 }
 
 /**
+ * Intensidad percibida de una serie de cardio por tiempo (cinta, elíptica, bici…).
+ * Permite registrar varios tramos con distinta intensidad en el mismo ejercicio.
+ */
+enum class IntensidadCardio(val label: String) {
+    SUAVE("Suave"),
+    MODERADA("Moderada"),
+    INTENSA("Intensa"),
+}
+
+/**
  * Tipo de registro por defecto según el tipo de entrenamiento y el nombre del ejercicio.
  * Cardio y movilidad van por tiempo; los isométricos de core (planchas) también.
  * Se usa en el seed, las migraciones y como respaldo de backups antiguos.

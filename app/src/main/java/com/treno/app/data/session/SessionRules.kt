@@ -4,6 +4,7 @@ import com.treno.app.data.entity.ExerciseEntity
 import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.entity.TypeExerciseEntity
+import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
@@ -62,6 +63,66 @@ fun WorkoutType.isTimeBased(): Boolean =
 fun ExerciseEntity.isTimeBased(): Boolean = tipoRegistro == TipoRegistro.TIEMPO
 
 fun SessionExerciseEntity.isTimeBased(): Boolean = tipoRegistro == TipoRegistro.TIEMPO
+
+/** Cardio por tiempo: admite intensidad (suave / moderada / intensa) en cada tramo. */
+fun ExerciseEntity.esCardio(): Boolean = tipo == WorkoutType.CARDIO
+
+fun SessionExerciseEntity.esCardio(): Boolean = tipo == WorkoutType.CARDIO
+
+/** Resistencia por tiempo (planchas, isométricos, movilidad…): admite cronómetro o minutos. */
+fun SessionExerciseEntity.esResistenciaPorTiempo(): Boolean =
+    isTimeBased() && tipo != WorkoutType.CARDIO
+
+/**
+ * Valores con los que se registra o edita una serie, vengan de los campos, del cronómetro
+ * o de la voz. En series de tiempo [duracionSegundos] manda sobre [reps] (minutos legado).
+ */
+data class SetInput(
+    val pesoKg: Double?,
+    val unidad: WeightUnit = WeightUnit.KG,
+    val reps: Int?,
+    val calentamiento: Boolean = false,
+    val intensidad: IntensidadCardio? = null,
+    val duracionSegundos: Int? = null,
+)
+
+/** Segundos reales de una serie por tiempo (duración exacta o los minutos legados × 60). */
+fun SetEntryEntity.duracionSegundosEfectivos(): Int =
+    duracionSegundos ?: ((reps ?: 0) * 60)
+
+/** Cronómetro en marcha: "mm:ss" o "h:mm:ss". */
+fun formatCronometro(segundos: Int): String {
+    val s = segundos.coerceAtLeast(0)
+    val horas = s / 3600
+    val minutos = (s % 3600) / 60
+    val seg = s % 60
+    return if (horas > 0) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", horas, minutos, seg)
+    } else {
+        String.format(Locale.ROOT, "%02d:%02d", minutos, seg)
+    }
+}
+
+/** Duración legible: "20 min", "1:35 min", "45 s", "1:02:10". */
+fun formatDuracion(segundos: Int): String {
+    val s = segundos.coerceAtLeast(0)
+    val horas = s / 3600
+    val minutos = (s % 3600) / 60
+    val seg = s % 60
+    return when {
+        horas > 0 -> String.format(Locale.ROOT, "%d:%02d:%02d", horas, minutos, seg)
+        minutos > 0 && seg == 0 -> "$minutos min"
+        minutos > 0 -> String.format(Locale.ROOT, "%d:%02d min", minutos, seg)
+        else -> "$seg s"
+    }
+}
+
+/** Resumen de una serie por tiempo para listas e historial: duración e intensidad si la hay. */
+fun SetEntryEntity.resumenTimeBased(): String {
+    val base = formatDuracion(duracionSegundosEfectivos())
+    val intensidad = intensidad?.let { " · ${it.label}" }.orEmpty()
+    return base + intensidad
+}
 
 fun SetEntryEntity.isWorkingSet(): Boolean = completada && !calentamiento
 

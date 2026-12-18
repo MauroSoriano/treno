@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.treno.app.TrenoApplication
 import com.treno.app.data.backup.BackupCodec
 import com.treno.app.data.reminder.ReminderScheduler
+import com.treno.app.data.session.SetInput
+import com.treno.app.data.session.formatDuracion
 import com.treno.app.data.session.formatWeight
 import com.treno.app.data.entity.BodyEntryEntity
 import com.treno.app.data.entity.DayPresetEntity
@@ -376,24 +378,18 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun registerSet(
         sessionExerciseId: Long,
-        pesoKg: Double?,
-        unidad: WeightUnit,
-        reps: Int?,
-        calentamiento: Boolean = false,
+        input: SetInput,
     ) {
         viewModelScope.launch {
-            repository.registerSet(sessionExerciseId, pesoKg, unidad, reps, calentamiento)
+            repository.registerSet(sessionExerciseId, input)
         }
     }
 
     fun updateSet(
         setId: Long,
-        pesoKg: Double?,
-        unidad: WeightUnit,
-        reps: Int?,
-        calentamiento: Boolean,
+        input: SetInput,
     ) {
-        viewModelScope.launch { repository.updateSet(setId, pesoKg, unidad, reps, calentamiento) }
+        viewModelScope.launch { repository.updateSet(setId, input) }
     }
 
     fun deleteSet(setId: Long) {
@@ -422,6 +418,7 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
                     val unidad = repository.currentProfile()?.weightUnit ?: WeightUnit.KG
                     val texto = prs.take(3).joinToString(" · ") { pr ->
                         when {
+                            pr.duracionSegundos != null -> "${pr.nombre}: ${formatDuracion(pr.duracionSegundos)}"
                             pr.minutos != null -> "${pr.nombre}: ${pr.minutos} min"
                             pr.pesoKg != null -> {
                                 val reps = pr.reps?.let { " × $it reps" }.orEmpty()

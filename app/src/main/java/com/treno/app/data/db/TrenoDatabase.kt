@@ -38,7 +38,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         DayPresetEntity::class,
         BodyEntryEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -315,6 +315,25 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v13 → v14: intensidad y duración exacta en segundos para las series por tiempo.
+         * Las series por tiempo ya guardadas (minutos en `reps`) se rellenan con reps × 60.
+         */
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `set_entries` ADD COLUMN `intensidad` TEXT")
+                db.execSQL("ALTER TABLE `set_entries` ADD COLUMN `duracionSegundos` INTEGER")
+                db.execSQL(
+                    "UPDATE `set_entries` SET `duracionSegundos` = `reps` * 60 " +
+                        "WHERE `reps` IS NOT NULL AND EXISTS (" +
+                        "SELECT 1 FROM `session_exercises` se " +
+                        "WHERE se.`sessionId` = `set_entries`.`sessionId` " +
+                        "AND se.`orden` = `set_entries`.`orden` " +
+                        "AND se.`tipoRegistro` = 'TIEMPO')"
+                )
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -325,6 +344,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+                    MIGRATION_13_14,
                 )
                 .build()
                 .also { instance = it }

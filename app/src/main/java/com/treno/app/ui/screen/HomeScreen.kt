@@ -60,6 +60,7 @@ import com.treno.app.data.progress.greetingForHour
 import com.treno.app.data.progress.pillarLevel
 import com.treno.app.data.progress.recentDateLabel
 import com.treno.app.data.progress.strengthStatParts
+import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.formatElapsed
 import com.treno.app.data.session.formatVolume
 import com.treno.app.data.session.sessionVolumeKg
@@ -110,7 +111,7 @@ fun HomeScreen(
     entrenando: Boolean = false,
     hayEntrenoHoy: Boolean = false,
     onStartWorkout: () -> Unit = {},
-    onUpdateSet: (Long, Double?, WeightUnit, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onUpdateSet: (Long, SetInput) -> Unit = { _, _ -> },
     onDeleteSet: (Long) -> Unit = {},
     onDeleteSession: (Long) -> Unit = {},
 ) {
@@ -127,6 +128,7 @@ fun HomeScreen(
     var guiaPilar by remember { mutableStateOf<Pillar?>(null) }
     var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
     var editarSerieTimeBased by remember { mutableStateOf(false) }
+    var editarSerieEsCardio by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -399,8 +401,9 @@ fun HomeScreen(
             sets = setsBySession[session.id].orEmpty(),
             unit = weightUnit,
             onDismiss = { detalle = null },
-            onEditSet = { set, timeBased ->
+            onEditSet = { set, timeBased, esCardio ->
                 editarSerieTimeBased = timeBased
+                editarSerieEsCardio = esCardio
                 editarSerie = set
             },
             onDeleteSession = {
@@ -414,9 +417,10 @@ fun HomeScreen(
         EditSetDialog(
             set = set,
             timeBased = editarSerieTimeBased,
+            esCardio = editarSerieEsCardio,
             unit = weightUnit,
-            onSave = { pesoKg, unidad, reps, calentamiento ->
-                onUpdateSet(set.id, pesoKg, unidad, reps, calentamiento)
+            onSave = { input ->
+                onUpdateSet(set.id, input)
                 editarSerie = null
             },
             onDelete = {

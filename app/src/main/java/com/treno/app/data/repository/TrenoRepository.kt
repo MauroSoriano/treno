@@ -23,9 +23,12 @@ import com.treno.app.data.model.EventAction
 import com.treno.app.data.model.ExerciseDraft
 import com.treno.app.data.model.ExerciseSaveResult
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
+import com.treno.app.data.session.SetInput
+import kotlin.math.ceil
 import com.treno.app.data.library.validateExerciseName
 import com.treno.app.data.plan.decodeWeekSnapshot
 import com.treno.app.data.plan.encodeWeekSnapshot
@@ -660,21 +663,39 @@ class TrenoRepository(private val database: TrenoDatabase) {
     }
 
     /**
+     * Normaliza lo que llega de los campos, el cronómetro o la voz: en ejercicios por
+     * tiempo la duración exacta va en segundos (y `reps` guarda los minutos legados);
+     * la intensidad solo se conserva en cardio por tiempo. En fuerza se limpian ambos.
+     */
+    private fun SetInput.normalizado(timeBased: Boolean, esCardio: Boolean): SetInput {
+        if (!timeBased) return copy(intensidad = null, duracionSegundos = null)
+        val segundos = (duracionSegundos ?: reps?.times(60))?.coerceAtLeast(1)
+        val minutos = reps ?: segundos?.let { ceil(it / 60.0).toInt().coerceAtLeast(1) }
+        return copy(
+            pesoKg = null,
+            reps = minutos,
+            intensidad = if (esCardio) intensidad else null,
+            duracionSegundos = segundos,
+        )
+    }
+
+    /**
      * Registra una serie completada y arranca el descanso del ejercicio. El peso se
-     * guarda en kg; [unidad] es la unidad en la que lo escribió el usuario.
+     * guarda en kg; [SetInput.unidad] es la unidad en la que lo escribió el usuario.
      */
     suspend fun registerSet(
         sessionExerciseId: Long,
-        pesoKg: Double?,
-        unidad: WeightUnit,
-        reps: Int?,
-        calentamiento: Boolean = false,
+        input: SetInput,
     ): Long = database.withTransaction {
         val ejercicio = dao.sessionExercise(sessionExerciseId) ?: return@withTransaction 0L
         val session = dao.session(ejercicio.sessionId) ?: return@withTransaction 0L
         if (session.finMillis != null) return@withTransaction 0L
         val existentes = dao.setsForExercise(ejercicio.sessionId, ejercicio.orden)
         val numero = nextSetNumber(existentes)
+        val datos = input.normalizado(
+            timeBased = ejercicio.tipoRegistro == TipoRegistro.TIEMPO,
+            esCardio = ejercicio.tipo == WorkoutType.CARDIO,
+        )
         val id = dao.upsertSet(
             SetEntryEntity(
                 sessionId = ejercicio.sessionId,
@@ -683,11 +704,13 @@ class TrenoRepository(private val database: TrenoDatabase) {
                 equipo = ejercicio.equipo,
                 orden = ejercicio.orden,
                 numeroSerie = numero,
-                pesoKg = pesoKg,
-                unidadOriginal = unidad,
-                reps = reps,
+                pesoKg = datos.pesoKg,
+                unidadOriginal = datos.unidad,
+                reps = datos.reps,
                 completada = true,
-                calentamiento = calentamiento,
+                calentamiento = datos.calentamiento,
+                intensidad = datos.intensidad,
+                duracionSegundos = datos.duracionSegundos,
             )
         )
         dao.upsertSessionExercise(
@@ -700,18 +723,22 @@ class TrenoRepository(private val database: TrenoDatabase) {
 
     suspend fun updateSet(
         setId: Long,
-        pesoKg: Double?,
-        unidad: WeightUnit,
-        reps: Int?,
-        calentamiento: Boolean,
+        input: SetInput,
     ) {
         val serie = dao.setEntry(setId) ?: return
+        val ejercicio = dao.sessionExercises(serie.sessionId).firstOrNull { it.orden == serie.orden }
+        val datos = input.normalizado(
+            timeBased = ejercicio?.tipoRegistro == TipoRegistro.TIEMPO,
+            esCardio = ejercicio?.tipo == WorkoutType.CARDIO,
+        )
         dao.upsertSet(
             serie.copy(
-                pesoKg = pesoKg,
-                unidadOriginal = unidad,
-                reps = reps,
-                calentamiento = calentamiento,
+                pesoKg = datos.pesoKg,
+                unidadOriginal = datos.unidad,
+                reps = datos.reps,
+                calentamiento = datos.calentamiento,
+                intensidad = datos.intensidad,
+                duracionSegundos = datos.duracionSegundos,
             )
         )
     }

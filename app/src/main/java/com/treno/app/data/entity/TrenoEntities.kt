@@ -9,6 +9,7 @@ import com.treno.app.data.model.AvailableUnits
 import com.treno.app.data.model.DayStatus
 import com.treno.app.data.model.Equipment
 import com.treno.app.data.model.EventAction
+import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.Sexo
 import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
@@ -252,6 +253,10 @@ data class SetEntryEntity(
     val calentamiento: Boolean = false,
     val rir: Int? = null,
     val notas: String = "",
+    /** Intensidad en series de cardio por tiempo (null en fuerza, movilidad o reps). */
+    val intensidad: IntensidadCardio? = null,
+    /** Duración exacta en segundos de series por tiempo (cronómetro o minutos × 60). */
+    val duracionSegundos: Int? = null,
 )
 
 /** Plan estándar: rutina base persistente que se puede editar y aplicar a cualquier semana. */

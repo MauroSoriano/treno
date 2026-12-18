@@ -9,6 +9,7 @@ import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.kgTo
 import com.treno.app.data.plan.weekMonday
+import com.treno.app.data.session.duracionSegundosEfectivos
 import com.treno.app.data.session.estimatedOneRmKg
 import com.treno.app.data.session.formatWeight
 import com.treno.app.data.session.isTimeBased
@@ -16,6 +17,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * XP acumulada de los tres pilares. Solo se gana: editar o borrar una sesión recalcula
@@ -62,13 +65,17 @@ fun xpForWorkingSet(
     pesoKg: Double?,
     reps: Int?,
     timeBased: Boolean = tipoEjercicio.isTimeBased(),
+    duracionSegundos: Int? = null,
 ): Int {
     if (reps == null || reps <= 0) return 0
     if (timeBased) {
-        return when (pillarForExerciseType(tipoEjercicio)) {
-            Pillar.CARDIO -> reps * CARDIO_XP_PER_MINUTE
-            else -> reps * FOCUS_XP_PER_MINUTE
+        // Si hay duración exacta (cronómetro o minutos × 60) manda sobre los minutos en `reps`.
+        val minutos = duracionSegundos?.div(60.0) ?: reps.toDouble()
+        val rate = when (pillarForExerciseType(tipoEjercicio)) {
+            Pillar.CARDIO -> CARDIO_XP_PER_MINUTE
+            else -> FOCUS_XP_PER_MINUTE
         }
+        return (minutos * rate).roundToInt()
     }
     return when (tipoEjercicio) {
         WorkoutType.CORE -> CORE_XP_BASE + reps.coerceAtMost(STRENGTH_XP_MAX_REPS)
@@ -107,7 +114,13 @@ fun pillarXpForSets(
             ?: tipoPorSesion[set.sessionId]
             ?: WorkoutType.CUERPO_COMPLETO
         val timeBased = snapshot?.tipoRegistro == TipoRegistro.TIEMPO
-        val xp = xpForWorkingSet(tipo, set.pesoKg, set.reps, timeBased = timeBased)
+        val xp = xpForWorkingSet(
+            tipo,
+            set.pesoKg,
+            set.reps,
+            timeBased = timeBased,
+            duracionSegundos = if (timeBased && snapshot != null) set.duracionSegundos else null,
+        )
         if (xp <= 0) continue
         when (pillarForExerciseType(tipo)) {
             Pillar.FUERZA -> fuerza += xp
@@ -412,6 +425,7 @@ data class ExerciseRecord(
     val bestE1RmSet: SetEntryEntity?,
     val bestRepsSet: SetEntryEntity?,
     val bestMinutes: Int?,
+    val bestSeconds: Int?,
     val lastMillis: Long,
 )
 
@@ -451,6 +465,7 @@ fun exerciseRecords(
                 }
             }
             val bestE1rm = mejoresE1rm.maxByOrNull { it.second }
+            val bestSeconds = if (timeBased) lista.maxOfOrNull { it.duracionSegundosEfectivos() } else null
             ExerciseRecord(
                 nombre = nombre,
                 tipo = tipo,
@@ -463,7 +478,8 @@ fun exerciseRecords(
                 bestE1RmKg = bestE1rm?.second,
                 bestE1RmSet = bestE1rm?.first,
                 bestRepsSet = if (timeBased) null else lista.maxByOrNull { it.reps ?: 0 },
-                bestMinutes = if (timeBased) lista.maxOfOrNull { it.reps ?: 0 } else null,
+                bestMinutes = if (timeBased) bestSeconds?.let { ceil(it / 60.0).toInt() } else null,
+                bestSeconds = bestSeconds,
                 lastMillis = lista.maxOf { sesionesTerminadas[it.sessionId]?.inicioMillis ?: 0L },
             )
         }
@@ -554,6 +570,7 @@ data class NewPr(
     val pesoKg: Double? = null,
     val reps: Int? = null,
     val minutos: Int? = null,
+    val duracionSegundos: Int? = null,
 )
 
 /**
@@ -584,9 +601,15 @@ fun newPrsForSession(
         val previos = anteriores.filter { it.nombreEjercicio == nombre }
         if (previos.isEmpty()) return@forEach
         if (timeBased) {
-            val maxAhora = lista.maxOf { it.reps ?: 0 }
-            val maxAntes = previos.maxOf { it.reps ?: 0 }
-            if (maxAhora > maxAntes) prs += NewPr(nombre = nombre, minutos = maxAhora)
+            val maxAhora = lista.maxOf { it.duracionSegundosEfectivos() }
+            val maxAntes = previos.maxOf { it.duracionSegundosEfectivos() }
+            if (maxAhora > maxAntes) {
+                prs += NewPr(
+                    nombre = nombre,
+                    minutos = ceil(maxAhora / 60.0).toInt(),
+                    duracionSegundos = maxAhora,
+                )
+            }
         } else {
             val conPesoAhora = lista.filter { (it.pesoKg ?: 0.0) > 0.0 }
             val conPesoAntes = previos.filter { (it.pesoKg ?: 0.0) > 0.0 }

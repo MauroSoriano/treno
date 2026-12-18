@@ -378,9 +378,7 @@ fun TrenoApp(
                             else -> navigateToTrain()
                         }
                     },
-                    onUpdateSet = { id, pesoKg, unidad, reps, calentamiento ->
-                        viewModel.updateSet(id, pesoKg, unidad, reps, calentamiento)
-                    },
+                    onUpdateSet = { id, input -> viewModel.updateSet(id, input) },
                     onDeleteSet = { id -> viewModel.deleteSet(id) },
                     onDeleteSession = { id -> viewModel.deleteSession(id) },
                 )
@@ -435,12 +433,8 @@ fun TrenoApp(
                     onSetRest = { id, segundos -> viewModel.setSessionExerciseRest(id, segundos) },
                     onExtendRest = { id -> viewModel.extendRest(id) },
                     onSkipRest = { id -> viewModel.skipRest(id) },
-                    onRegisterSet = { id, pesoKg, unidad, reps, calentamiento ->
-                        viewModel.registerSet(id, pesoKg, unidad, reps, calentamiento)
-                    },
-                    onUpdateSet = { id, pesoKg, unidad, reps, calentamiento ->
-                        viewModel.updateSet(id, pesoKg, unidad, reps, calentamiento)
-                    },
+                    onRegisterSet = { id, input -> viewModel.registerSet(id, input) },
+                    onUpdateSet = { id, input -> viewModel.updateSet(id, input) },
                     onDeleteSet = { id -> viewModel.deleteSet(id) },
                     onMoveSet = { id, delta -> viewModel.moveSet(id, delta) },
                     onFinishSession = { id, notas -> viewModel.finishSession(id, notas) },
@@ -460,9 +454,7 @@ fun TrenoApp(
                     weightUnit = profile?.weightUnit ?: WeightUnit.KG,
                     profile = profile,
                     bodyEntries = bodyEntries,
-                    onUpdateSet = { id, pesoKg, unidad, reps, calentamiento ->
-                        viewModel.updateSet(id, pesoKg, unidad, reps, calentamiento)
-                    },
+                    onUpdateSet = { id, input -> viewModel.updateSet(id, input) },
                     onDeleteSet = { id -> viewModel.deleteSet(id) },
                     onDeleteSession = { id -> viewModel.deleteSession(id) },
                     onUpdateBodyEntry = { id, pesoKg, grasaPct, musculoKg, cuello, cintura, cadera, pecho, brazo ->

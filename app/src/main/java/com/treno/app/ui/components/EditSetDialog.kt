@@ -37,7 +37,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.SetEntryEntity
+import com.treno.app.data.model.IntensidadCardio
 import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.session.SetInput
+import com.treno.app.data.session.duracionSegundosEfectivos
 import com.treno.app.data.session.parseWeightInput
 import com.treno.app.data.session.weightInputValue
 import com.treno.app.ui.theme.BrandGreen
@@ -45,25 +48,31 @@ import com.treno.app.ui.theme.Danger
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
 import com.treno.app.ui.theme.TrenoText
+import kotlin.math.ceil
 
 /**
- * Edita una serie ya registrada (peso/reps o minutos, calentamiento). Se usa tanto en la
- * sesión en vivo como al revisar una sesión pasada; [onMove] es opcional y, si es null,
- * no muestra los botones para reordenar la serie.
+ * Edita una serie ya registrada (peso/reps, minutos+segundos, intensidad en cardio,
+ * calentamiento). Se usa tanto en la sesión en vivo como al revisar una sesión pasada;
+ * [onMove] es opcional y, si es null, no muestra los botones para reordenar la serie.
  */
 @Composable
 fun EditSetDialog(
     set: SetEntryEntity,
     timeBased: Boolean,
+    esCardio: Boolean,
     unit: WeightUnit,
-    onSave: (Double?, WeightUnit, Int?, Boolean) -> Unit,
+    onSave: (SetInput) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     onMove: ((Int) -> Unit)? = null,
 ) {
     var peso by remember { mutableStateOf(if (timeBased) "" else weightInputValue(set.pesoKg, unit)) }
     var unidadSel by remember { mutableStateOf(unit) }
-    var reps by remember { mutableStateOf(set.reps?.toString() ?: "") }
+    var reps by remember { mutableStateOf(if (timeBased) "" else (set.reps?.toString() ?: "")) }
+    val segundosIniciales = if (timeBased) set.duracionSegundosEfectivos() else 0
+    var minutos by remember { mutableStateOf(if (timeBased) (segundosIniciales / 60).toString() else "") }
+    var segundos by remember { mutableStateOf(if (timeBased) (segundosIniciales % 60).let { if (it == 0) "" else it.toString() } else "") }
+    var intensidad by remember { mutableStateOf(set.intensidad ?: IntensidadCardio.MODERADA) }
     var calentamiento by remember { mutableStateOf(set.calentamiento) }
 
     val pesoKg = when {
@@ -73,7 +82,12 @@ fun EditSetDialog(
     }
     val pesoInvalido = !timeBased && peso.isNotBlank() && pesoKg == null
     val repsInt = reps.trim().toIntOrNull()?.takeIf { it > 0 }
-    val valido = repsInt != null && !pesoInvalido
+    val minutosInt = minutos.trim().toIntOrNull() ?: 0
+    val segundosInt = segundos.trim().toIntOrNull() ?: 0
+    val segundosInvalidos = timeBased && segundosInt > 59
+    val totalSegundos = minutosInt * 60 + segundosInt
+    val duracionInvalida = timeBased && (segundosInvalidos || totalSegundos <= 0)
+    val valido = if (timeBased) !duracionInvalida else repsInt != null && !pesoInvalido
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -105,15 +119,35 @@ fun EditSetDialog(
                                 }
                             },
                         )
+                        OutlinedTextField(
+                            value = reps,
+                            onValueChange = { reps = it.filter(Char::isDigit).take(4) },
+                            label = { Text("Reps") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = minutos,
+                            onValueChange = { minutos = it.filter(Char::isDigit).take(3) },
+                            label = { Text("Min") },
+                            singleLine = true,
+                            isError = duracionInvalida && minutosInt == 0 && segundosInt == 0,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = segundos,
+                            onValueChange = { segundos = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Seg") },
+                            placeholder = { Text("0") },
+                            singleLine = true,
+                            isError = segundosInvalidos,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    OutlinedTextField(
-                        value = reps,
-                        onValueChange = { reps = it.filter(Char::isDigit).take(4) },
-                        label = { Text(if (timeBased) "Minutos" else "Reps") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
                 }
                 if (pesoInvalido) {
                     Spacer(Modifier.height(4.dp))
@@ -121,6 +155,30 @@ fun EditSetDialog(
                         "Escribe un peso válido, por ejemplo 60 o 60,5.",
                         color = Danger,
                         fontSize = 11.sp,
+                    )
+                }
+                if (duracionInvalida) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (segundosInvalidos) "Los segundos deben estar entre 0 y 59."
+                        else "Escribe una duración mayor que cero.",
+                        color = Danger,
+                        fontSize = 11.sp,
+                    )
+                }
+                if (timeBased && esCardio) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "INTENSIDAD",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.1.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    IntensitySelector(
+                        selected = intensidad,
+                        onSelect = { intensidad = it },
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -182,7 +240,26 @@ fun EditSetDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(pesoKg, unidadSel, repsInt, calentamiento) },
+                onClick = {
+                    val input = if (timeBased) {
+                        SetInput(
+                            pesoKg = null,
+                            unidad = unidadSel,
+                            reps = ceil(totalSegundos / 60.0).toInt().coerceAtLeast(1),
+                            calentamiento = calentamiento,
+                            intensidad = if (esCardio) intensidad else null,
+                            duracionSegundos = totalSegundos,
+                        )
+                    } else {
+                        SetInput(
+                            pesoKg = pesoKg,
+                            unidad = unidadSel,
+                            reps = repsInt,
+                            calentamiento = calentamiento,
+                        )
+                    }
+                    onSave(input)
+                },
                 enabled = valido,
             ) {
                 Text(
