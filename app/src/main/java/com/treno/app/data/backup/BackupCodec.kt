@@ -162,6 +162,7 @@ object BackupCodec {
         put("objetivoCarbG", p.objetivoCarbG)
         put("objetivoGrasG", p.objetivoGrasG)
         put("objetivoFibraG", p.objetivoFibraG)
+        p.cocina?.takeIf { it.isNotBlank() }?.let { put("cocina", it) }
     }
 
     private fun encodeMealPlanMeal(m: MealPlanMealEntity) = JSONObject().apply {
@@ -306,6 +307,7 @@ object BackupCodec {
         objetivoCarbG = o.optInt("objetivoCarbG", 0),
         objetivoGrasG = o.optInt("objetivoGrasG", 0),
         objetivoFibraG = o.optInt("objetivoFibraG", 0),
+        cocina = o.optString("cocina", "").takeIf { it.isNotBlank() },
     )
 
     private fun decodeMealPlanMeal(o: JSONObject) = MealPlanMealEntity(

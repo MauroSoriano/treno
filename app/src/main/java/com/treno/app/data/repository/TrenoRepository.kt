@@ -81,6 +81,7 @@ import com.treno.app.data.nutrition.calcularPromedio
 import com.treno.app.data.nutrition.calcularProyeccion
 import com.treno.app.data.nutrition.calcularRacha
 import com.treno.app.data.nutrition.construirDiasNutricion
+import com.treno.app.data.nutrition.recetasDeCocina
 import com.treno.app.data.nutrition.filtrarMisAlimentos
 import com.treno.app.data.nutrition.generarPlan
 import com.treno.app.data.nutrition.gramosPara
@@ -961,12 +962,15 @@ class TrenoRepository(
     }
 
     // Plan de comidas
-    private suspend fun platosDisponibles(profile: ProfileEntity?): List<PlatoPlan> {
+    private suspend fun platosDisponibles(profile: ProfileEntity?, cocina: String? = null): List<PlatoPlan> {
         val restricciones = profile?.restriccionesNutricion.orEmpty()
         val evitados = profile?.alimentosEvitados.orEmpty()
-        val recetas = (RecipeBook.recetas + recetasUsuarioComoReceta())
+        val todas = RecipeBook.recetas + recetasUsuarioComoReceta()
+        val recetas = recetasDeCocina(todas, cocina)
             .filter { recetaPermitida(it, restricciones, evitados) }
             .map { platoDesdeReceta(it) }
+        // Con una gastronomía concreta no se mezclan comidas guardadas de otro estilo.
+        if (!cocina.isNullOrBlank()) return recetas
         val itemsPorGuardada = dao.allSavedMealItems().groupBy { it.savedMealId }
         val guardadas = dao.allSavedMeals().map { c ->
             val items = itemsPorGuardada[c.id].orEmpty()
@@ -989,10 +993,18 @@ class TrenoRepository(
         PlanGuardado(plan, dao.mealPlanMeals(plan.id))
     }
 
-    /** Genera (y guarda, sustituyendo el anterior) un plan de 1 o 7 días según el perfil. */
-    suspend fun generateMealPlan(dias: Int, profile: ProfileEntity?): PlanGuardado? = database.withTransaction {
+    /**
+     * Genera (y guarda, sustituyendo el anterior) un plan de 1 o 7 días según el perfil y,
+     * opcionalmente, una gastronomía concreta (Mexicana, Colombiana, Italiana…).
+     */
+    suspend fun generateMealPlan(
+        dias: Int,
+        profile: ProfileEntity?,
+        cocina: String? = null,
+    ): PlanGuardado? = database.withTransaction {
         val target = nutritionTargetFor(profile) ?: return@withTransaction null
-        val platos = platosDisponibles(profile)
+        val cocinaLimpia = cocina?.trim()?.takeIf { it.isNotBlank() }
+        val platos = platosDisponibles(profile, cocinaLimpia)
         if (platos.isEmpty()) return@withTransaction null
         val nDias = if (dias <= 1) 1 else 7
         val generado = generarPlan(
@@ -1009,9 +1021,10 @@ class TrenoRepository(
         if (generado.isEmpty()) return@withTransaction null
         dao.deleteAllMealPlans()
         val ahora = System.currentTimeMillis()
+        val nombreBase = if (nDias == 1) "Plan de 1 día" else "Plan de 7 días"
         val planId = dao.insertMealPlan(
             MealPlanEntity(
-                nombre = if (nDias == 1) "Plan de 1 día" else "Plan de 7 días",
+                nombre = if (cocinaLimpia == null) nombreBase else "$nombreBase · $cocinaLimpia",
                 creadoMillis = ahora,
                 dias = nDias,
                 objetivoKcal = target.kcal,
@@ -1019,6 +1032,7 @@ class TrenoRepository(
                 objetivoCarbG = target.carbsG,
                 objetivoGrasG = target.fatG,
                 objetivoFibraG = target.fiberG,
+                cocina = cocinaLimpia,
             )
         )
         val filas = mutableListOf<MealPlanMealEntity>()
@@ -1054,7 +1068,7 @@ class TrenoRepository(
     suspend fun swapPlanMeal(mealId: Long, profile: ProfileEntity?): Boolean = database.withTransaction {
         val meal = dao.mealPlanMeal(mealId) ?: return@withTransaction false
         val plan = dao.currentMealPlan() ?: return@withTransaction false
-        val platos = platosDisponibles(profile)
+        val platos = platosDisponibles(profile, plan.cocina)
         val usadosHoy = dao.mealPlanMeals(plan.id)
             .filter { it.dia == meal.dia && it.id != meal.id }
             .map { claveDeComida(it) }
@@ -1078,14 +1092,31 @@ class TrenoRepository(
         true
     }
 
-    /** Añade una comida del plan al diario de [fecha] con sus raciones. Devuelve el id del alimento. */
+    /** Añade una comida del plan al diario de [fecha] con sus raciones. Devuelve el id del ítem. */
     suspend fun addPlanMealToDiary(fecha: Long, mealId: Long): Long = database.withTransaction {
         val meal = dao.mealPlanMeal(mealId) ?: return@withTransaction 0L
+        insertarPlanMealEnDiario(fecha, meal)
+    }
+
+    /**
+     * Registro rápido: añade todas las comidas de un día del plan guardado al diario de [fecha]
+     * de una vez (con sus raciones) y devuelve los ids de los ítems añadidos para poder deshacer.
+     */
+    suspend fun addPlanDayToDiary(fecha: Long, dia: Int): List<Long> {
+        val plan = currentPlan() ?: return emptyList()
+        val comidas = plan.comidasDelDia(dia)
+        if (comidas.isEmpty()) return emptyList()
+        return comidas.mapNotNull { meal ->
+            addPlanMealToDiary(fecha, meal.id).takeIf { it > 0L }
+        }
+    }
+
+    private suspend fun insertarPlanMealEnDiario(fecha: Long, meal: MealPlanMealEntity): Long {
         val ahora = System.currentTimeMillis()
         val comida = insertarOActualizarComidaDia(
             fecha, meal.tipoComida, OrigenComida.PLAN, "Plan: ${meal.nombre}".take(120), ahora,
         )
-        dao.insertMealItem(
+        return dao.insertMealItem(
             MealItemEntity(
                 mealId = comida.id,
                 foodId = null,
@@ -1102,6 +1133,20 @@ class TrenoRepository(
                 createdAt = ahora,
             )
         )
+    }
+
+    /** Deshace un registro rápido eliminando exactamente los ítems añadidos. */
+    suspend fun removeMealItems(ids: List<Long>) {
+        val validos = ids.filter { it > 0L }
+        if (validos.isEmpty()) return
+        database.withTransaction {
+            val comidasAfectadas = validos.mapNotNull { id -> dao.mealItem(id)?.mealId }.distinct()
+            validos.forEach { id -> dao.deleteMealItem(id) }
+            // Si una comida quedó vacía tras deshacer, se elimina también su cabecera.
+            comidasAfectadas.forEach { mealId ->
+                if (dao.mealItemsForMeal(mealId).isEmpty()) dao.deleteMealEntry(mealId)
+            }
+        }
     }
 
     // Lista de la compra

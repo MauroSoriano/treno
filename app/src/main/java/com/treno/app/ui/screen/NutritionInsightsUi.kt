@@ -487,6 +487,7 @@ internal fun RecommendationsSection(
     recomendacionesHoy: List<Recomendacion>,
     recomendacionesSemana: List<Recomendacion>,
     onOpenReceta: (Long) -> Unit = {},
+    onQuickAddReceta: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (recomendacionesHoy.isEmpty() && recomendacionesSemana.isEmpty()) return
@@ -526,7 +527,7 @@ internal fun RecommendationsSection(
                 )
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recomendacionesHoy.forEach { RecomendacionCard(it, onOpenReceta) }
+                    recomendacionesHoy.forEach { RecomendacionCard(it, onOpenReceta, onQuickAddReceta) }
                 }
             }
             if (recomendacionesSemana.isNotEmpty()) {
@@ -540,7 +541,7 @@ internal fun RecommendationsSection(
                 )
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recomendacionesSemana.forEach { RecomendacionCard(it, onOpenReceta) }
+                    recomendacionesSemana.forEach { RecomendacionCard(it, onOpenReceta, onQuickAddReceta) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -555,7 +556,11 @@ internal fun RecommendationsSection(
 }
 
 @Composable
-private fun RecomendacionCard(rec: Recomendacion, onOpenReceta: (Long) -> Unit) {
+private fun RecomendacionCard(
+    rec: Recomendacion,
+    onOpenReceta: (Long) -> Unit,
+    onQuickAddReceta: ((Long) -> Unit)? = null,
+) {
     val shape = RoundedCornerShape(12.dp)
     val recetaId = rec.recetaId
     if (recetaId != null) {
@@ -610,6 +615,25 @@ private fun RecomendacionCard(rec: Recomendacion, onOpenReceta: (Long) -> Unit) 
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                 )
+                if (onQuickAddReceta != null) {
+                    Spacer(Modifier.height(4.dp))
+                    val quickShape = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(quickShape)
+                            .background(BrandGreen.copy(alpha = 0.16f))
+                            .border(1.dp, BrandGreen.copy(alpha = 0.45f), quickShape)
+                            .clickable { onQuickAddReceta(recetaId) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            "＋ Añadir hoy",
+                            color = BrandGreen,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
         }
         return

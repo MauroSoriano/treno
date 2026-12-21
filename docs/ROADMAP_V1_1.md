@@ -73,14 +73,14 @@ Cada fase debe terminar con: tests unitarios en verde, migración de BD probada 
 - Tras cualquier registro rápido: feedback inmediato, refresco de totales/racha/insights y actualización del botón/estado.
 
 #### Criterios de aceptación de F1-Nutrición
-- [ ] Con perfil CO, 3 comidas y objetivo válido se puede generar un plan 7 días eligiendo `Mexicana` y todos los platos del plan pertenecen a recetas mexicanas permitidas.
-- [ ] Frase «hoy quiero comida mexicana» selecciona Mexicana y genera el plan; una frase sin cocina reconocible muestra aviso y no rompe el plan actual.
-- [ ] Con un plan existente, cancelar el diálogo de reemplazo conserva exactamente el plan anterior; confirmar crea el nuevo con la cocina elegida.
-- [ ] «Registrar todo el día en el diario de hoy» añade todas las comidas del día seleccionado (p. ej. 3) a las comidas correspondientes y los totales del diario las reflejan; «Deshacer» revierte solo esa acción.
-- [ ] Tocar un plato del plan lo añade al diario de hoy con su ración y tipo de comida correctos; tocar «Cambiar» o «Ver receta» no dispara el registro rápido.
-- [ ] «＋ Añadir hoy» en Plato del día y en el recetario añade 1 ración a la comida por hora y refresca el diario.
-- [ ] Migración BD v23 → v24 con `meal_plans.cocina` probada sobre datos existentes; backup/restore conserva la cocina y los backups sin cocina cargan igual.
-- [ ] Tests unitarios de `cocinaDeReceta`, `detectarCocina`, filtrado por cocina y planes mexicanos/colombianos; tests existentes (188) siguen en verde.
+- [x] Con perfil CO, 3 comidas y objetivo válido se puede generar un plan 7 días eligiendo `Mexicana` y todos los platos del plan pertenecen a recetas mexicanas permitidas.
+- [x] Frase «hoy quiero comida mexicana» selecciona Mexicana y genera el plan; una frase sin cocina reconocible muestra aviso y no rompe el plan actual.
+- [x] Con un plan existente, cancelar el diálogo de reemplazo conserva exactamente el plan anterior; confirmar crea el nuevo con la cocina elegida.
+- [x] «Registrar todo el día en el diario de hoy» añade todas las comidas del día seleccionado (p. ej. 3) a las comidas correspondientes y los totales del diario las reflejan; «Deshacer» revierte solo esa acción.
+- [x] Tocar un plato del plan lo añade al diario de hoy con su ración y tipo de comida correctos; tocar «Cambiar» o «Ver receta» no dispara el registro rápido.
+- [x] «＋ Añadir hoy» en Plato del día y en el recetario añade 1 ración a la comida por hora y refresca el diario.
+- [x] Migración BD v23 → v24 con `meal_plans.cocina` probada sobre datos existentes; backup/restore conserva la cocina y los backups sin cocina cargan igual.
+- [x] Tests unitarios de `cocinaDeReceta`, `detectarCocina`, filtrado por cocina y planes mexicanos/colombianos; tests existentes (188) siguen en verde.
 
 ### 3.2 Inicio «Hoy» y navegación
 - **Inicio renovado**:

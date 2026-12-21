@@ -175,6 +175,7 @@ fun NutritionScreen(
     var diary by remember { mutableStateOf<DayDiary?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    var undoItemIds by remember { mutableStateOf<List<Long>>(emptyList()) }
 
     // Buscador
     var consulta by remember { mutableStateOf("") }
@@ -244,6 +245,24 @@ fun NutritionScreen(
 
     val anadirAlimento: (FoodItemEntity) -> Unit = { food ->
         alimentoParaAnadir = food
+    }
+
+    // Registro rápido de una receta en la comida que corresponde por la hora actual.
+    val registrarRecetaRapida: suspend (Receta) -> Long = { receta ->
+        val tipo = tipoComidaPorHora(LocalTime.now().hour)
+        val id = runCatching { onAddRecipeToDiary(hoyEpochDay, tipo, receta) }.getOrElse { 0L }
+        if (id > 0L) {
+            undoItemIds = listOf(id)
+            refreshKey += 1
+            feedback = "«${receta.nombre}» añadido a ${tipo.label.lowercase(esLocale)} de hoy (1 ración · ${receta.kcal} kcal)."
+        } else {
+            undoItemIds = emptyList()
+            feedback = "No se pudo añadir «${receta.nombre}» al diario."
+        }
+        id
+    }
+    val agregarRecetaRapida: (Receta) -> Unit = { receta ->
+        scope.launch { registrarRecetaRapida(receta) }
     }
 
     val alternarFavorito: (FoodItemEntity) -> Unit = { food ->
@@ -505,12 +524,31 @@ fun NutritionScreen(
 
             feedback?.let { mensaje ->
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    mensaje,
-                    color = BrandGreen,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        mensaje,
+                        color = BrandGreen,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (undoItemIds.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                val ids = undoItemIds
+                                undoItemIds = emptyList()
+                                scope.launch {
+                                    ids.forEach { id -> runCatching { onDeleteMealItem(id) } }
+                                    refreshKey += 1
+                                    feedback = "Registro rápido deshecho."
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) {
+                            Text("Deshacer", color = Amber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -758,6 +796,15 @@ fun NutritionScreen(
                             recetaInicialId = id
                             mostrarRecetario = true
                         },
+                        onQuickAddReceta = { id ->
+                            val receta = (RecipeBook.recetas + recetasPropias).firstOrNull { it.id == id }
+                            if (receta != null) {
+                                agregarRecetaRapida(receta)
+                            } else {
+                                recetaInicialId = id
+                                mostrarRecetario = true
+                            }
+                        },
                     )
                 }
             }
@@ -985,6 +1032,7 @@ fun NutritionScreen(
                     }
                 }
             },
+            onQuickAddToDiary = registrarRecetaRapida,
             onRefreshRecipes = { refreshKey += 1 },
             onAddToShopping = { receta -> recipesActions.addRecipeToShopping(receta) },
             onSaveUserRecipe = { input -> recipesActions.addUserRecipe(input) },

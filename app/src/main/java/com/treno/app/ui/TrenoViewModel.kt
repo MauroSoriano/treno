@@ -417,9 +417,13 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun currentPlan(): PlanGuardado? = withContext(Dispatchers.IO) { repository.currentPlan() }
 
-    suspend fun generateMealPlan(dias: Int, profile: ProfileEntity?): PlanGuardado? =
+    suspend fun generateMealPlan(
+        dias: Int,
+        profile: ProfileEntity?,
+        cocina: String? = null,
+    ): PlanGuardado? =
         withContext(Dispatchers.IO) {
-            repository.generateMealPlan(dias, profile)
+            repository.generateMealPlan(dias, profile, cocina)
         }
 
     suspend fun deleteCurrentPlan() = withContext(Dispatchers.IO) { repository.deleteCurrentPlan() }
@@ -431,6 +435,14 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun addPlanMealToDiary(fecha: Long, mealId: Long): Long = withContext(Dispatchers.IO) {
         repository.addPlanMealToDiary(fecha, mealId)
+    }
+
+    suspend fun addPlanDayToDiary(fecha: Long, dia: Int): List<Long> = withContext(Dispatchers.IO) {
+        repository.addPlanDayToDiary(fecha, dia)
+    }
+
+    suspend fun removeMealItems(ids: List<Long>) = withContext(Dispatchers.IO) {
+        repository.removeMealItems(ids)
     }
 
     suspend fun shoppingItems(): List<ShoppingItemEntity> = withContext(Dispatchers.IO) {

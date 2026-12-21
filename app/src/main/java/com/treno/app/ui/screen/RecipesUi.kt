@@ -88,6 +88,7 @@ internal fun RecipesDialog(
     recetaInicialId: Long?,
     onDismiss: () -> Unit,
     onAddToDiary: (TipoComida, Receta) -> Unit,
+    onQuickAddToDiary: (suspend (Receta) -> Long)? = null,
     onRefreshRecipes: () -> Unit = {},
     onAddToShopping: suspend (Receta) -> Int = { 0 },
     onSaveUserRecipe: suspend (UserRecipeInput) -> Long? = { null },
@@ -157,6 +158,19 @@ internal fun RecipesDialog(
                             seleccionadaId = r.id
                             aviso = null
                             videoError = null
+                        },
+                        aviso = aviso,
+                        onQuickAdd = onQuickAddToDiary?.let { quick ->
+                            { receta ->
+                                scope.launch {
+                                    val id = runCatching { quick(receta) }.getOrElse { 0L }
+                                    aviso = if (id > 0L) {
+                                        "«${receta.nombre}» añadido al diario de hoy (1 ración · ${receta.kcal} kcal)."
+                                    } else {
+                                        "No se pudo añadir «${receta.nombre}» al diario."
+                                    }
+                                }
+                            }
                         },
                         onNueva = { mostrarNueva = true },
                         onClose = onDismiss,
@@ -235,8 +249,10 @@ private fun RecetaLista(
     recetas: List<Receta>,
     pais: String?,
     filtro: String,
+    aviso: String? = null,
     onFiltro: (String) -> Unit,
     onOpen: (Receta) -> Unit,
+    onQuickAdd: ((Receta) -> Unit)? = null,
     onNueva: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -332,6 +348,16 @@ private fun RecetaLista(
                 }
             }
         }
+        aviso?.let { texto ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                texto,
+                color = BrandGreen,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 15.sp,
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
         val filtradas = remember(recetas, pais, filtro) {
@@ -367,7 +393,12 @@ private fun RecetaLista(
                 )
             }
             filtradas.forEach { receta ->
-                RecetaCard(receta = receta, paisUsuario = pais, onClick = { onOpen(receta) })
+                RecetaCard(
+                    receta = receta,
+                    paisUsuario = pais,
+                    onClick = { onOpen(receta) },
+                    onQuickAdd = onQuickAdd?.let { quick -> { quick(receta) } },
+                )
             }
             Spacer(Modifier.height(18.dp))
         }
@@ -375,7 +406,12 @@ private fun RecetaLista(
 }
 
 @Composable
-private fun RecetaCard(receta: Receta, paisUsuario: String?, onClick: () -> Unit) {
+private fun RecetaCard(
+    receta: Receta,
+    paisUsuario: String?,
+    onClick: () -> Unit,
+    onQuickAdd: (() -> Unit)? = null,
+) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
@@ -442,6 +478,21 @@ private fun RecetaCard(receta: Receta, paisUsuario: String?, onClick: () -> Unit
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.weight(1f))
+                if (onQuickAdd != null) {
+                    val quickShape = RoundedCornerShape(999.dp)
+                    Text(
+                        "＋ Hoy",
+                        color = BrandGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(quickShape)
+                            .background(BrandGreen.copy(alpha = 0.14f))
+                            .clickable(onClick = onQuickAdd)
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                }
                 Text("Ver ›", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }

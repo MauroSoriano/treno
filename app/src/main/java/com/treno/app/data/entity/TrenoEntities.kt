@@ -520,6 +520,8 @@ data class MealPlanEntity(
     val objetivoCarbG: Int,
     val objetivoGrasG: Int,
     val objetivoFibraG: Int,
+    /** Gastronomía elegida para el plan (Mexicana, Colombiana…); null = todas. */
+    val cocina: String? = null,
 )
 
 @Entity(

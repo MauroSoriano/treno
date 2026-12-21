@@ -269,6 +269,10 @@ Total orientativo: **9–11 semanas** por fases, con producto utilizable desde N
 
 ---
 
+> **Avance F1/S1 (v1.1):** plan de comidas por gastronomía/antojo (selector de cocina y frase tipo «hoy quiero comida mexicana»), BD v24 con meal_plans.cocina y backup, confirmación antes de sustituir un plan existente, «Registrar todo el día en el diario de hoy» con Deshacer, registro rápido al tocar platos del plan y botones «＋ Hoy» en recetario y Plato del día; tests de cocina/planes mexicanos, 192 tests OK.
+
+---
+
 ## 12. Reglas puras a testear (JVM)
 
 - `parseMealText`: cantidades en dígitos/palabras, unidades, tamaño, tipo de comida, separación de alimentos, alimentos sin porción.
