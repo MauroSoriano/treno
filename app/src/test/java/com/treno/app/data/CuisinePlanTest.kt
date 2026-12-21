@@ -144,11 +144,14 @@ class CuisinePlanTest {
     fun datosFaltantesParaCalcularObjetivoYPlan() {
         assertEquals(emptyList<String>(), datosFaltantesObjetivo(perfil))
         val sinCuerpo = ProfileEntity(pesoKg = 78.0, pais = "CO", objetivoNutricion = ObjetivoNutricion.DEFICIT)
-        assertEquals(listOf("altura", "edad", "sexo"), datosFaltantesObjetivo(sinCuerpo))
+        assertEquals(listOf("altura", "edad"), datosFaltantesObjetivo(sinCuerpo))
         assertEquals(listOf("perfil"), datosFaltantesObjetivo(null))
-        // Con datos de nutrición pero sin datos corporales, target es null y el motivo es explícito
+        // Sin altura/edad no se puede calcular; el sexo sí es opcional (fórmula neutra)
         assertNull(nutritionTargetFor(sinCuerpo))
-        assertNull(nutritionTargetFor(perfil.copy(sexo = null)))
+        val sinSexo = perfil.copy(sexo = null)
+        assertTrue(datosFaltantesObjetivo(sinSexo).isEmpty())
+        val targetSinSexo = nutritionTargetFor(sinSexo)!!
+        assertEquals(targetSinSexo, nutritionTargetFor(perfil.copy(sexo = Sexo.OTRO)))
     }
 
     @Test

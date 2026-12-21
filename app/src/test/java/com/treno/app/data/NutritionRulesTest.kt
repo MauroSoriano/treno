@@ -177,7 +177,10 @@ class NutritionRulesTest {
         assertNull(nutritionTargetFor(perfil(pesoKg = null)))
         assertNull(nutritionTargetFor(perfil(alturaCm = null)))
         assertNull(nutritionTargetFor(perfil(edad = null)))
-        assertNull(nutritionTargetFor(perfil(sexo = null)))
+        // El sexo es opcional: sin él se usa la fórmula neutra (Sexo.OTRO)
+        val sinSexo = nutritionTargetFor(perfil(sexo = null))
+        assertNotNull(sinSexo)
+        assertEquals(nutritionTargetFor(perfil(sexo = Sexo.OTRO)), sinSexo)
         assertNull(nutritionTargetFor(perfil(objetivo = null)))
         assertNull(nutritionTargetFor(null))
     }

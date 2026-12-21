@@ -82,7 +82,6 @@ fun datosFaltantesObjetivo(profile: ProfileEntity?): List<String> {
     if ((profile.pesoKg ?: 0.0) <= 0.0) faltan += "peso"
     if ((profile.alturaCm ?: 0) < 50) faltan += "altura"
     if ((profile.edad ?: 0) <= 0) faltan += "edad"
-    if (profile.sexo == null) faltan += "sexo"
     return faltan
 }
 
@@ -119,7 +118,9 @@ fun nutritionTargetFor(
     val peso = profile.pesoKg?.takeIf { it > 0.0 } ?: return null
     val altura = profile.alturaCm?.takeIf { it >= 50 } ?: return null
     val edad = profile.edad?.takeIf { it > 0 } ?: return null
-    val sexo = profile.sexo ?: return null
+    // El sexo es opcional en el perfil: si no se indicó se usa la fórmula neutra (Sexo.OTRO)
+    // para poder calcular el objetivo y generar planes sin obligar a rellenarlo.
+    val sexo = profile.sexo ?: Sexo.OTRO
     val bmrReal = bmrMifflin(peso, altura, edad, sexo) ?: return null
     val bmr = bmrReal.roundToInt().coerceAtLeast(1)
     val factor = (actividad ?: NivelActividad.LIGERO).factor
