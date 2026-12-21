@@ -19,3 +19,29 @@ enum class TrenoDestination(
     Progreso("progreso", "Progreso", Icons.AutoMirrored.Rounded.ShowChart),
     Nutricion("nutricion", "Nutrición", Icons.Rounded.Restaurant),
 }
+
+/** Subpestañas de Nutrición. */
+enum class NutritionTab(val label: String) {
+    Diario("Diario"),
+    Plan("Plan"),
+    Recetario("Recetario"),
+    Compra("Compra"),
+}
+
+/** Subpestañas de Progreso. */
+enum class ProgresoSeccion(val label: String) {
+    Resumen("Resumen"),
+    Fuerza("Fuerza"),
+    Cardio("Cardio"),
+    Cuerpo("Cuerpo"),
+    Historial("Historial"),
+}
+
+/** ¿La ruta pertenece a la pestaña indicada de la barra inferior? */
+fun TrenoDestination.contieneRuta(route: String?): Boolean = when (this) {
+    TrenoDestination.Nutricion -> route == routeBase || route?.startsWith("$routeBase/") == true
+    else -> route == routeBase
+}
+
+private val TrenoDestination.routeBase: String
+    get() = route

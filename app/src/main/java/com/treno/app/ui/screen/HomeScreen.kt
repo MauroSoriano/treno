@@ -1,5 +1,6 @@
 package com.treno.app.ui.screen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,11 +27,13 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +41,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.ExerciseEntity
@@ -80,14 +89,17 @@ import com.treno.app.ui.theme.CardioTrack
 import com.treno.app.ui.theme.FocusEnd
 import com.treno.app.ui.theme.FocusStart
 import com.treno.app.ui.theme.FocusTrack
+import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
+import com.treno.app.ui.theme.TrenoSurface2
 import com.treno.app.ui.theme.TrenoText
 import com.treno.app.ui.theme.workoutColor
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -112,8 +124,15 @@ fun HomeScreen(
     entrenando: Boolean = false,
     hayEntrenoHoy: Boolean = false,
     fotoPerfil: String? = null,
+    // Resumen compacto de nutrición y tiempo estimado (S2)
+    nutricionCompleta: Boolean = false,
+    nutricionKcal: Double? = null,
+    nutricionObjetivoKcal: Int? = null,
+    tiempoEstimadoMin: Int? = null,
+    scrollToTopSignal: Int = 0,
     onOpenProfile: () -> Unit = {},
     onStartWorkout: () -> Unit = {},
+    onOpenNutrition: () -> Unit = {},
     onUpdateSet: (Long, SetInput) -> Unit = { _, _ -> },
     onDeleteSet: (Long) -> Unit = {},
     onDeleteSession: (Long) -> Unit = {},
@@ -131,12 +150,37 @@ fun HomeScreen(
     var editarSerie by remember { mutableStateOf<SetEntryEntity?>(null) }
     var editarSerieTimeBased by remember { mutableStateOf(false) }
     var editarSerieEsCardio by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) scrollState.animateScrollTo(0)
+    }
+
+    val esDescanso = WorkoutType.DESCANSO in tiposHoy
+    val entrenoPlanificado = hayEntrenoHoy || tiposHoy.any { it != WorkoutType.DESCANSO }
+    val tituloHoy = when {
+        entrenando -> tiposHoy.filter { it != WorkoutType.DESCANSO }.displayLabel().ifBlank { "Entrenamiento en curso" }
+        tiposHoy.isNotEmpty() -> tiposHoy.displayLabel()
+        else -> "Sin planificar"
+    }
+    val subtituloHoy = when {
+        estadoHoy == DayStatus.SALTADO_EVENTO -> "No entrenado por evento inesperado"
+        entrenando -> "Sesión en curso · puedes continuar donde la dejaste"
+        tiposHoy.isEmpty() -> "Toca Plan para asignar tu entrenamiento"
+        esDescanso -> "Descanso planificado · la racha sigue"
+        else -> "Entrenamiento planificado para hoy"
+    }
+    val botonHoy = when {
+        entrenando -> "Continuar entrenamiento"
+        entrenoPlanificado -> "Empezar entrenamiento"
+        esDescanso -> "Entrenar igualmente"
+        else -> "Elegir entrenamiento"
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(com.treno.app.ui.theme.TrenoBg)
-            .verticalScroll(rememberScrollState())
+            .background(TrenoBg)
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Row(
@@ -178,30 +222,24 @@ fun HomeScreen(
             }
         }
 
-        Spacer(Modifier.height(22.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            pillars.forEach { pillar ->
-                PillarCard(
-                    pillar = pillar,
-                    modifier = Modifier.weight(1f),
-                    onClick = { guiaPilar = pillar.pillar },
-                )
-            }
-        }
-
         Spacer(Modifier.height(18.dp))
 
+        // ---- Tarjeta principal «Hoy» ----
+        val hoyShape = RoundedCornerShape(22.dp)
         Surface(
             color = TrenoSurface,
-            shape = RoundedCornerShape(20.dp),
+            shape = hoyShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TrenoBorder, RoundedCornerShape(20.dp))
+                .border(
+                    1.dp,
+                    if (entrenoPlanificado || entrenando) BrandGreen.copy(alpha = 0.45f) else TrenoBorder,
+                    hoyShape,
+                )
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             text = if (diaSemanaHoy.isBlank()) "HOY" else "HOY · $diaSemanaHoy",
                             color = TrenoMuted,
@@ -211,22 +249,17 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = tiposHoy.displayLabel(),
+                            text = tituloHoy,
                             color = TrenoText,
-                            fontSize = 20.sp,
+                            fontSize = 23.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = when {
-                                estadoHoy == DayStatus.SALTADO_EVENTO -> "No entrenado por evento inesperado"
-                                entrenando -> "Sesión en curso · puedes continuar donde la dejaste"
-                                tiposHoy.isEmpty() -> "Toca Plan para asignar tu entrenamiento"
-                                WorkoutType.DESCANSO in tiposHoy -> "Descanso planificado · la racha sigue"
-                                else -> "Entrenamiento planificado para hoy"
-                            },
+                            text = subtituloHoy,
                             color = if (estadoHoy == DayStatus.SALTADO_EVENTO) Amber else TrenoMuted,
                             fontSize = 13.sp,
+                            lineHeight = 18.sp,
                         )
                     }
                     Box(
@@ -236,8 +269,21 @@ fun HomeScreen(
                             .background(BrandGreen.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = BrandGreen)
+                        Icon(
+                            if (esDescanso && !entrenando) Icons.Rounded.CalendarMonth else Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = BrandGreen,
+                        )
                     }
+                }
+                if (tiempoEstimadoMin != null && (entrenoPlanificado || entrenando)) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "≈ $tiempoEstimadoMin min estimados",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(
@@ -251,11 +297,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = when {
-                            entrenando -> "Continuar entrenamiento"
-                            hayEntrenoHoy -> "Empezar entrenamiento"
-                            else -> "Elegir entrenamiento"
-                        },
+                        text = botonHoy,
                         color = Color(0xFF182108),
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -264,46 +306,116 @@ fun HomeScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            StatCard(
-                label = "Racha",
-                value = rachaSemanas.toString(),
-                suffix = if (rachaSemanas == 1) " sem" else " sem",
-                icon = Icons.Rounded.LocalFireDepartment,
-                iconTint = Amber,
-                modifier = Modifier.weight(1f),
-            )
-            StatCard(
-                label = "Semana",
-                value = sesionesSemana.toString(),
-                suffix = "/$objetivoSemanal",
-                icon = Icons.Rounded.Bolt,
-                iconTint = CardioEnd,
-                modifier = Modifier.weight(1f),
-            )
-            StatCard(
-                label = "Fuerza",
-                value = fuerza.first,
-                suffix = fuerza.second,
-                icon = Icons.Rounded.FitnessCenter,
-                iconTint = FocusEnd,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        // ---- Resumen compacto de nutrición ----
+        NutritionTodayCard(
+            completa = nutricionCompleta,
+            kcal = nutricionKcal,
+            objetivo = nutricionObjetivoKcal,
+            onOpen = onOpenNutrition,
+        )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
+        // ---- Adherencia semanal y racha ----
+        val objetivo = objetivoSemanal.coerceAtLeast(1)
+        val adherencia = (sesionesSemana.toFloat() / objetivo.toFloat()).coerceIn(0f, 1f)
+        val semanaShape = RoundedCornerShape(18.dp)
         Surface(
             color = TrenoSurface,
-            shape = RoundedCornerShape(16.dp),
+            shape = semanaShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TrenoBorder, RoundedCornerShape(16.dp))
+                .border(1.dp, TrenoBorder, semanaShape)
         ) {
             Row(
-                Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AdherenceRing(
+                    progress = adherencia,
+                    centerText = "$sesionesSemana/$objetivo",
+                    size = 86.dp,
+                    strokeWidth = 7.dp,
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "ADHERENCIA SEMANAL",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.2.sp,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = when {
+                            sesionesSemana >= objetivo -> "¡Semana cumplida!"
+                            objetivo - sesionesSemana == 1 -> "Te falta 1 sesión esta semana"
+                            else -> "Te faltan ${objetivo - sesionesSemana} sesiones"
+                        },
+                        color = TrenoText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiniStat(
+                            icon = Icons.Rounded.LocalFireDepartment,
+                            tint = Amber,
+                            value = "$rachaSemanas sem",
+                            label = "Racha",
+                        )
+                        MiniStat(
+                            icon = Icons.Rounded.FitnessCenter,
+                            tint = FocusEnd,
+                            value = "${fuerza.first}${fuerza.second}",
+                            label = "Fuerza",
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        CollapsibleSection(
+            title = "Tus pilares",
+            subtitle = "Fuerza · Cardio · Enfoque",
+            icon = Icons.Rounded.FitnessCenter,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pillars.forEach { pillar ->
+                    PillarCard(
+                        pillar = pillar,
+                        modifier = Modifier.weight(1f),
+                        onClick = { guiaPilar = pillar.pillar },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        CollapsibleSection(
+            title = "Próximo entrenamiento",
+            subtitle = if (proximoTipos.isNotEmpty()) {
+                val dia = if (proximoDia.isBlank()) "Próximamente" else proximoDia
+                "${proximoTipos.displayLabel()} · $dia"
+            } else {
+                "Sin más entrenamientos esta semana"
+            },
+            icon = Icons.Rounded.CalendarMonth,
+        ) {
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(TrenoSurface2)
+                    .border(1.dp, TrenoBorder, shape)
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -314,8 +426,6 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Próximo", color = TrenoMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                    Spacer(Modifier.height(2.dp))
                     if (proximoTipos.isNotEmpty()) {
                         Text(proximoTipos.displayLabel(), color = TrenoText, fontWeight = FontWeight.SemiBold)
                         val dia = if (proximoDia.isBlank()) "Próximamente" else proximoDia
@@ -325,75 +435,51 @@ fun HomeScreen(
                         Text("Puedes añadir días en Plan", color = TrenoMuted, fontSize = 12.sp)
                     }
                 }
-                Icon(
-                    imageVector = Icons.Rounded.CalendarMonth,
-                    contentDescription = null,
-                    tint = TrenoMuted,
-                    modifier = Modifier.size(18.dp),
-                )
             }
-        }
-
-        Spacer(Modifier.height(22.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.History,
-                contentDescription = null,
-                tint = TrenoMuted,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "SESIONES RECIENTES",
-                color = TrenoMuted,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.4.sp,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "Últimos 2 días",
-                color = TrenoMuted,
-                fontSize = 10.sp,
-            )
         }
 
         Spacer(Modifier.height(10.dp))
 
-        if (sesionesRecientes.isEmpty()) {
-            val shape = RoundedCornerShape(16.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(TrenoSurface)
-                    .border(1.dp, TrenoBorder, shape)
-                    .padding(16.dp),
-            ) {
-                Text("Sin sesiones en los últimos 2 días", color = TrenoText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Cuando termines un entrenamiento aparecerá aquí con su fecha. El historial completo está en Entrenar.",
-                    color = TrenoMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                )
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                sesionesRecientes.forEach { session ->
-                    RecentSessionCard(
-                        session = session,
-                        sets = setsBySession[session.id].orEmpty(),
-                        weightUnit = weightUnit,
-                        todayEpochDay = hoyEpochDay,
-                        esLocale = esLocale,
-                        onOpen = { detalle = session },
+        CollapsibleSection(
+            title = "Sesiones recientes",
+            subtitle = when {
+                sesionesRecientes.isEmpty() -> "Sin sesiones en los últimos 2 días"
+                sesionesRecientes.size == 1 -> "1 sesión en los últimos 2 días"
+                else -> "${sesionesRecientes.size} sesiones en los últimos 2 días"
+            },
+            icon = Icons.Rounded.History,
+        ) {
+            if (sesionesRecientes.isEmpty()) {
+                val shape = RoundedCornerShape(14.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(TrenoSurface2)
+                        .border(1.dp, TrenoBorder, shape)
+                        .padding(14.dp),
+                ) {
+                    Text("Sin sesiones en los últimos 2 días", color = TrenoText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Cuando termines un entrenamiento aparecerá aquí con su fecha. El historial completo está en Entrenar.",
+                        color = TrenoMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
                     )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    sesionesRecientes.forEach { session ->
+                        RecentSessionCard(
+                            session = session,
+                            sets = setsBySession[session.id].orEmpty(),
+                            weightUnit = weightUnit,
+                            todayEpochDay = hoyEpochDay,
+                            esLocale = esLocale,
+                            onOpen = { detalle = session },
+                        )
+                    }
                 }
             }
         }
@@ -445,6 +531,236 @@ fun HomeScreen(
             exercises = exercises,
             onDismiss = { guiaPilar = null },
         )
+    }
+}
+
+@Composable
+private fun NutritionTodayCard(
+    completa: Boolean,
+    kcal: Double?,
+    objetivo: Int?,
+    onOpen: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape)
+            .clickable(onClick = onOpen),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.Restaurant,
+                    contentDescription = null,
+                    tint = BrandGreen,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "NUTRICIÓN HOY",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("Abrir", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = BrandGreen,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            when {
+                !completa -> {
+                    Text("Completa tu perfil de nutrición", color = TrenoText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Añade país, objetivo y comidas para ver tu resumen diario y registrar alimentos.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                objetivo != null && objetivo > 0 -> {
+                    val consumido = kcal ?: 0.0
+                    val fraccion = (consumido / objetivo.toDouble()).coerceIn(0.0, 1.0).toFloat()
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            "${consumido.roundToInt()}",
+                            color = TrenoText,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "/ $objetivo kcal",
+                            color = TrenoMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(bottom = 3.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text("Registrar comida", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(TrenoSurface2)
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(fraccion)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(BrandGreen)
+                        )
+                    }
+                    if (consumido <= 0.0) {
+                        Spacer(Modifier.height(5.dp))
+                        Text("Aún no has registrado comidas hoy. Toca para añadir la primera.", color = TrenoMuted, fontSize = 10.sp)
+                    }
+                }
+                else -> {
+                    Text("Sin objetivo diario", color = TrenoText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Revisa tus datos corporales y de nutrición en Perfil para calcular tus calorías.",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(
+    icon: ImageVector,
+    tint: Color,
+    value: String,
+    label: String,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(TrenoSurface2)
+            .border(1.dp, TrenoBorder, shape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(5.dp))
+        Column {
+            Text(value, color = TrenoText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, color = TrenoMuted, fontSize = 8.sp, letterSpacing = 0.6.sp)
+        }
+    }
+}
+
+@Composable
+private fun AdherenceRing(
+    progress: Float,
+    centerText: String,
+    size: Dp,
+    strokeWidth: Dp,
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val stroke = strokeWidth.toPx()
+            val diameter = this.size.minDimension - stroke
+            val topLeft = Offset((this.size.width - diameter) / 2f, (this.size.height - diameter) / 2f)
+            val arcSize = Size(diameter, diameter)
+            drawArc(
+                color = BrandGreenTrack,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            if (clamped > 0f) {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(BrandGreenSoft, BrandGreen, BrandGreenSoft),
+                        center = Offset(this.size.width / 2f, this.size.height / 2f),
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = 360f * clamped,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(centerText, color = TrenoText, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+            Text("SEMANA", color = TrenoMuted, fontSize = 8.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp)
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleSection(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    initiallyExpanded: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape)
+            .clickable { expanded = !expanded },
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(TrenoSurface2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = TrenoMuted, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = TrenoText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(subtitle, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = if (expanded) "Contraer $title" else "Expandir $title",
+                    tint = TrenoMuted,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(if (expanded) 90f else 0f),
+                )
+            }
+            if (expanded) {
+                Spacer(Modifier.height(12.dp))
+                content()
+            }
+        }
     }
 }
 
@@ -569,41 +885,6 @@ private fun RecentSessionCard(
                         modifier = Modifier.size(16.dp),
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatCard(
-    label: String,
-    value: String,
-    suffix: String,
-    icon: ImageVector,
-    iconTint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = TrenoSurface,
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier.border(1.dp, TrenoBorder, RoundedCornerShape(16.dp))
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(label.uppercase(), color = TrenoMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, color = TrenoText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    suffix,
-                    color = TrenoMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(bottom = 3.dp),
-                    maxLines = 1,
-                )
             }
         }
     }

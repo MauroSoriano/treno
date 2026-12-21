@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.treno.app.data.entity.EventResolutionEntity
@@ -98,10 +101,15 @@ fun PlanScreen(
     onSetStandardDay: (Int, List<WorkoutType>) -> Unit,
     onApplyStandard: (Long) -> Unit,
     onSaveCurrentWeekAsStandard: (Long) -> Unit,
+    scrollToTopSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val hoy = remember { LocalDate.now() }
     var weekStart by remember { mutableStateOf(hoy.with(DayOfWeek.MONDAY)) }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) scrollState.animateScrollTo(0)
+    }
     val desde = weekStart.toEpochDay()
     val hasta = desde + 6
 
@@ -136,7 +144,25 @@ fun PlanScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(TrenoBg)
-                .verticalScroll(rememberScrollState())
+                .pointerInput(weekStart) {
+                    var total = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            total += dragAmount
+                            change.consume()
+                        },
+                        onDragCancel = { total = 0f },
+                        onDragEnd = {
+                            if (total > 90f) {
+                                weekStart = weekStart.minusWeeks(1)
+                            } else if (total < -90f) {
+                                weekStart = weekStart.plusWeeks(1)
+                            }
+                        },
+                    )
+                }
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
             Text("PLAN", color = TrenoMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)

@@ -4,6 +4,8 @@
 >
 > **Sprint S1 (F1-Nutrición) implementado en BD v25**: plan general siempre con todas las gastronomías; antojo por día elegible para cualquier día del plan (editable o reversible después), sin repetir el mismo plato dentro de un día; recetario de 110 recetas con variedad por gastronomía; confirmación al reemplazar un plan general; registrar día completo, registro rápido al tocar platos y deshacer.
 >
+> **Sprint S2 (F1-navegación) implementado**: Inicio renovado con tarjeta «Hoy», resumen compacto de nutrición, anillo de adherencia semanal/racha y secciones plegables; botón central Entrenar con bottom sheet (lo de hoy, libre, elegir rutina, continuar sesión activa); rutas completas para Plan y compras, Recetario y Recordatorios con atrás y deep links (`treno://nutricion/plan`, `/recetario`, `/compra`, `/recordatorios`); subpestañas en Nutrición (Diario · Plan · Recetario · Compra) y Progreso (Resumen · Fuerza · Cardio · Cuerpo · Historial); pulsación larga de pestañas con atajos, re-toque con scroll arriba y deslizamiento entre días/semanas.
+>
 > Objetivo de esta hoja de ruta: ordenar la evolución para convertir Treno en una app más rápida, clara y útil a diario, **sin perder su ADN**: datos en el teléfono, sin cuentas, sin castigos, sin publicidad y con servicios externos solo cuando aportan (y siempre explicados).
 
 ---
@@ -182,19 +184,19 @@ Cada fase debe terminar con: tests unitarios en verde, migración de BD probada 
 
 | Sprint | Contenido | Entregable |
 |---|---|---|
-| **S1** | F1-Nutrición: selector de gastronomía/antojo, plan existente con confirmación, `cocina` en BD/backup, «Registrar todo el día» y registro rápido al tocar platos | Plan por cocina + registro rápido funcionando con tests y migración v24 |
-| **S2** | F1 visual/navegación: Inicio «Hoy», bottom sheet de Entrenar, rutas completas y subpestañas | Navegación v1.1 y Home renovada |
+| **S1** | F1-Nutrición: selector de gastronomía/antojo, plan existente con confirmación, `antojosPorDia` en BD/backup, «Registrar todo el día» y registro rápido al tocar platos | Plan por día + registro rápido funcionando con tests y migración v25 (completado) |
+| **S2** | F1 visual/navegación: Inicio «Hoy», bottom sheet de Entrenar, rutas completas y subpestañas | Navegación v1.1 y Home renovada (completado) |
 | **S3** | F1 nutrición cotidiana: copiar comida/día, macros entreno/descanso, editar/mover alimentos | Diario más rápido y flexible |
 | **S4–S5** | F2: rutinas propias, progresión sugerida, historial por ejercicio, superseries/RPE | Entrenamiento v1.2 |
 | **S6–S7** | F3: tendencias, fotos de progreso, informe PDF, compra conectada, recetario con búsqueda | Progreso y nutrición avanzada |
 | **S8** | F4: widgets, notificaciones accionables, backup cifrado, tablet | Plataforma y hábitos |
 
 ### Próximo paso concreto
-Comenzar por **S1 (F1-Nutrición)**:
-1. Reglas puras `cocinaDeReceta`, `cocinasDisponibles`, `detectarCocina` y filtrado de recetas por cocina + tests.
-2. BD v24 (`meal_plans.cocina`) y backup JSON.
-3. Repositorio: generar plan con cocina, registrar día completo, deshacer registro.
-4. UI «Plan y compras»: selector/antojo, aviso de plan existente, botón de registro del día y tarjetas pulsables; «＋ Añadir hoy» en Plato del día y recetario.
+S1 y S2 completados. Seguir con **S3 (F1-Nutrición cotidiana)** cuando se dé el visto bueno:
+1. Copiar una comida o un día completo del diario a otra fecha y mover alimentos entre comidas.
+2. Editar cantidad de un alimento sin borrar y volver a crearlo.
+3. Macros objetivo distintos para día de entrenamiento y día de descanso.
+4. «Lo de ayer» y favoritos primero en el registro rápido.
 5. Tests + emulador + release.
 
 ---

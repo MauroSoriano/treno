@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -104,6 +106,8 @@ import com.treno.app.data.nutrition.unidadesPorcion
 import com.treno.app.data.progress.formatInteger
 import com.treno.app.data.reminder.MealReminderConfig
 import com.treno.app.data.reminder.MealReminderSlot
+import com.treno.app.ui.components.SubtabsRow
+import com.treno.app.ui.navigation.NutritionTab
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.voice.rememberVoiceController
 import com.treno.app.ui.theme.BrandGreen
@@ -163,6 +167,11 @@ fun NutritionScreen(
     planActions: PlanActions = PlanActions(),
     assistantCommand: NutritionAssistantRequest? = null,
     onAssistantCommandHandled: () -> Unit = {},
+    onOpenPlan: (() -> Unit)? = null,
+    onOpenCompra: (() -> Unit)? = null,
+    onOpenRecetario: ((Long?) -> Unit)? = null,
+    onOpenRecordatorios: (() -> Unit)? = null,
+    scrollToTopSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
@@ -214,6 +223,27 @@ fun NutritionScreen(
     val permisoNotificaciones = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* Si se concede o no, el recordatorio queda guardado; la notificación depende del permiso. */ }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) scrollState.animateScrollTo(0)
+    }
+    val abrirPlan: () -> Unit = { if (onOpenPlan != null) onOpenPlan() else mostrarPlan = true }
+    val abrirCompra: () -> Unit = { if (onOpenCompra != null) onOpenCompra() else mostrarPlan = true }
+    val abrirRecetario: (Long?) -> Unit = { id ->
+        if (onOpenRecetario != null) onOpenRecetario(id) else {
+            recetaInicialId = id
+            mostrarRecetario = true
+        }
+    }
+    val abrirRecordatorios: () -> Unit = {
+        if (onOpenRecordatorios != null) onOpenRecordatorios() else {
+            scope.launch {
+                recordatorioConfig = runCatching { onLoadReminderConfig() }
+                    .getOrElse { MealReminderConfig() }
+                mostrarRecordatorios = true
+            }
+        }
+    }
 
     LaunchedEffect(fechaSel, refreshKey) {
         diary = runCatching { onLoadDay(fechaSel) }.getOrElse { DayDiary(fechaSel) }
@@ -425,7 +455,27 @@ fun NutritionScreen(
         modifier = modifier
             .fillMaxSize()
             .background(TrenoBg)
-            .verticalScroll(rememberScrollState())
+            .pointerInput(fechaSel, hoyEpochDay) {
+                var total = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        total += dragAmount
+                        change.consume()
+                    },
+                    onDragCancel = { total = 0f },
+                    onDragEnd = {
+                        if (total > 90f) {
+                            fechaSel -= 1
+                            feedback = null
+                        } else if (total < -90f && fechaSel < hoyEpochDay) {
+                            fechaSel += 1
+                            feedback = null
+                        }
+                    },
+                )
+            }
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Text(
@@ -444,7 +494,21 @@ fun NutritionScreen(
             fontSize = 12.sp,
             lineHeight = 17.sp,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        SubtabsRow(
+            labels = NutritionTab.entries.map { it.label },
+            selectedIndex = 0,
+            onSelect = { index ->
+                when (NutritionTab.entries[index]) {
+                    NutritionTab.Diario -> Unit
+                    NutritionTab.Plan -> abrirPlan()
+                    NutritionTab.Recetario -> abrirRecetario(null)
+                    NutritionTab.Compra -> abrirCompra()
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
 
         if (!completa) {
             IncompleteNutritionCard(profile = profile, onOpenProfile = onOpenProfile)
@@ -792,17 +856,13 @@ fun NutritionScreen(
                     RecommendationsSection(
                         recomendacionesHoy = datos.recomendacionesHoy,
                         recomendacionesSemana = datos.recomendacionesSemana,
-                        onOpenReceta = { id ->
-                            recetaInicialId = id
-                            mostrarRecetario = true
-                        },
+                        onOpenReceta = { id -> abrirRecetario(id) },
                         onQuickAddReceta = { id ->
                             val receta = (RecipeBook.recetas + recetasPropias).firstOrNull { it.id == id }
                             if (receta != null) {
                                 agregarRecetaRapida(receta)
                             } else {
-                                recetaInicialId = id
-                                mostrarRecetario = true
+                                abrirRecetario(id)
                             }
                         },
                     )
@@ -817,16 +877,13 @@ fun NutritionScreen(
                 ActionTile(
                     title = "Plan y compras",
                     subtitle = "Plan, guardadas y compra",
-                    onClick = { mostrarPlan = true },
+                    onClick = abrirPlan,
                     modifier = Modifier.weight(1f),
                 )
                 ActionTile(
                     title = "Recetario",
                     subtitle = "Platos con foto y vídeo",
-                    onClick = {
-                        recetaInicialId = null
-                        mostrarRecetario = true
-                    },
+                    onClick = { abrirRecetario(null) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -834,13 +891,7 @@ fun NutritionScreen(
             ActionTile(
                 title = "Recordatorios",
                 subtitle = "Avisos por comida",
-                onClick = {
-                    scope.launch {
-                        recordatorioConfig = runCatching { onLoadReminderConfig() }
-                            .getOrElse { MealReminderConfig() }
-                        mostrarRecordatorios = true
-                    }
-                },
+                onClick = abrirRecordatorios,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

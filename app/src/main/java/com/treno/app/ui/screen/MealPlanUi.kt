@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
@@ -103,9 +104,12 @@ internal fun MealPlanDialog(
     onDismiss: () -> Unit,
     onOpenRecipe: (Long) -> Unit,
     onRefresh: () -> Unit,
+    enRuta: Boolean = false,
+    initialTab: Int = 0,
+    onTabChange: (Int) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(initialTab) }
     var cargando by remember { mutableStateOf(true) }
     var plan by remember { mutableStateOf<PlanGuardado?>(null) }
     var guardadas by remember { mutableStateOf<List<ComidaGuardada>>(emptyList()) }
@@ -170,6 +174,7 @@ internal fun MealPlanDialog(
             guardadas = runCatching { actions.loadSavedMeals() }.getOrElse { guardadas }
             generando = false
             tab = 0
+            onTabChange(0)
             aviso = when {
                 nuevo != null -> "Plan general de $dias día${if (dias == 1) "" else "s"} generado con todas las gastronomías."
                 intento.isFailure -> "No se pudo generar el plan (${intento.exceptionOrNull()?.message?.take(90) ?: "error inesperado"})."
@@ -202,6 +207,7 @@ internal fun MealPlanDialog(
                 diaSel = diaActual
                 cocinaSel = nuevo.cocinaDelDia(diaActual)
                 tab = 0
+                onTabChange(0)
                 antojo = ""
                 val etiquetaDia = if (diaActual == 0) "de hoy" else "del día ${diaActual + 1}"
                 val cocinaAplicada = nuevo.cocinaDelDia(diaActual)
@@ -232,15 +238,14 @@ internal fun MealPlanDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    val contenido: @Composable () -> Unit = {
         Surface(modifier = Modifier.fillMaxSize(), color = TrenoBg) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding(),
+                modifier = if (enRuta) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxSize().systemBarsPadding()
+                },
             ) {
                 Column(
                     modifier = Modifier
@@ -259,8 +264,8 @@ internal fun MealPlanDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = "Cerrar plan y compras",
+                                if (enRuta) Icons.Rounded.ArrowBack else Icons.Rounded.Close,
+                                contentDescription = if (enRuta) "Volver" else "Cerrar plan y compras",
                                 tint = TrenoText,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -290,6 +295,7 @@ internal fun MealPlanDialog(
                                     .border(1.dp, if (selected) BrandGreen else TrenoBorder, shape)
                                     .clickable {
                                         tab = i
+                                        onTabChange(i)
                                         aviso = null
                                     }
                                     .padding(vertical = 8.dp),
@@ -488,6 +494,17 @@ internal fun MealPlanDialog(
                     }
                 }
             }
+        }
+    }
+
+    if (enRuta) {
+        contenido()
+    } else {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            contenido()
         }
     }
 

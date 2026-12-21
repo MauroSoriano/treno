@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +74,7 @@ import com.treno.app.data.entity.SessionExerciseEntity
 import com.treno.app.data.entity.SetEntryEntity
 import com.treno.app.data.model.SensacionEntrenamiento
 import com.treno.app.data.model.WeightUnit
+import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.displayLabel
 import com.treno.app.data.plan.weekMonday
 import com.treno.app.data.progress.BodyMetric
@@ -122,6 +125,8 @@ import com.treno.app.data.session.resumenTimeBased
 import com.treno.app.ui.components.EditSetDialog
 import com.treno.app.ui.components.ExerciseThumbByName
 import com.treno.app.ui.components.SessionDetailDialog
+import com.treno.app.ui.components.SubtabsRow
+import com.treno.app.ui.navigation.ProgresoSeccion
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.CardioEnd
@@ -157,6 +162,9 @@ fun ProgressScreen(
     onUpdateBodyEntry: (Long, Double?, Double?, Double?, Double?, Double?, Double?, Double?, Double?) -> Unit =
         { _, _, _, _, _, _, _, _, _ -> },
     onDeleteBodyEntry: (Long) -> Unit = {},
+    seccion: ProgresoSeccion = ProgresoSeccion.Resumen,
+    onSeccionChange: (ProgresoSeccion) -> Unit = {},
+    scrollToTopSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
@@ -222,7 +230,21 @@ fun ProgressScreen(
     }
     val sesionValorada = remember(terminadas) { latestRatedSession(terminadas) }
 
+    val listState = rememberLazyListState()
+    val sesionesCardio = remember(terminadas) {
+        terminadas.filter { sesion ->
+            (sesion.tipos.ifEmpty { listOf(sesion.tipo) }).contains(WorkoutType.CARDIO)
+        }
+    }
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+    }
+    LaunchedEffect(seccion) {
+        listState.scrollToItem(0)
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(TrenoBg),
@@ -251,234 +273,285 @@ fun ProgressScreen(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ProgressStatCard(
-                    label = "Sesiones",
-                    value = terminadas.size.toString(),
-                    suffix = "",
-                    icon = Icons.Rounded.FitnessCenter,
-                    iconTint = BrandGreen,
-                    modifier = Modifier.weight(1f),
-                )
-                ProgressStatCard(
-                    label = "Min/sesión",
-                    value = tiempoMedioMin?.toString() ?: "—",
-                    suffix = if (tiempoMedioMin != null) " min" else "",
-                    icon = Icons.Rounded.TrendingUp,
-                    iconTint = CardioEnd,
-                    modifier = Modifier.weight(1f),
-                )
-                ProgressStatCard(
-                    label = "Racha",
-                    value = rachaSemanas.toString(),
-                    suffix = " sem",
-                    icon = Icons.Rounded.LocalFireDepartment,
-                    iconTint = Amber,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        item {
-            WeeklyActivityCard(
-                semanas = semanas,
-                seleccionada = semanaSeleccionada.coerceIn(0, semanas.lastIndex.coerceAtLeast(0)),
-                weightUnit = weightUnit,
-                pesoUsadoKg = pesoUsado,
-                usandoPesoReferencia = usandoPesoReferencia,
-                hoyEpochDay = hoyEpochDay,
-                esLocale = esLocale,
-                onSelect = { semanaSeleccionada = it },
-            )
-        }
-
-        resumenSemanal?.let { resumen ->
-            item {
-                WeeklySummaryCard(resumen = resumen, rachaSemanas = rachaSemanas)
-            }
-        }
-
-        sesionValorada?.let { sesion ->
-            item {
-                SensacionCard(sesion = sesion)
-            }
-        }
-
-        item {
-            BodyProfileCard(
-                profile = profile,
-                weightUnit = weightUnit,
-                activeDaysThisWeek = semanas.lastOrNull()?.activeDays ?: 0,
-            )
-        }
-
-        item {
-            SectionHeader(
-                icon = Icons.Rounded.TrendingUp,
-                title = "EVOLUCIÓN CORPORAL",
-                trailing = if (bodyEntries.isEmpty()) "" else {
-                    if (bodyEntries.size == 1) "1 medición" else "${bodyEntries.size} mediciones"
+            SubtabsRow(
+                labels = ProgresoSeccion.entries.map { it.label },
+                selectedIndex = seccion.ordinal,
+                onSelect = { index ->
+                    val nueva = ProgresoSeccion.entries.getOrNull(index) ?: return@SubtabsRow
+                    onSeccionChange(nueva)
                 },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        if (bodyEntries.isEmpty()) {
-            item {
-                EmptyProgressCard(
-                    title = "Sin mediciones todavía",
-                    message = "Rellena tus datos corporales en Perfil y pulsa «Guardar datos corporales»: cada guardado registra la medición de hoy y aquí verás tu gráfica de peso, grasa, músculo y medidas.",
-                )
-            }
-        } else {
-            item {
-                BodyEvolutionCard(
-                    entries = medicionesVisibles,
-                    metricas = metricasDisponibles,
-                    metrica = metricaCorporal,
-                    weightUnit = weightUnit,
-                    hoyEpochDay = hoyEpochDay,
-                    esLocale = esLocale,
-                    onSelectMetric = { metricaElegida = it },
-                    onEditEntry = { editarMedicion = it },
-                )
-            }
-            if (medicionesOrdenadas.size > 6) {
+        when (seccion) {
+            ProgresoSeccion.Resumen -> {
                 item {
-                    RecordsToggleButton(
-                        expanded = mostrarTodasMediciones,
-                        label = if (mostrarTodasMediciones) {
-                            "Ver menos"
-                        } else {
-                            "Ver todas las mediciones (${medicionesOrdenadas.size})"
-                        },
-                        onClick = { mostrarTodasMediciones = !mostrarTodasMediciones },
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ProgressStatCard(
+                            label = "Sesiones",
+                            value = terminadas.size.toString(),
+                            suffix = "",
+                            icon = Icons.Rounded.FitnessCenter,
+                            iconTint = BrandGreen,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ProgressStatCard(
+                            label = "Min/sesión",
+                            value = tiempoMedioMin?.toString() ?: "—",
+                            suffix = if (tiempoMedioMin != null) " min" else "",
+                            icon = Icons.Rounded.TrendingUp,
+                            iconTint = CardioEnd,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ProgressStatCard(
+                            label = "Racha",
+                            value = rachaSemanas.toString(),
+                            suffix = " sem",
+                            icon = Icons.Rounded.LocalFireDepartment,
+                            iconTint = Amber,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                resumenSemanal?.let { resumen ->
+                    item {
+                        WeeklySummaryCard(resumen = resumen, rachaSemanas = rachaSemanas)
+                    }
+                }
+
+                sesionValorada?.let { sesion ->
+                    item {
+                        SensacionCard(sesion = sesion)
+                    }
                 }
             }
-        }
 
-        item {
-            SectionHeader(
-                icon = Icons.Rounded.FitnessCenter,
-                title = "VOLUMEN POR GRUPO MUSCULAR",
-                trailing = if (volumenPorTipo.isEmpty()) "" else "Todo el historial",
-            )
-        }
-        if (volumenPorTipo.isEmpty()) {
-            item {
-                EmptyProgressCard(
-                    title = "Sin volumen por tipo todavía",
-                    message = "Termina sesiones con series de trabajo y aquí verás cuánto volumen dedicas a cada grupo muscular.",
-                )
-            }
-        } else {
-            item {
-                MuscleVolumeCard(
-                    volumenes = volumenPorTipo,
-                    weightUnit = weightUnit,
-                )
-            }
-        }
-
-        item {
-            SectionHeader(
-                icon = Icons.Rounded.TrendingUp,
-                title = "SERIES Y REPS POR SESIÓN",
-                trailing = if (esfuerzoSesiones.isEmpty()) "" else "Últimas ${esfuerzoSesiones.size}",
-            )
-        }
-        if (esfuerzoSesiones.isEmpty()) {
-            item {
-                EmptyProgressCard(
-                    title = "Sin sesiones todavía",
-                    message = "Cuando termines sesiones verás aquí tus series y repeticiones por sesión.",
-                )
-            }
-        } else {
-            item {
-                SessionEffortCard(esfuerzos = esfuerzoSesiones)
-            }
-        }
-
-        item {
-            SectionHeader(
-                icon = Icons.Rounded.Timer,
-                title = "DESCANSO ENTRE SERIES",
-                trailing = "Esta semana",
-            )
-        }
-        item {
-            RestOvertimeCard(stats = descansoStats)
-        }
-
-        item {
-            SectionHeader(
-                icon = Icons.Rounded.TrendingUp,
-                title = "RÉCORDS POR EJERCICIO",
-                trailing = if (records.isEmpty()) "" else "${records.size} ejercicios",
-            )
-        }
-
-        if (records.isEmpty()) {
-            item {
-                EmptyProgressCard(
-                    title = "Aún no hay récords",
-                    message = "Termina una sesión con series registradas y aquí verás tu mejor serie, tu 1RM estimado y tu evolución.",
-                )
-            }
-        } else {
-            items(recordsVisibles, key = { "record-${it.nombre}" }) { record ->
-                ExerciseRecordCard(
-                    record = record,
-                    weightUnit = weightUnit,
-                    hoyEpochDay = hoyEpochDay,
-                    esLocale = esLocale,
-                    onClick = { detalleRecord = record },
-                )
-            }
-            if (records.size > RECORDS_VISIBLES_POR_DEFECTO) {
+            ProgresoSeccion.Fuerza -> {
                 item {
-                    val restantes = records.size - RECORDS_VISIBLES_POR_DEFECTO
-                    RecordsToggleButton(
-                        expanded = mostrarTodosRecords,
-                        label = if (mostrarTodosRecords) {
-                            "Ver menos"
-                        } else if (restantes == 1) {
-                            "Ver 1 récord más"
-                        } else {
-                            "Ver los demás récords ($restantes)"
-                        },
-                        onClick = { mostrarTodosRecords = !mostrarTodosRecords },
+                    SectionHeader(
+                        icon = Icons.Rounded.FitnessCenter,
+                        title = "VOLUMEN POR GRUPO MUSCULAR",
+                        trailing = if (volumenPorTipo.isEmpty()) "" else "Todo el historial",
                     )
                 }
-            }
-        }
+                if (volumenPorTipo.isEmpty()) {
+                    item {
+                        EmptyProgressCard(
+                            title = "Sin volumen por tipo todavía",
+                            message = "Termina sesiones con series de trabajo y aquí verás cuánto volumen dedicas a cada grupo muscular.",
+                        )
+                    }
+                } else {
+                    item {
+                        MuscleVolumeCard(
+                            volumenes = volumenPorTipo,
+                            weightUnit = weightUnit,
+                        )
+                    }
+                }
 
-        item {
-            SectionHeader(
-                icon = Icons.Rounded.History,
-                title = "HISTORIAL DE SESIONES",
-                trailing = if (terminadas.isEmpty()) "" else "${terminadas.size} sesiones",
-            )
-        }
+                item {
+                    SectionHeader(
+                        icon = Icons.Rounded.TrendingUp,
+                        title = "SERIES Y REPS POR SESIÓN",
+                        trailing = if (esfuerzoSesiones.isEmpty()) "" else "Últimas ${esfuerzoSesiones.size}",
+                    )
+                }
+                if (esfuerzoSesiones.isEmpty()) {
+                    item {
+                        EmptyProgressCard(
+                            title = "Sin sesiones todavía",
+                            message = "Cuando termines sesiones verás aquí tus series y repeticiones por sesión.",
+                        )
+                    }
+                } else {
+                    item {
+                        SessionEffortCard(esfuerzos = esfuerzoSesiones)
+                    }
+                }
 
-        if (terminadas.isEmpty()) {
-            item {
-                EmptyProgressCard(
-                    title = "Sin sesiones terminadas",
-                    message = "Cuando termines tu primer entrenamiento aparecerá aquí con su ficha completa.",
-                )
+                item {
+                    SectionHeader(
+                        icon = Icons.Rounded.Timer,
+                        title = "DESCANSO ENTRE SERIES",
+                        trailing = "Esta semana",
+                    )
+                }
+                item {
+                    RestOvertimeCard(stats = descansoStats)
+                }
+
+                item {
+                    SectionHeader(
+                        icon = Icons.Rounded.TrendingUp,
+                        title = "RÉCORDS POR EJERCICIO",
+                        trailing = if (records.isEmpty()) "" else "${records.size} ejercicios",
+                    )
+                }
+
+                if (records.isEmpty()) {
+                    item {
+                        EmptyProgressCard(
+                            title = "Aún no hay récords",
+                            message = "Termina una sesión con series registradas y aquí verás tu mejor serie, tu 1RM estimado y tu evolución.",
+                        )
+                    }
+                } else {
+                    items(recordsVisibles, key = { "record-${it.nombre}" }) { record ->
+                        ExerciseRecordCard(
+                            record = record,
+                            weightUnit = weightUnit,
+                            hoyEpochDay = hoyEpochDay,
+                            esLocale = esLocale,
+                            onClick = { detalleRecord = record },
+                        )
+                    }
+                    if (records.size > RECORDS_VISIBLES_POR_DEFECTO) {
+                        item {
+                            val restantes = records.size - RECORDS_VISIBLES_POR_DEFECTO
+                            RecordsToggleButton(
+                                expanded = mostrarTodosRecords,
+                                label = if (mostrarTodosRecords) {
+                                    "Ver menos"
+                                } else if (restantes == 1) {
+                                    "Ver 1 récord más"
+                                } else {
+                                    "Ver los demás récords ($restantes)"
+                                },
+                                onClick = { mostrarTodosRecords = !mostrarTodosRecords },
+                            )
+                        }
+                    }
+                }
             }
-        } else {
-            items(terminadas, key = { "session-${it.id}" }) { session ->
-                ProgressSessionCard(
-                    session = session,
-                    sets = setsPorSesion[session.id].orEmpty(),
-                    weightUnit = weightUnit,
-                    hoyEpochDay = hoyEpochDay,
-                    esLocale = esLocale,
-                    onClick = { detalleSesion = session },
-                )
+
+            ProgresoSeccion.Cardio -> {
+                item {
+                    WeeklyActivityCard(
+                        semanas = semanas,
+                        seleccionada = semanaSeleccionada.coerceIn(0, semanas.lastIndex.coerceAtLeast(0)),
+                        weightUnit = weightUnit,
+                        pesoUsadoKg = pesoUsado,
+                        usandoPesoReferencia = usandoPesoReferencia,
+                        hoyEpochDay = hoyEpochDay,
+                        esLocale = esLocale,
+                        onSelect = { semanaSeleccionada = it },
+                    )
+                }
+
+                item {
+                    SectionHeader(
+                        icon = Icons.Rounded.Timer,
+                        title = "SESIONES DE CARDIO",
+                        trailing = if (sesionesCardio.isEmpty()) "" else "${sesionesCardio.size} sesiones",
+                    )
+                }
+                if (sesionesCardio.isEmpty()) {
+                    item {
+                        EmptyProgressCard(
+                            title = "Sin sesiones de cardio todavía",
+                            message = "Cuando termines un entrenamiento de cardio aparecerá aquí con su duración y calorías estimadas.",
+                        )
+                    }
+                } else {
+                    items(sesionesCardio, key = { "cardio-${it.id}" }) { session ->
+                        ProgressSessionCard(
+                            session = session,
+                            sets = setsPorSesion[session.id].orEmpty(),
+                            weightUnit = weightUnit,
+                            hoyEpochDay = hoyEpochDay,
+                            esLocale = esLocale,
+                            onClick = { detalleSesion = session },
+                        )
+                    }
+                }
+            }
+
+            ProgresoSeccion.Cuerpo -> {
+                item {
+                    BodyProfileCard(
+                        profile = profile,
+                        weightUnit = weightUnit,
+                        activeDaysThisWeek = semanas.lastOrNull()?.activeDays ?: 0,
+                    )
+                }
+
+                item {
+                    SectionHeader(
+                        icon = Icons.Rounded.TrendingUp,
+                        title = "EVOLUCIÓN CORPORAL",
+                        trailing = if (bodyEntries.isEmpty()) "" else {
+                            if (bodyEntries.size == 1) "1 medición" else "${bodyEntries.size} mediciones"
+                        },
+                    )
+                }
+
+                if (bodyEntries.isEmpty()) {
+                    item {
+                        EmptyProgressCard(
+                            title = "Sin mediciones todavía",
+                            message = "Rellena tus datos corporales en Perfil y pulsa «Guardar datos corporales»: cada guardado registra la medición de hoy y aquí verás tu gráfica de peso, grasa, músculo y medidas.",
+                        )
+                    }
+                } else {
+                    item {
+                        BodyEvolutionCard(
+                            entries = medicionesVisibles,
+                            metricas = metricasDisponibles,
+                            metrica = metricaCorporal,
+                            weightUnit = weightUnit,
+                            hoyEpochDay = hoyEpochDay,
+                            esLocale = esLocale,
+                            onSelectMetric = { metricaElegida = it },
+                            onEditEntry = { editarMedicion = it },
+                        )
+                    }
+                    if (medicionesOrdenadas.size > 6) {
+                        item {
+                            RecordsToggleButton(
+                                expanded = mostrarTodasMediciones,
+                                label = if (mostrarTodasMediciones) {
+                                    "Ver menos"
+                                } else {
+                                    "Ver todas las mediciones (${medicionesOrdenadas.size})"
+                                },
+                                onClick = { mostrarTodasMediciones = !mostrarTodasMediciones },
+                            )
+                        }
+                    }
+                }
+            }
+
+            ProgresoSeccion.Historial -> {
+                item {
+                    SectionHeader(
+                        icon = Icons.Rounded.History,
+                        title = "HISTORIAL DE SESIONES",
+                        trailing = if (terminadas.isEmpty()) "" else "${terminadas.size} sesiones",
+                    )
+                }
+
+                if (terminadas.isEmpty()) {
+                    item {
+                        EmptyProgressCard(
+                            title = "Sin sesiones terminadas",
+                            message = "Cuando termines tu primer entrenamiento aparecerá aquí con su ficha completa.",
+                        )
+                    }
+                } else {
+                    items(terminadas, key = { "session-${it.id}" }) { session ->
+                        ProgressSessionCard(
+                            session = session,
+                            sets = setsPorSesion[session.id].orEmpty(),
+                            weightUnit = weightUnit,
+                            hoyEpochDay = hoyEpochDay,
+                            esLocale = esLocale,
+                            onClick = { detalleSesion = session },
+                        )
+                    }
+                }
             }
         }
     }

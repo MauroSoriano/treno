@@ -184,6 +184,44 @@ class AssistantStartTest {
     }
 
     @Test
+    fun subrutasDeNutricionSeAbrenPorDeepLink() {
+        assertEquals(
+            AssistantAction.RegistrarComida(seccion = "plan"),
+            parseAssistantAction(view, data = "treno://nutricion/plan"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(seccion = "recetario"),
+            parseAssistantAction(view, data = "treno://nutricion/recetario"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(seccion = "compra"),
+            parseAssistantAction(view, data = "treno://nutricion/compra?origen=app"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(seccion = "recordatorios"),
+            parseAssistantAction(view, data = "https://treno.app/nutricion/recordatorios"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(seccion = "plan"),
+            parseAssistantAction(view, data = "treno://nutricion?tab=plan"),
+        )
+        assertEquals(
+            AssistantAction.RegistrarComida(seccion = "compra"),
+            parseAssistantAction(view, data = "treno://nutricion?seccion=compra"),
+        )
+        // Un texto o escaneo tiene prioridad y abre el Diario con el asistente
+        assertEquals(
+            AssistantAction.RegistrarComida(texto = "una manzana"),
+            parseAssistantAction(view, data = "treno://nutricion/plan?texto=una%20manzana"),
+        )
+        // Una subruta desconocida no rompe: abre el Diario
+        assertEquals(
+            AssistantAction.RegistrarComida(),
+            parseAssistantAction(view, data = "treno://nutricion/otra"),
+        )
+    }
+
+    @Test
     fun accionPropiaYExtraTipos() {
         assertEquals(AssistantAction.Start(), parseAssistantAction(ACTION_START_WORKOUT))
         assertEquals(

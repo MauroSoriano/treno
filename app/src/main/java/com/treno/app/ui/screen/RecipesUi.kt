@@ -2,6 +2,7 @@ package com.treno.app.ui.screen
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -93,6 +95,7 @@ internal fun RecipesDialog(
     onAddToShopping: suspend (Receta) -> Int = { 0 },
     onSaveUserRecipe: suspend (UserRecipeInput) -> Long? = { null },
     onDeleteUserRecipe: suspend (Long) -> Boolean = { false },
+    enRuta: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -105,15 +108,20 @@ internal fun RecipesDialog(
     var confirmarEliminar by remember { mutableStateOf<Receta?>(null) }
     var aviso by remember { mutableStateOf<String?>(null) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    BackHandler(enabled = seleccionada != null) {
+        seleccionadaId = null
+        videoError = null
+        aviso = null
+    }
+
+    val contenido: @Composable () -> Unit = {
         Surface(modifier = Modifier.fillMaxSize(), color = TrenoBg) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding(),
+                modifier = if (enRuta) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxSize().systemBarsPadding()
+                },
             ) {
                 val rec = seleccionada
                 if (rec != null) {
@@ -174,9 +182,21 @@ internal fun RecipesDialog(
                         },
                         onNueva = { mostrarNueva = true },
                         onClose = onDismiss,
+                        enRuta = enRuta,
                     )
                 }
             }
+        }
+    }
+
+    if (enRuta) {
+        contenido()
+    } else {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            contenido()
         }
     }
 
@@ -255,6 +275,7 @@ private fun RecetaLista(
     onQuickAdd: ((Receta) -> Unit)? = null,
     onNueva: () -> Unit,
     onClose: () -> Unit,
+    enRuta: Boolean = false,
 ) {
     Column(
         modifier = Modifier
@@ -273,8 +294,8 @@ private fun RecetaLista(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Cerrar recetario",
+                    if (enRuta) Icons.Rounded.ArrowBack else Icons.Rounded.Close,
+                    contentDescription = if (enRuta) "Volver" else "Cerrar recetario",
                     tint = TrenoText,
                     modifier = Modifier.size(18.dp),
                 )

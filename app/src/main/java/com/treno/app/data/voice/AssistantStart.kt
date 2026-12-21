@@ -24,10 +24,14 @@ sealed interface AssistantAction {
     data class RegistrarComida(
         val texto: String? = null,
         val escanear: Boolean = false,
+        /** Subruta de Nutrición a abrir: plan, recetario, compra o recordatorios. */
+        val seccion: String? = null,
     ) : AssistantAction
 }
 
 const val ACTION_START_WORKOUT = "com.treno.app.action.START_WORKOUT"
+
+private val SECCIONES_NUTRICION = setOf("plan", "recetario", "compra", "recordatorios")
 
 private val WORKOUT_WORDS = Regex(
     "\\b(entrenamiento|entrenar|entrena|sesion|rutina|workout|pesas|gimnasio|ejercicio|exercise)\\b"
@@ -66,11 +70,27 @@ fun parseAssistantAction(
     val accionPropia = action == ACTION_START_WORKOUT
 
     // 0) Deep link de nutrición: treno://nutricion?texto=... o ?escanear=1
+    //    y subrutas: treno://nutricion/plan, /recetario, /compra, /recordatorios
+    //    (también ?tab=plan, etc.).
     if (esVista && (dataLower.startsWith("treno://nutricion") || dataLower.startsWith("https://treno.app/nutricion"))) {
         val texto = queryValorCrudo(data, setOf("texto", "comida", "q"))
         val escanear = queryValorCrudo(data, setOf("escanear", "barcode", "codigo"))
             ?.lowercase() in setOf("1", "true", "si", "sí", "yes")
-        return AssistantAction.RegistrarComida(texto = texto, escanear = escanear && texto == null)
+        val ruta = dataLower.substringBefore('?').substringBefore('#')
+            .substringAfter("nutricion", "").trim('/')
+            .substringBefore('/')
+        val tab = queryValorCrudo(data, setOf("tab", "seccion", "pantalla"))?.lowercase()
+        val seccionPedida = when {
+            ruta in SECCIONES_NUTRICION -> ruta
+            tab in SECCIONES_NUTRICION -> tab
+            else -> null
+        }
+        val seccion = if (texto == null && !escanear) seccionPedida else null
+        return AssistantAction.RegistrarComida(
+            texto = texto,
+            escanear = escanear && texto == null && seccion == null,
+            seccion = seccion,
+        )
     }
 
     // 0b) App Actions: abrir Nutrición o «registrar comida» / escanear código

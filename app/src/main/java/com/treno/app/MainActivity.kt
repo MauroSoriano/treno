@@ -15,6 +15,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -35,8 +41,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,25 +61,45 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.treno.app.data.model.DayStatus
+import com.treno.app.data.model.TipoComida
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
+import com.treno.app.data.nutrition.DayDiary
+import com.treno.app.data.nutrition.RecipeBook
+import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.nutrition.nutritionProfileComplete
+import com.treno.app.data.nutrition.nutritionTargetFor
+import com.treno.app.data.nutrition.tipoComidaPorHora
 import com.treno.app.data.progress.epochDayOfMillis
 import com.treno.app.data.progress.pillarXpForSets
 import com.treno.app.data.progress.recentSessions
 import com.treno.app.data.progress.averageSessionMinutesOrFallback
 import com.treno.app.data.progress.averageStrengthOneRmKg
 import com.treno.app.data.progress.weeklyStreak
+import com.treno.app.data.reminder.MealReminderConfig
+import com.treno.app.data.reminder.MealReminderSlot
 import com.treno.app.data.reminder.ReminderScheduler
 import com.treno.app.data.voice.AssistantAction
 import com.treno.app.data.voice.parseAssistantAction
 import com.treno.app.ui.TrenoViewModel
+import com.treno.app.ui.components.ShortcutItem
+import com.treno.app.ui.components.ShortcutsSheet
 import com.treno.app.ui.components.StartWorkoutDialog
 import com.treno.app.ui.components.StartWorkoutRequest
+import com.treno.app.ui.components.SubtabsRow
+import com.treno.app.ui.components.TrainQuickSheet
+import com.treno.app.ui.components.TrenoBottomBar
+import com.treno.app.ui.navigation.NutritionTab
+import com.treno.app.ui.navigation.ProgresoSeccion
 import com.treno.app.ui.navigation.TrenoDestination
+import com.treno.app.ui.navigation.contieneRuta
 import com.treno.app.ui.screen.ExercisesScreen
 import com.treno.app.ui.screen.HomeScreen
+import com.treno.app.ui.screen.MealPlanDialog
+import com.treno.app.ui.screen.MealReminderDialog
 import com.treno.app.ui.screen.PlanActions
 import com.treno.app.ui.screen.RecipesActions
+import com.treno.app.ui.screen.RecipesDialog
 import com.treno.app.ui.screen.NutritionAssistantRequest
 import com.treno.app.ui.screen.NutritionScreen
 import com.treno.app.ui.screen.OnboardingScreen
@@ -86,14 +115,20 @@ import com.treno.app.ui.theme.TrenoText
 import com.treno.app.ui.theme.TrenoTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 private const val EJERCICIOS_ROUTE = "ejercicios"
 private const val PERFIL_ROUTE = "perfil"
+private const val NUTRICION_PLAN_ROUTE = "nutricion/plan"
+private const val NUTRICION_COMPRA_ROUTE = "nutricion/compra"
+private const val NUTRICION_RECETARIO_ROUTE = "nutricion/recetario"
+private const val NUTRICION_RECORDATORIOS_ROUTE = "nutricion/recordatorios"
 
 class MainActivity : ComponentActivity() {
     /** Petición venida del Asistente (App Actions), atajo o deep link: iniciar o ejecutar una orden. */
@@ -260,11 +295,91 @@ fun TrenoApp(
     }
     var startRequest by remember { mutableStateOf<StartWorkoutRequest?>(null) }
     var nutritionRequest by remember { mutableStateOf<NutritionAssistantRequest?>(null) }
+    val appScope = rememberCoroutineScope()
+    var homeScrollSignal by remember { mutableIntStateOf(0) }
+    var planScrollSignal by remember { mutableIntStateOf(0) }
+    var progressScrollSignal by remember { mutableIntStateOf(0) }
+    var nutritionScrollSignal by remember { mutableIntStateOf(0) }
+    var seccionProgreso by remember { mutableStateOf(ProgresoSeccion.Resumen) }
+    var showTrainSheet by remember { mutableStateOf(false) }
+    var shortcutsDestino by remember { mutableStateOf<TrenoDestination?>(null) }
+    var recetaInicialRuta by remember { mutableStateOf<Long?>(null) }
+    val hoyDiary by produceState<DayDiary?>(initialValue = null, hoyEpochDay, currentRoute) {
+        value = runCatching { viewModel.dayDiary(hoyEpochDay) }.getOrNull()
+    }
+    val nutricionCompleta = remember(profile) { nutritionProfileComplete(profile) }
+    val nutricionTarget = remember(profile) { nutritionTargetFor(profile) }
+    val tiempoEstimadoMin = remember(sessions) { averageSessionMinutesOrFallback(sessions) }
+
     val navigateToTrain: () -> Unit = {
         navController.navigate(TrenoDestination.Entrenar.route) {
             popUpTo(TrenoDestination.Inicio.route) { saveState = true }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+    val abrirNutricionPrincipal: () -> Unit = {
+        if (!navController.popBackStack(TrenoDestination.Nutricion.route, inclusive = false)) {
+            navController.navigate(TrenoDestination.Nutricion.route) {
+                popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+    val abrirNutricionSubruta: (String) -> Unit = { ruta ->
+        navController.navigate(ruta) {
+            popUpTo(TrenoDestination.Nutricion.route) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+    val cerrarRutaNutricion: () -> Unit = {
+        if (!navController.popBackStack(TrenoDestination.Nutricion.route, inclusive = false)) {
+            val actual = currentRoute
+            if (actual != null) {
+                navController.navigate(TrenoDestination.Nutricion.route) {
+                    popUpTo(actual) { inclusive = true }
+                    launchSingleTop = true
+                }
+            } else {
+                navController.navigate(TrenoDestination.Nutricion.route) { launchSingleTop = true }
+            }
+        }
+    }
+    val irATabNutricion: (NutritionTab) -> Unit = { tab ->
+        when (tab) {
+            NutritionTab.Diario -> abrirNutricionPrincipal()
+            NutritionTab.Plan -> {
+                if (currentRoute == NUTRICION_PLAN_ROUTE) {
+                    navController.navigate(NUTRICION_PLAN_ROUTE) {
+                        popUpTo(NUTRICION_PLAN_ROUTE) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } else {
+                    abrirNutricionSubruta(NUTRICION_PLAN_ROUTE)
+                }
+            }
+            NutritionTab.Recetario -> {
+                recetaInicialRuta = null
+                if (currentRoute == NUTRICION_RECETARIO_ROUTE) {
+                    navController.navigate(NUTRICION_RECETARIO_ROUTE) {
+                        popUpTo(NUTRICION_RECETARIO_ROUTE) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } else {
+                    abrirNutricionSubruta(NUTRICION_RECETARIO_ROUTE)
+                }
+            }
+            NutritionTab.Compra -> {
+                if (currentRoute == NUTRICION_COMPRA_ROUTE) {
+                    navController.navigate(NUTRICION_COMPRA_ROUTE) {
+                        popUpTo(NUTRICION_COMPRA_ROUTE) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } else {
+                    abrirNutricionSubruta(NUTRICION_COMPRA_ROUTE)
+                }
+            }
         }
     }
 
@@ -348,72 +463,109 @@ fun TrenoApp(
                 if (activeSession == null) onAssistantActionHandled()
             }
             is AssistantAction.RegistrarComida -> {
-                nutritionRequest = NutritionAssistantRequest(
-                    texto = accion.texto,
-                    escanear = accion.escanear,
-                )
-                navController.navigate(TrenoDestination.Nutricion.route) {
-                    popUpTo(TrenoDestination.Inicio.route) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
+                val seccion = accion.seccion
+                val abrirAsistente = accion.texto != null || accion.escanear
+                if (abrirAsistente) {
+                    nutritionRequest = NutritionAssistantRequest(
+                        texto = accion.texto,
+                        escanear = accion.escanear,
+                    )
+                }
+                when (seccion) {
+                    "plan" -> navController.navigate(NUTRICION_PLAN_ROUTE) {
+                        popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                        launchSingleTop = true
+                    }
+                    "compra" -> navController.navigate(NUTRICION_COMPRA_ROUTE) {
+                        popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                        launchSingleTop = true
+                    }
+                    "recetario" -> {
+                        recetaInicialRuta = null
+                        navController.navigate(NUTRICION_RECETARIO_ROUTE) {
+                            popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                            launchSingleTop = true
+                        }
+                    }
+                    "recordatorios" -> navController.navigate(NUTRICION_RECORDATORIOS_ROUTE) {
+                        popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                        launchSingleTop = true
+                    }
+                    else -> navController.navigate(TrenoDestination.Nutricion.route) {
+                        popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
                 }
                 onAssistantActionHandled()
             }
         }
     }
 
+    val planActions = PlanActions(
+        loadSavedMeals = { viewModel.savedMeals() },
+        saveMealAsSaved = { fecha, tipo, nombre -> viewModel.saveMealAsSaved(fecha, tipo, nombre) },
+        deleteSavedMeal = { id -> viewModel.deleteSavedMeal(id) },
+        registerSavedMeal = { fecha, tipo, id -> viewModel.registerSavedMeal(fecha, tipo, id) },
+        loadPlan = { viewModel.currentPlan() },
+        generatePlan = { dias, perfil -> viewModel.generateMealPlan(dias, perfil) },
+        setCravingsForDay = { dia, cocina, perfil -> viewModel.setCravingsForDay(dia, cocina, perfil) },
+        deletePlan = { viewModel.deleteCurrentPlan() },
+        swapMeal = { mealId, perfil -> viewModel.swapPlanMeal(mealId, perfil) },
+        addPlanMealToDiary = { fecha, mealId -> viewModel.addPlanMealToDiary(fecha, mealId) },
+        addPlanDayToDiary = { fecha, dia -> viewModel.addPlanDayToDiary(fecha, dia) },
+        removeMealItems = { ids -> viewModel.removeMealItems(ids) },
+        loadShopping = { viewModel.shoppingItems() },
+        generateShoppingFromPlan = { viewModel.generateShoppingFromPlan() },
+        toggleShopping = { id, marcado -> viewModel.setShoppingItemChecked(id, marcado) },
+        deleteShopping = { id -> viewModel.deleteShoppingItem(id) },
+        deleteCheckedShopping = { viewModel.deleteCheckedShoppingItems() },
+        clearShopping = { viewModel.clearShoppingItems() },
+    )
+    val recipesActions = RecipesActions(
+        loadUserRecipes = { viewModel.userRecipes() },
+        addUserRecipe = { input -> viewModel.addUserRecipe(input) },
+        deleteUserRecipe = { id -> viewModel.deleteUserRecipe(id) },
+        addRecipeToShopping = { receta -> viewModel.addRecipeToShopping(receta) },
+    )
+
     Scaffold(
         containerColor = TrenoBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            NavigationBar(
-                containerColor = TrenoSurface,
-                tonalElevation = 0.dp,
-            ) {
-                TrenoDestination.entries.forEach { destination ->
-                    val selected = currentRoute == destination.route
-                    val isCenter = destination == TrenoDestination.Entrenar
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (currentRoute != destination.route) {
-                                navController.navigate(destination.route) {
+            TrenoBottomBar(
+                currentRoute = currentRoute,
+                onSelect = { destination ->
+                    when (destination) {
+                        TrenoDestination.Entrenar -> showTrainSheet = true
+                        else -> {
+                            val esActual = destination.contieneRuta(currentRoute)
+                            when {
+                                esActual && currentRoute == destination.route -> when (destination) {
+                                    TrenoDestination.Inicio -> homeScrollSignal += 1
+                                    TrenoDestination.Plan -> planScrollSignal += 1
+                                    TrenoDestination.Progreso -> progressScrollSignal += 1
+                                    TrenoDestination.Nutricion -> nutritionScrollSignal += 1
+                                    else -> Unit
+                                }
+                                destination == TrenoDestination.Nutricion && esActual -> abrirNutricionPrincipal()
+                                else -> navController.navigate(destination.route) {
                                     popUpTo(TrenoDestination.Inicio.route) { saveState = true }
                                     launchSingleTop = true
                                     restoreState = true
                                 }
                             }
-                        },
-                        icon = {
-                            if (isCenter) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .background(BrandGreen, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = destination.label,
-                                        tint = Color(0xFF182108),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            } else {
-                                Icon(destination.icon, contentDescription = destination.label)
-                            }
-                        },
-                        label = { if (!isCenter) Text(destination.label, fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = TrenoText,
-                            selectedTextColor = TrenoText,
-                            unselectedIconColor = TrenoMuted,
-                            unselectedTextColor = TrenoMuted,
-                            indicatorColor = Color.Transparent,
-                        )
-                    )
-                }
-            }
+                        }
+                    }
+                },
+                onLongPress = { destination ->
+                    if (destination == TrenoDestination.Entrenar) {
+                        showTrainSheet = true
+                    } else {
+                        shortcutsDestino = destination
+                    }
+                },
+            )
         }
     ) { innerPadding ->
         NavHost(
@@ -451,6 +603,12 @@ fun TrenoApp(
                     exercises = exercises,
                     entrenando = activeSession != null,
                     hayEntrenoHoy = tiposHoy.any { it != WorkoutType.DESCANSO },
+                    nutricionCompleta = nutricionCompleta,
+                    nutricionKcal = hoyDiary?.totals?.kcal,
+                    nutricionObjetivoKcal = nutricionTarget?.kcal,
+                    tiempoEstimadoMin = tiempoEstimadoMin,
+                    scrollToTopSignal = homeScrollSignal,
+                    onOpenNutrition = abrirNutricionPrincipal,
                     onStartWorkout = {
                         val tipos = tiposHoy.filter { it != WorkoutType.DESCANSO }
                         when {
@@ -487,6 +645,7 @@ fun TrenoApp(
                     onSetStandardDay = { dia, tipos -> viewModel.setStandardDay(dia, tipos) },
                     onApplyStandard = { weekStart -> viewModel.applyStandardToWeek(weekStart) },
                     onSaveCurrentWeekAsStandard = { weekStart -> viewModel.saveCurrentWeekAsStandard(weekStart) },
+                    scrollToTopSignal = planScrollSignal,
                 )
             }
             composable(TrenoDestination.Entrenar.route) {
@@ -550,6 +709,9 @@ fun TrenoApp(
                         viewModel.updateBodyEntry(id, pesoKg, grasaPct, musculoKg, cuello, cintura, cadera, pecho, brazo)
                     },
                     onDeleteBodyEntry = { id -> viewModel.deleteBodyEntry(id) },
+                    seccion = seccionProgreso,
+                    onSeccionChange = { seccionProgreso = it },
+                    scrollToTopSignal = progressScrollSignal,
                 )
             }
             composable(PERFIL_ROUTE) {
@@ -637,34 +799,80 @@ fun TrenoApp(
                     onAddRecipeToDiary = { fecha, tipo, receta ->
                         viewModel.addRecipeToDiary(fecha, tipo, receta)
                     },
-                    recipesActions = RecipesActions(
-                        loadUserRecipes = { viewModel.userRecipes() },
-                        addUserRecipe = { input -> viewModel.addUserRecipe(input) },
-                        deleteUserRecipe = { id -> viewModel.deleteUserRecipe(id) },
-                        addRecipeToShopping = { receta -> viewModel.addRecipeToShopping(receta) },
-                    ),
-                    planActions = PlanActions(
-                        loadSavedMeals = { viewModel.savedMeals() },
-                        saveMealAsSaved = { fecha, tipo, nombre -> viewModel.saveMealAsSaved(fecha, tipo, nombre) },
-                        deleteSavedMeal = { id -> viewModel.deleteSavedMeal(id) },
-                        registerSavedMeal = { fecha, tipo, id -> viewModel.registerSavedMeal(fecha, tipo, id) },
-                        loadPlan = { viewModel.currentPlan() },
-                        generatePlan = { dias, perfil -> viewModel.generateMealPlan(dias, perfil) },
-                        setCravingsForDay = { dia, cocina, perfil -> viewModel.setCravingsForDay(dia, cocina, perfil) },
-                        deletePlan = { viewModel.deleteCurrentPlan() },
-                        swapMeal = { mealId, perfil -> viewModel.swapPlanMeal(mealId, perfil) },
-                        addPlanMealToDiary = { fecha, mealId -> viewModel.addPlanMealToDiary(fecha, mealId) },
-                        addPlanDayToDiary = { fecha, dia -> viewModel.addPlanDayToDiary(fecha, dia) },
-                        removeMealItems = { ids -> viewModel.removeMealItems(ids) },
-                        loadShopping = { viewModel.shoppingItems() },
-                        generateShoppingFromPlan = { viewModel.generateShoppingFromPlan() },
-                        toggleShopping = { id, marcado -> viewModel.setShoppingItemChecked(id, marcado) },
-                        deleteShopping = { id -> viewModel.deleteShoppingItem(id) },
-                        deleteCheckedShopping = { viewModel.deleteCheckedShoppingItems() },
-                        clearShopping = { viewModel.clearShoppingItems() },
-                    ),
+                    recipesActions = recipesActions,
+                    planActions = planActions,
                     assistantCommand = nutritionRequest,
                     onAssistantCommandHandled = { nutritionRequest = null },
+                    onOpenPlan = { abrirNutricionSubruta(NUTRICION_PLAN_ROUTE) },
+                    onOpenCompra = { abrirNutricionSubruta(NUTRICION_COMPRA_ROUTE) },
+                    onOpenRecetario = { id ->
+                        recetaInicialRuta = id
+                        abrirNutricionSubruta(NUTRICION_RECETARIO_ROUTE)
+                    },
+                    onOpenRecordatorios = { abrirNutricionSubruta(NUTRICION_RECORDATORIOS_ROUTE) },
+                    scrollToTopSignal = nutritionScrollSignal,
+                )
+            }
+            composable(NUTRICION_PLAN_ROUTE) {
+                NutricionPlanRoute(
+                    profile = profile,
+                    initialTab = 0,
+                    fechaHoy = hoyEpochDay,
+                    actions = planActions,
+                    recipesActions = recipesActions,
+                    onTabNutricion = irATabNutricion,
+                    onClose = cerrarRutaNutricion,
+                    onOpenRecipe = { id ->
+                        recetaInicialRuta = id
+                        abrirNutricionSubruta(NUTRICION_RECETARIO_ROUTE)
+                    },
+                )
+            }
+            composable(NUTRICION_COMPRA_ROUTE) {
+                NutricionPlanRoute(
+                    profile = profile,
+                    initialTab = 2,
+                    fechaHoy = hoyEpochDay,
+                    actions = planActions,
+                    recipesActions = recipesActions,
+                    onTabNutricion = irATabNutricion,
+                    onClose = cerrarRutaNutricion,
+                    onOpenRecipe = { id ->
+                        recetaInicialRuta = id
+                        abrirNutricionSubruta(NUTRICION_RECETARIO_ROUTE)
+                    },
+                )
+            }
+            composable(NUTRICION_RECETARIO_ROUTE) {
+                NutricionRecetarioRoute(
+                    profile = profile,
+                    recetaInicialId = recetaInicialRuta,
+                    recipesActions = recipesActions,
+                    onTabNutricion = irATabNutricion,
+                    onClose = {
+                        recetaInicialRuta = null
+                        cerrarRutaNutricion()
+                    },
+                    onAddRecipeToDiary = { fecha, tipo, receta ->
+                        viewModel.addRecipeToDiary(fecha, tipo, receta)
+                    },
+                )
+            }
+            composable(NUTRICION_RECORDATORIOS_ROUTE) {
+                NutricionRecordatoriosRoute(
+                    onLoadConfig = { viewModel.mealReminderConfig() },
+                    onSaveConfig = { activo, slots -> viewModel.saveMealReminderConfig(activo, slots) },
+                    onRequestNotificationPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(
+                                appContext,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            permisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    onClose = cerrarRutaNutricion,
                 )
             }
             composable(EJERCICIOS_ROUTE) {
@@ -699,5 +907,308 @@ fun TrenoApp(
             onDeletePreset = { dia -> viewModel.deleteDayPreset(dia) },
             onDismiss = { startRequest = null },
         )
+    }
+
+    if (showTrainSheet) {
+        val tiposEntrenoHoy = tiposHoy.filter { it != WorkoutType.DESCANSO }
+        TrainQuickSheet(
+            activeSession = activeSession != null,
+            todayTypes = tiposHoy,
+            esDescanso = WorkoutType.DESCANSO in tiposHoy,
+            onDismiss = { showTrainSheet = false },
+            onTrainToday = {
+                showTrainSheet = false
+                when {
+                    activeSession != null -> navigateToTrain()
+                    tiposEntrenoHoy.isNotEmpty() -> {
+                        startRequest = StartWorkoutRequest(
+                            tipos = tiposEntrenoHoy,
+                            planDayId = planHoy.firstOrNull()?.id,
+                            diaSemana = hoy.dayOfWeek.value - 1,
+                        )
+                    }
+                    else -> navigateToTrain()
+                }
+            },
+            onFreeWorkout = {
+                showTrainSheet = false
+                navigateToTrain()
+            },
+            onContinue = {
+                showTrainSheet = false
+                navigateToTrain()
+            },
+            onChooseRoutine = { tipo ->
+                showTrainSheet = false
+                if (activeSession != null) {
+                    navigateToTrain()
+                } else {
+                    startRequest = StartWorkoutRequest(
+                        tipos = listOf(tipo),
+                        planDayId = null,
+                        diaSemana = hoy.dayOfWeek.value - 1,
+                    )
+                }
+            },
+        )
+    }
+
+    shortcutsDestino?.let { destino ->
+        val irAProgreso: (ProgresoSeccion) -> Unit = { seccion ->
+            seccionProgreso = seccion
+            navController.navigate(TrenoDestination.Progreso.route) {
+                popUpTo(TrenoDestination.Inicio.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        val opciones: List<ShortcutItem> = when (destino) {
+            TrenoDestination.Inicio -> listOf(
+                ShortcutItem(
+                    label = "Perfil",
+                    subtitle = "Foto, datos corporales y backup",
+                    icon = Icons.Rounded.Home,
+                    onClick = { navController.navigate(PERFIL_ROUTE) { launchSingleTop = true } },
+                ),
+                ShortcutItem(
+                    label = "Registrar comida",
+                    subtitle = "Abre Nutrición para añadir al diario",
+                    icon = Icons.Rounded.Restaurant,
+                    onClick = abrirNutricionPrincipal,
+                ),
+                ShortcutItem(
+                    label = "Plan de comidas",
+                    subtitle = "Plan, guardadas y lista de la compra",
+                    icon = Icons.Rounded.CalendarMonth,
+                    onClick = { abrirNutricionSubruta(NUTRICION_PLAN_ROUTE) },
+                ),
+                ShortcutItem(
+                    label = "Ver progreso",
+                    subtitle = "Resumen semanal, récords y cuerpo",
+                    icon = Icons.Rounded.ShowChart,
+                    onClick = { irAProgreso(seccionProgreso) },
+                ),
+            )
+            TrenoDestination.Plan -> listOf(
+                ShortcutItem(
+                    label = "Entrenar hoy",
+                    subtitle = "Elige cómo empezar tu sesión",
+                    icon = Icons.Rounded.FitnessCenter,
+                    onClick = { showTrainSheet = true },
+                ),
+                ShortcutItem(
+                    label = "Nutrición",
+                    subtitle = "Diario, plan, recetario y compra",
+                    icon = Icons.Rounded.Restaurant,
+                    onClick = abrirNutricionPrincipal,
+                ),
+                ShortcutItem(
+                    label = "Progreso",
+                    subtitle = "Actividad semanal y evolución",
+                    icon = Icons.Rounded.ShowChart,
+                    onClick = { irAProgreso(seccionProgreso) },
+                ),
+            )
+            TrenoDestination.Progreso -> ProgresoSeccion.entries.map { seccion ->
+                ShortcutItem(
+                    label = seccion.label,
+                    subtitle = when (seccion) {
+                        ProgresoSeccion.Resumen -> "Resumen semanal y última sesión"
+                        ProgresoSeccion.Fuerza -> "Volumen, series, récords y descansos"
+                        ProgresoSeccion.Cardio -> "Actividad semanal y sesiones de cardio"
+                        ProgresoSeccion.Cuerpo -> "Medidas y evolución corporal"
+                        ProgresoSeccion.Historial -> "Todas las sesiones terminadas"
+                    },
+                    icon = Icons.Rounded.ShowChart,
+                    onClick = { irAProgreso(seccion) },
+                )
+            }
+            TrenoDestination.Nutricion -> listOf(
+                ShortcutItem(
+                    label = "Diario",
+                    subtitle = "Registrar comidas y ver el resumen del día",
+                    icon = Icons.Rounded.Restaurant,
+                    onClick = abrirNutricionPrincipal,
+                ),
+                ShortcutItem(
+                    label = "Plan",
+                    subtitle = "Plan de comidas, antojos y guardadas",
+                    icon = Icons.Rounded.CalendarMonth,
+                    onClick = { abrirNutricionSubruta(NUTRICION_PLAN_ROUTE) },
+                ),
+                ShortcutItem(
+                    label = "Recetario",
+                    subtitle = "Recetas con foto y vídeo",
+                    icon = Icons.Rounded.Restaurant,
+                    onClick = {
+                        recetaInicialRuta = null
+                        abrirNutricionSubruta(NUTRICION_RECETARIO_ROUTE)
+                    },
+                ),
+                ShortcutItem(
+                    label = "Compra",
+                    subtitle = "Lista de la compra semanal",
+                    icon = Icons.Rounded.CalendarMonth,
+                    onClick = { abrirNutricionSubruta(NUTRICION_COMPRA_ROUTE) },
+                ),
+                ShortcutItem(
+                    label = "Recordatorios",
+                    subtitle = "Avisos por comida",
+                    icon = Icons.Rounded.Restaurant,
+                    onClick = { abrirNutricionSubruta(NUTRICION_RECORDATORIOS_ROUTE) },
+                ),
+            )
+            TrenoDestination.Entrenar -> emptyList()
+        }
+        ShortcutsSheet(
+            titulo = "Atajos · ${destino.label}",
+            opciones = opciones,
+            onDismiss = { shortcutsDestino = null },
+        )
+    }
+}
+
+@Composable
+private fun NutricionPlanRoute(
+    profile: com.treno.app.data.entity.ProfileEntity?,
+    initialTab: Int,
+    fechaHoy: Long,
+    actions: PlanActions,
+    recipesActions: RecipesActions,
+    onTabNutricion: (NutritionTab) -> Unit,
+    onClose: () -> Unit,
+    onOpenRecipe: (Long) -> Unit,
+) {
+    var tabSeleccionado by remember(initialTab) { mutableIntStateOf(initialTab) }
+    var recetasKey by remember { mutableIntStateOf(0) }
+    val recetasPropias by produceState(initialValue = emptyList<Receta>(), recetasKey) {
+        value = runCatching { recipesActions.loadUserRecipes() }.getOrElse { emptyList() }
+    }
+    val tabActual = if (tabSeleccionado == 2) NutritionTab.Compra else NutritionTab.Plan
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TrenoBg),
+    ) {
+        SubtabsRow(
+            labels = NutritionTab.entries.map { it.label },
+            selectedIndex = tabActual.ordinal,
+            onSelect = { index ->
+                NutritionTab.entries.getOrNull(index)?.let(onTabNutricion)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+        )
+        Box(Modifier.weight(1f)) {
+            MealPlanDialog(
+                profile = profile,
+                recetas = RecipeBook.recetas + recetasPropias,
+                fechaHoy = fechaHoy,
+                actions = actions,
+                onDismiss = onClose,
+                onOpenRecipe = onOpenRecipe,
+                onRefresh = { recetasKey += 1 },
+                enRuta = true,
+                initialTab = initialTab,
+                onTabChange = { tabSeleccionado = it },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NutricionRecetarioRoute(
+    profile: com.treno.app.data.entity.ProfileEntity?,
+    recetaInicialId: Long?,
+    recipesActions: RecipesActions,
+    onTabNutricion: (NutritionTab) -> Unit,
+    onClose: () -> Unit,
+    onAddRecipeToDiary: suspend (Long, TipoComida, Receta) -> Long,
+) {
+    val scope = rememberCoroutineScope()
+    val hoyEpochDay = remember { LocalDate.now().toEpochDay() }
+    var recetasKey by remember { mutableIntStateOf(0) }
+    val recetasPropias by produceState(initialValue = emptyList<Receta>(), recetasKey) {
+        value = runCatching { recipesActions.loadUserRecipes() }.getOrElse { emptyList() }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TrenoBg),
+    ) {
+        SubtabsRow(
+            labels = NutritionTab.entries.map { it.label },
+            selectedIndex = NutritionTab.Recetario.ordinal,
+            onSelect = { index ->
+                NutritionTab.entries.getOrNull(index)?.let(onTabNutricion)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+        )
+        Box(Modifier.weight(1f)) {
+            RecipesDialog(
+                recetas = RecipeBook.recetas + recetasPropias,
+                pais = profile?.pais,
+                recetaInicialId = recetaInicialId,
+                onDismiss = onClose,
+                onAddToDiary = { tipo, receta ->
+                    scope.launch {
+                        runCatching { onAddRecipeToDiary(hoyEpochDay, tipo, receta) }
+                    }
+                },
+                onQuickAddToDiary = { receta ->
+                    runCatching {
+                        onAddRecipeToDiary(hoyEpochDay, tipoComidaPorHora(LocalTime.now().hour), receta)
+                    }.getOrElse { 0L }
+                },
+                onRefreshRecipes = { recetasKey += 1 },
+                onAddToShopping = { receta -> runCatching { recipesActions.addRecipeToShopping(receta) }.getOrElse { 0 } },
+                onSaveUserRecipe = { input -> runCatching { recipesActions.addUserRecipe(input) }.getOrNull() },
+                onDeleteUserRecipe = { id -> runCatching { recipesActions.deleteUserRecipe(id) }.getOrElse { false } },
+                enRuta = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NutricionRecordatoriosRoute(
+    onLoadConfig: suspend () -> MealReminderConfig,
+    onSaveConfig: suspend (Boolean, List<MealReminderSlot>) -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val config by produceState<MealReminderConfig?>(initialValue = null) {
+        value = runCatching { onLoadConfig() }.getOrElse { MealReminderConfig() }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TrenoBg),
+    ) {
+        val cfg = config
+        if (cfg == null) {
+            Text(
+                "Cargando recordatorios…",
+                color = TrenoMuted,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        } else {
+            MealReminderDialog(
+                config = cfg,
+                onDismiss = onClose,
+                onSave = { activo, slots ->
+                    scope.launch {
+                        runCatching { onSaveConfig(activo, slots) }
+                        if (activo) onRequestNotificationPermission()
+                        onClose()
+                    }
+                },
+                enRuta = true,
+            )
+        }
     }
 }

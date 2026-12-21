@@ -5,10 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -44,6 +47,7 @@ import com.treno.app.data.reminder.MealReminderSlot
 import com.treno.app.data.reminder.sanitizarSlot
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
+import com.treno.app.ui.theme.TrenoBg
 import com.treno.app.ui.theme.TrenoBorder
 import com.treno.app.ui.theme.TrenoMuted
 import com.treno.app.ui.theme.TrenoSurface
@@ -68,125 +72,198 @@ internal fun MealReminderDialog(
     config: MealReminderConfig,
     onDismiss: () -> Unit,
     onSave: (activo: Boolean, slots: List<MealReminderSlot>) -> Unit,
+    enRuta: Boolean = false,
 ) {
     var activo by remember(config) { mutableStateOf(config.activo) }
     var slots by remember(config) { mutableStateOf(config.slots) }
     var editando by remember { mutableStateOf<MealReminderSlot?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = TrenoSurface,
-        title = {
-            Column {
-                Text("Recordatorios de comidas", color = TrenoText, fontWeight = FontWeight.Bold)
-                Text(
-                    "${config.comidasPorDia} comidas al día · avisos a tu hora",
-                    color = TrenoMuted,
-                    fontSize = 11.sp,
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
+    val guardar: () -> Unit = {
+        val saneados = slots.mapIndexed { i, s -> sanitizarSlot(s, id = i, orden = i) }
+        onSave(activo, saneados)
+    }
+
+    val cuerpo: @Composable () -> Unit = {
+        Column(
+            modifier = if (enRuta) {
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
                     .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+            },
+        ) {
+            val masterShape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(masterShape)
+                    .background(TrenoSurface2)
+                    .border(1.dp, TrenoBorder, masterShape)
+                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val masterShape = RoundedCornerShape(12.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(masterShape)
-                        .background(TrenoSurface2)
-                        .border(1.dp, TrenoBorder, masterShape)
-                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Activar recordatorios", color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (activo) "Se avisará a la hora de cada comida." else "Desactivados",
-                            color = TrenoMuted,
-                            fontSize = 10.sp,
-                        )
-                    }
-                    Switch(checked = activo, onCheckedChange = { activo = it }, colors = switchColors())
+                Column(Modifier.weight(1f)) {
+                    Text("Activar recordatorios", color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (activo) "Se avisará a la hora de cada comida." else "Desactivados",
+                        color = TrenoMuted,
+                        fontSize = 10.sp,
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                if (slots.isEmpty()) {
-                    Text("Cargando franjas…", color = TrenoMuted, fontSize = 12.sp)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    slots.forEach { slot ->
-                        val shape = RoundedCornerShape(12.dp)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(shape)
-                                .background(TrenoSurface2)
-                                .border(
-                                    1.dp,
-                                    if (activo && slot.activo) BrandGreen.copy(alpha = 0.45f) else TrenoBorder,
-                                    shape,
-                                )
-                                .clickable { editando = slot }
-                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    slot.etiqueta,
-                                    color = TrenoText,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    slot.horarioTexto + if (!slot.activo) " · silenciada" else "",
-                                    color = if (slot.activo) BrandGreen else TrenoMuted,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                            Switch(
-                                checked = slot.activo,
-                                onCheckedChange = { on ->
-                                    slots = slots.map { s -> if (s.id == slot.id) s.copy(activo = on) else s }
-                                },
-                                colors = switchColors(),
+                Switch(checked = activo, onCheckedChange = { activo = it }, colors = switchColors())
+            }
+            Spacer(Modifier.height(10.dp))
+            if (slots.isEmpty()) {
+                Text("Cargando franjas…", color = TrenoMuted, fontSize = 12.sp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                slots.forEach { slot ->
+                    val shape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(TrenoSurface2)
+                            .border(
+                                1.dp,
+                                if (activo && slot.activo) BrandGreen.copy(alpha = 0.45f) else TrenoBorder,
+                                shape,
+                            )
+                            .clickable { editando = slot }
+                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                slot.etiqueta,
+                                color = TrenoText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                slot.horarioTexto + if (!slot.activo) " · silenciada" else "",
+                                color = if (slot.activo) BrandGreen else TrenoMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
+                        Switch(
+                            checked = slot.activo,
+                            onCheckedChange = { on ->
+                                slots = slots.map { s -> if (s.id == slot.id) s.copy(activo = on) else s }
+                            },
+                            colors = switchColors(),
+                        )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Toca una franja para cambiar la hora o añadir un rango (p. ej. 13:00–15:00).",
-                    color = TrenoMuted,
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                )
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val saneados = slots.mapIndexed { i, s -> sanitizarSlot(s, id = i, orden = i) }
-                    onSave(activo, saneados)
-                },
-                enabled = slots.isNotEmpty(),
-            ) {
-                Text(
-                    "Guardar",
-                    color = if (slots.isNotEmpty()) BrandGreen else TrenoMuted,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Toca una franja para cambiar la hora o añadir un rango (p. ej. 13:00–15:00).",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+            if (enRuta) {
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancelar", color = TrenoMuted)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = guardar, enabled = slots.isNotEmpty()) {
+                        Text(
+                            "Guardar",
+                            color = if (slots.isNotEmpty()) BrandGreen else TrenoMuted,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = TrenoMuted)
+        }
+    }
+
+    if (enRuta) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(TrenoBg)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TrenoSurface)
+                        .border(1.dp, TrenoBorder, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = "Volver",
+                        tint = TrenoText,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        "RECORDATORIOS",
+                        color = BrandGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.4.sp,
+                    )
+                    Text("Recordatorios de comidas", color = TrenoText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${config.comidasPorDia} comidas al día · avisos a tu hora",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                    )
+                }
             }
-        },
-    )
+            Spacer(Modifier.height(14.dp))
+            cuerpo()
+        }
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = TrenoSurface,
+            title = {
+                Column {
+                    Text("Recordatorios de comidas", color = TrenoText, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${config.comidasPorDia} comidas al día · avisos a tu hora",
+                        color = TrenoMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+            },
+            text = { cuerpo() },
+            confirmButton = {
+                TextButton(onClick = guardar, enabled = slots.isNotEmpty()) {
+                    Text(
+                        "Guardar",
+                        color = if (slots.isNotEmpty()) BrandGreen else TrenoMuted,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar", color = TrenoMuted)
+                }
+            },
+        )
+    }
 
     editando?.let { slot ->
         EditMealSlotDialog(
