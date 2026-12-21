@@ -1,0 +1,203 @@
+# Treno — Hoja de ruta para la versión mejorada (v1.1 → v2.0)
+
+> Estado de partida: **Treno 1.0.0** (commit `a2aacad`). App Android local-first, en español, con entrenamiento (planificación, sesión en vivo, progreso corporal) y **Nutrición completa** (diario por texto/voz, objetivo, racha, promedios, recetas, plan de comidas, comidas guardadas, lista de la compra, código de barras, CSV, resumen semanal y recordatorios).
+>
+> Objetivo de esta hoja de ruta: ordenar la evolución para convertir Treno en una app más rápida, clara y útil a diario, **sin perder su ADN**: datos en el teléfono, sin cuentas, sin castigos, sin publicidad y con servicios externos solo cuando aportan (y siempre explicados).
+
+---
+
+## 1. Principios de producto
+
+1. **Local primero**: todo funciona sin conexión salvo las búsquedas que el usuario inicia (Open Food Facts, USDA, YouTube).
+2. **Sin culpa**: la racha informa, no castiga; los descansos y eventos no rompen nada; los mensajes son positivos y accionables.
+3. **Menos toques para lo frecuente**: registrar una comida, iniciar un entrenamiento o guardar una serie debe estar a un toque cuando sea posible.
+4. **Transparencia**: toda estimación (kcal, macros, 1RM, proyección, aproximados de internet) se muestra como orientativa y con su fuente.
+5. **Accesible y consistente**: modo oscuro por defecto, contraste alto, textos escalables, navegación predecible y español en toda la app.
+6. **Cambios seguros**: migraciones aditivas, backup JSON compatible, tests de reglas puras y verificación en emulador antes de cada release.
+
+---
+
+## 2. Mapa de evolución
+
+| Fase | Nombre | Prioridad | Esfuerzo | Resultado principal |
+|---|---|---|---|---|
+| **F1** | Experiencia diaria y nutrición flexible | Alta | 2–3 semanas | Inicio renovado, navegación ordenada y plan de comidas con gastronomía/antojo, registro automático del día y registro rápido al tocar un plato |
+| **F2** | Entrenamiento inteligente | Alta | 2–3 semanas | Rutinas propias, progresión sugerida, historial por ejercicio y sesión más flexible |
+| **F3** | Progreso y nutrición avanzada | Media | 2–3 semanas | Curvas de tendencia, fotos de progreso, informe PDF, macros por tipo de día y compra conectada |
+| **F4** | Hábitos, widgets y plataforma | Media | 2 semanas | Widgets/atajos, notificaciones accionables, backup cifrado opcional y tablet/foldable |
+| **F5** | Exploratorio | Baja | Variable | IA/foto para comida, Wear OS, compartir resultados, sincronización opcional cifrada |
+
+Cada fase debe terminar con: tests unitarios en verde, migración de BD probada (si la hay), backup/restore comprobado, build release + AAB firmado y prueba en emulador; al final de F1–F3, prueba en teléfono físico.
+
+---
+
+## 3. FASE F1 — Experiencia diaria y nutrición flexible
+
+### 3.1 Nutrición: plan por gastronomía, plan existente y registro rápido (solicitado)
+
+**Objetivo**: que el plan de comidas se adapte al antojo del día y que registrar lo planificado sea inmediato, sin perder el control de los planes ya guardados.
+
+#### RF-NUT-01 · Elegir gastronomía o decir «hoy quiero comida mexicana»
+- En **Plan y compras → Plan** añadir un selector visible de **cocina/gastronomía**:
+  - `Todas` (comportamiento actual), `Colombiana`, `Mexicana`, `Española`, `Italiana`, `India`, `Peruana`, `Argentina`, `Griega`, `Francesa`, `Asiática`, `Mediterránea`, `Venezolana`, `Internacional`, `Propia`, `Básica`.
+  - Se muestran solo las cocinas con recetas disponibles en el recetario (incluidas las recetas propias del usuario).
+- Añadir un campo de texto libre (y opcionalmente dictado por voz reutilizando el micrófono existente) con ejemplo: **«hoy quiero comida mexicana»**, **«antojo de pasta italiana»**, **«algo colombiano»** y un botón **«Plan con antojo»**.
+  - Función pura `detectarCocina(texto)` que reconoce palabras clave (mexicana, tacos, pozole, italiana, pasta, colombiana, arepa, española, paella, india, curry, peruana, ceviche, argentina, milanesa, griega, francesa, asiática, mediterránea, venezolana, etc.).
+  - Si no reconoce ninguna cocina, muestra un aviso y las opciones disponibles; no genera un plan al azar.
+- Al generar un plan de **1 o 7 días** con una cocina seleccionada:
+  - El generador recibe **solo recetas de esa gastronomía** que cumplan las restricciones, alergias y alimentos evitados del perfil.
+  - Se mantiene la variedad ya implementada (sin repetir platos en la semana con 2–4 comidas al día; platos distintos cada día con cualquier frecuencia) y el ajuste de kcal ±7 % / macros ±15 %.
+  - El plan guarda su gastronomía (`meal_plans.cocina`, BD v24) y la muestra en el título («Plan de 7 días · Mexicana») y en la cabecera.
+  - Si no hay suficientes platos de esa cocina que cuadren con el objetivo, aviso claro y opción de probar otra cocina o `Todas` (sin mezclar cocinas silenciosamente).
+- La gastronomía se conserva en **backup JSON**; los backups antiguos sin el campo se restauran como `cocina = null`.
+
+#### RF-NUT-02 · Si ya existe un plan, el usuario decide
+- Si ya hay un plan guardado, **no se sustituye sin avisar**:
+  - Se muestra la opción principal **«Usar este plan hoy»** y las acciones para crear otro plan.
+  - Al pulsar generar/regenerar con otra cocina o antojo, aparece un diálogo: **«Ya tienes un plan guardado: ¿conservarlo o crear uno nuevo?»** con «Conservar actual» / «Crear plan nuevo».
+  - «Conservar actual» mantiene el plan y sus comidas tal cual; «Crear plan nuevo» reemplaza el plan solo tras confirmar.
+- **Registrar el día planificado automáticamente**:
+  - Botón destacado **«Registrar todo el día en el diario de hoy»** (con el número de comidas: «Se añadirán 3 comidas a hoy»).
+  - Añade de una vez todas las comidas del día seleccionado del plan al diario de hoy, con su tipo de comida, raciones y macros ya calculados; actualiza los totales del día, la racha y el resumen.
+  - Funciona también si ya había comidas registradas hoy: se **suman** a la comida del mismo tipo sin borrar lo existente.
+  - Feedback con cuántas comidas se añadieron y opción **Deshacer** durante unos segundos (elimina solo los ítems añadidos por esa acción).
+- El plan sigue siendo editable después: cambiar una comida, añadir una comida suelta, regenerar o borrar.
+
+#### RF-NUT-03 · Tocar un plato para registrarlo rápido
+- **En el plan**: las tarjetas de comida son pulsables; al tocar el plato (foto/nombre) se añade con su ración al diario de **hoy** en su comida correspondiente (almuerzo, cena, desayuno…), sin pasar por otro diálogo.
+  - La tarjeta muestra una pista clara: «Toca el plato para añadirlo a hoy» y un botón «＋ Añadir hoy» visible (además de «Cambiar» y «Ver receta»).
+  - Si el plato ya se añadió hoy, se puede volver a añadir (ración doble) con el aviso correspondiente; «Deshacer» disponible.
+- **Plato del día / recomendaciones con receta**: botón «＋ Añadir hoy» que añade 1 ración a la comida que corresponde por la hora actual, sin abrir la receta; tocar el resto de la tarjeta sigue abriendo la receta.
+- **Recetario**: en el detalle se mantiene «Añadir al diario»; en la lista, opción rápida «＋ Hoy» para añadir 1 ración sin abrir el detalle.
+- **Comidas guardadas**: «Registrar hoy» sigue siendo de un toque; mostrar también «Deshacer».
+- Tras cualquier registro rápido: feedback inmediato, refresco de totales/racha/insights y actualización del botón/estado.
+
+#### Criterios de aceptación de F1-Nutrición
+- [ ] Con perfil CO, 3 comidas y objetivo válido se puede generar un plan 7 días eligiendo `Mexicana` y todos los platos del plan pertenecen a recetas mexicanas permitidas.
+- [ ] Frase «hoy quiero comida mexicana» selecciona Mexicana y genera el plan; una frase sin cocina reconocible muestra aviso y no rompe el plan actual.
+- [ ] Con un plan existente, cancelar el diálogo de reemplazo conserva exactamente el plan anterior; confirmar crea el nuevo con la cocina elegida.
+- [ ] «Registrar todo el día en el diario de hoy» añade todas las comidas del día seleccionado (p. ej. 3) a las comidas correspondientes y los totales del diario las reflejan; «Deshacer» revierte solo esa acción.
+- [ ] Tocar un plato del plan lo añade al diario de hoy con su ración y tipo de comida correctos; tocar «Cambiar» o «Ver receta» no dispara el registro rápido.
+- [ ] «＋ Añadir hoy» en Plato del día y en el recetario añade 1 ración a la comida por hora y refresca el diario.
+- [ ] Migración BD v23 → v24 con `meal_plans.cocina` probada sobre datos existentes; backup/restore conserva la cocina y los backups sin cocina cargan igual.
+- [ ] Tests unitarios de `cocinaDeReceta`, `detectarCocina`, filtrado por cocina y planes mexicanos/colombianos; tests existentes (188) siguen en verde.
+
+### 3.2 Inicio «Hoy» y navegación
+- **Inicio renovado**:
+  - Tarjeta principal «Hoy» con próxima acción (Entrenar / Descansar), tiempo estimado y botón grande contextual.
+  - Anillo/indicador de adherencia semanal y racha; resumen compacto de nutrición (kcal consumidas/objetivo) con acceso directo a registrar comida.
+  - Menos tarjetas apiladas; el resto (próximo entreno, récords, actividad reciente) en secciones plegables.
+- **Botón central Entrenar con bottom sheet**:
+  - «Entrenar lo de hoy», «Entrenamiento libre», «Elegir rutina», «Continuar sesión activa» (si existe).
+- **Pantallas completas en lugar de diálogos gigantes**:
+  - `Plan y compras`, `Recetario` y `Recordatorios` pasan a rutas propias con botón atrás del sistema y deep links.
+- **Subpestañas**:
+  - Nutrición: `Diario · Plan · Recetario · Compra`.
+  - Progreso: `Resumen · Fuerza · Cardio · Cuerpo · Historial`.
+- Pulsar la pestaña activa hace scroll al inicio; pulsación larga muestra atajos.
+- Deslizar entre días en el diario y el calendario semanal.
+
+### 3.3 Visual, movimiento y accesibilidad
+- Sistema de tokens de diseño (colores, radios, espaciados, tipografía) y revisión de contraste AA.
+- Tema oscuro actual + opción **OLED negro puro** y acento configurable (verde actual, ámbar, azul).
+- Animaciones suaves en anillos, barras y transiciones; respuesta háptica al registrar serie/comida.
+- Gráficas con ejes, leyenda y tooltip; mini-gráficas de 7 días en Inicio y Progreso.
+- Estados vacíos con mensajes breves y útiles; skeletons en cargas; iconografía coherente por pilar.
+
+### 3.4 Nutrición cotidiana (rápido)
+- Copiar una comida o un día completo del diario a otra fecha; mover alimentos entre comidas.
+- Editar cantidad de un alimento sin borrar y volver a crearlo.
+- Macros objetivo distintos para **día de entrenamiento / día de descanso**.
+- «Lo de ayer» y favoritos primero en el registro rápido.
+
+---
+
+## 4. FASE F2 — Entrenamiento inteligente
+
+### 4.1 Rutinas y planificación
+- **Rutinas propias**: nombre, objetivo, día de la semana, ejercicios con series/reps/descanso objetivo; aplicar a un día, semana o como plantilla permanente.
+- **Calendario semanal interactivo**: arrastrar o reasignar tipos de entreno; duplicar semana; aplicar plan estándar.
+- **Periodización sencilla**: bloques (fuerza, volumen, definición, deload) con aviso suave al terminar.
+
+### 4.2 Sesión en vivo
+- **Progresión sugerida** junto al ejercicio: basada en última sesión (doble progresión: reps primero, luego peso) y RPE/RIR opcional.
+- **Superseries y drop sets**: agrupar ejercicios en rondas; registrar ronda completa.
+- **Descanso inteligente**: temporizador por ejercicio con sugerencia de +15 s si la serie fue exigente; aviso al terminar ya existente.
+- **Más flexibilidad**: reordenar ejercicios, omitir uno sin penalización, añadir ejercicio durante la sesión y notas por serie/sesión.
+- **Alternativas de ejercicio**: sugerir equivalentes por músculo y equipo disponible.
+
+### 4.3 Historial y biblioteca
+- Pantalla de **historial por ejercicio**: mejor serie, 1RM estimado, volumen, evolución y gráfica.
+- Filtros de biblioteca por músculo/equipo y favoritos de ejercicios.
+- Plantillas de sesión rápida guardadas.
+
+---
+
+## 5. FASE F3 — Progreso y nutrición avanzada
+
+### 5.1 Cuerpo y progreso
+- **Curvas de tendencia** de peso, medidas y composición con media móvil de 7 días y objetivo marcado.
+- **Fotos de progreso** locales con comparador antes/después y recordatorio opcional mensual.
+- **Logros e hitos** sin castigos: récords, constancia, volumen acumulado.
+- **Informe semanal/mensual PDF** exportable con entrenamientos, minutos, volumen, racha y evolución.
+
+### 5.2 Nutrición
+- **Plan semanal con intercambios**: cambiar un plato por otro equivalente en kcal/macros y regenerar lista de compra.
+- **Lista de la compra conectada al diario**: añadir lo que falta para cocinar los menús de la semana, agrupado por secciones del súper y con cantidades revisables.
+- **Recetario**: búsqueda por nombre/ingrediente y filtros por cocina, tiempo y restricciones; favoritos de recetas.
+- **Código de barras**: historial de escaneos, escaneo continuo y productos favoritos.
+- **Hidratación y micronutrientes**: registro rápido de agua; mostrar sodio/azúcares cuando el alimento los traiga.
+- **Resumen semanal unificado** de entrenamiento y nutrición.
+- **Fotos/IA para analizar comida**: mantener como opcional experimental (sin servicios de pago obligatorios).
+
+---
+
+## 6. FASE F4 — Hábitos, widgets y plataforma
+
+- **Widget de Inicio**: acciones «Entrenar hoy», racha y «Registrar comida».
+- **Quick Settings / atajos del launcher**: registrar agua/comida o iniciar sesión.
+- **Notificaciones accionables**: «Ya comí», «Entrenar luego», «Saltar descanso» sin abrir la app para acciones simples.
+- **Informe compartible** de sesión o semana como imagen.
+- **Backup cifrado opcional** con contraseña del usuario y export/import entre teléfonos.
+- **Tablet y plegables**: diseño adaptable de dos columnas en Progreso y Nutrición.
+- **Android moderno**: predictive back, edge-to-edge revisado, Material You opcional.
+
+---
+
+## 7. FASE F5 — Exploratorio
+
+- Wear OS: iniciar sesión, cronómetro de descanso y registro rápido de agua/comida.
+- Sincronización opcional cifrada entre dispositivos (solo si el usuario la activa).
+- Social/compartir logros (opt-in, sin cuentas obligatorias).
+- Foto/IA para estimar comida a partir de imagen (requiere evaluar coste/gratuidad y privacidad).
+
+---
+
+## 8. Orden de implementación recomendado (sprints)
+
+| Sprint | Contenido | Entregable |
+|---|---|---|
+| **S1** | F1-Nutrición: selector de gastronomía/antojo, plan existente con confirmación, `cocina` en BD/backup, «Registrar todo el día» y registro rápido al tocar platos | Plan por cocina + registro rápido funcionando con tests y migración v24 |
+| **S2** | F1 visual/navegación: Inicio «Hoy», bottom sheet de Entrenar, rutas completas y subpestañas | Navegación v1.1 y Home renovada |
+| **S3** | F1 nutrición cotidiana: copiar comida/día, macros entreno/descanso, editar/mover alimentos | Diario más rápido y flexible |
+| **S4–S5** | F2: rutinas propias, progresión sugerida, historial por ejercicio, superseries/RPE | Entrenamiento v1.2 |
+| **S6–S7** | F3: tendencias, fotos de progreso, informe PDF, compra conectada, recetario con búsqueda | Progreso y nutrición avanzada |
+| **S8** | F4: widgets, notificaciones accionables, backup cifrado, tablet | Plataforma y hábitos |
+
+### Próximo paso concreto
+Comenzar por **S1 (F1-Nutrición)**:
+1. Reglas puras `cocinaDeReceta`, `cocinasDisponibles`, `detectarCocina` y filtrado de recetas por cocina + tests.
+2. BD v24 (`meal_plans.cocina`) y backup JSON.
+3. Repositorio: generar plan con cocina, registrar día completo, deshacer registro.
+4. UI «Plan y compras»: selector/antojo, aviso de plan existente, botón de registro del día y tarjetas pulsables; «＋ Añadir hoy» en Plato del día y recetario.
+5. Tests + emulador + release.
+
+---
+
+## 9. Riesgos y decisiones abiertas
+
+- **Cocinas con pocas recetas**: para 6 comidas/día o desayunos de algunas cocinas puede haber repeticiones; se avisará y se ofrecerá `Todas` u otra cocina. Alternativa futura: marcar recetas «aptas para cualquier cocina» (guarniciones/básicos) o ampliar recetario.
+- **Duplicados al registrar rápido**: se permiten (p. ej. dos raciones) pero con feedback y «Deshacer»; no bloquear al usuario.
+- **USDA / Open Food Facts**: mantener caché y avisos cuando el servicio no responda o se agote la cuota; no inventar datos.
+- **Rendimiento del generador de planes**: el algoritmo actual tarda poco; si se amplía mucho el recetario, medir tiempo en gama media y limitar intentos.
+- **Compatibilidad**: cada fase con migración aditiva y backup compatible hacia atrás.
