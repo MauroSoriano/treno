@@ -422,9 +422,9 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
             repository.generateMealPlan(dias, profile)
         }
 
-    suspend fun setTodayCravings(cocina: String?, profile: ProfileEntity?): PlanGuardado? =
+    suspend fun setCravingsForDay(dia: Int, cocina: String?, profile: ProfileEntity?): PlanGuardado? =
         withContext(Dispatchers.IO) {
-            repository.setTodayCravings(cocina, profile)
+            repository.setCravingsForDay(dia, cocina, profile)
         }
 
     suspend fun deleteCurrentPlan() = withContext(Dispatchers.IO) { repository.deleteCurrentPlan() }

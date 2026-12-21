@@ -1,5 +1,7 @@
 package com.treno.app.data.nutrition
 
+import com.treno.app.data.entity.MealPlanEntity
+
 /** Gastronomía de una receta del recetario (o «Propia»/«Básica»). */
 fun cocinaDeReceta(receta: Receta): String = when {
     receta.esPropia -> "Propia"
@@ -27,6 +29,37 @@ fun cocinasPlanDisponibles(recetas: List<Receta>): List<String> {
 /** Recetas que pertenecen a una gastronomía concreta (sin filtrar aún por restricciones). */
 fun recetasDeCocina(recetas: List<Receta>, cocina: String?): List<Receta> =
     if (cocina.isNullOrBlank()) recetas else recetas.filter { cocinaDeReceta(it) == cocina }
+
+/** Decodifica el mapa de antojos por día guardado como «0=Mexicana;2=Italiana». */
+fun parseAntojosPorDia(raw: String?): Map<Int, String> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    val salida = LinkedHashMap<Int, String>()
+    for (parte in raw.split(';')) {
+        val i = parte.indexOf('=')
+        if (i <= 0) continue
+        val dia = parte.substring(0, i).trim().toIntOrNull()?.takeIf { it in 0..6 } ?: continue
+        val cocina = parte.substring(i + 1).trim()
+        if (cocina.isNotEmpty()) salida[dia] = cocina
+    }
+    return salida
+}
+
+/** Codifica el mapa de antojos por día; null si no hay ninguno. */
+fun encodeAntojosPorDia(mapa: Map<Int, String>): String? =
+    mapa.entries
+        .filter { it.key in 0..6 && it.value.isNotBlank() }
+        .sortedBy { it.key }
+        .joinToString(";") { "${it.key}=${it.value.trim()}" }
+        .takeIf { it.isNotBlank() }
+
+/**
+ * Gastronomía del día [dia] de un plan: primero el mapa de antojos por día; si el plan es
+ * antiguo (sin mapa) se usa la columna `cocina` como antojo del día 0.
+ */
+fun MealPlanEntity.cocinaParaDia(dia: Int): String? {
+    if (antojosPorDia.isNullOrBlank()) return if (dia == 0) cocina?.takeIf { it.isNotBlank() } else null
+    return parseAntojosPorDia(antojosPorDia)[dia]?.takeIf { it.isNotBlank() }
+}
 
 /**
  * Reconoce una gastronomía en una frase escrita por el usuario («hoy quiero comida mexicana»,

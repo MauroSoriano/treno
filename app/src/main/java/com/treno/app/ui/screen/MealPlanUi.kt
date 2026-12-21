@@ -141,7 +141,8 @@ internal fun MealPlanDialog(
 
     suspend fun recargar() {
         plan = runCatching { actions.loadPlan() }.getOrNull()
-        cocinaSel = plan?.plan?.cocina
+        plan?.let { p -> cocinaSel = p.cocinaDelDia(diaSel.coerceIn(0, p.plan.dias.coerceAtLeast(1) - 1)) }
+            ?: run { cocinaSel = null }
         guardadas = runCatching { actions.loadSavedMeals() }.getOrElse { emptyList() }
         compra = runCatching { actions.loadShopping() }.getOrElse { emptyList() }
         if (plan == null) diaSel = 0
@@ -163,7 +164,7 @@ internal fun MealPlanDialog(
             val nuevo = intento.getOrNull()
             plan = nuevo
             if (nuevo != null) {
-                cocinaSel = null
+                cocinaSel = nuevo.cocinaDelDia(0)
                 diaSel = 0
             }
             guardadas = runCatching { actions.loadSavedMeals() }.getOrElse { guardadas }
@@ -185,38 +186,46 @@ internal fun MealPlanDialog(
         if (plan != null) confirmarReemplazo = dias else generarAhora(dias)
     }
 
-    /** Antojo solo para hoy: crea un plan de hoy o reemplaza solo el día 0 del plan actual. */
-    fun aplicarAntojoHoy(cocina: String?) {
+    /** Antojo de gastronomía para el día seleccionado: sustituye solo ese día del plan. */
+    fun aplicarAntojoDia(dia: Int, cocina: String?) {
         if (generando) return
         scope.launch {
             generando = true
             undoIds = emptyList()
+            val diaObjetivo = dia.coerceIn(0, 6)
             val cocinaLimpia = cocina?.trim()?.takeIf { it.isNotBlank() }
-            val intento = runCatching { actions.setTodayCravings(cocinaLimpia, profile) }
+            val intento = runCatching { actions.setCravingsForDay(diaObjetivo, cocinaLimpia, profile) }
             val nuevo = intento.getOrNull()
             if (nuevo != null) {
                 plan = nuevo
-                cocinaSel = nuevo.plan.cocina
-                diaSel = 0
+                val diaActual = diaObjetivo.coerceIn(0, nuevo.plan.dias.coerceAtLeast(1) - 1)
+                diaSel = diaActual
+                cocinaSel = nuevo.cocinaDelDia(diaActual)
                 tab = 0
                 antojo = ""
+                val etiquetaDia = if (diaActual == 0) "de hoy" else "del día ${diaActual + 1}"
+                val cocinaAplicada = nuevo.cocinaDelDia(diaActual)
                 aviso = when {
-                    nuevo.plan.cocina == null ->
-                        "Antojo de hoy quitado: hoy vuelve a usar todas las gastronomías."
+                    cocinaAplicada == null ->
+                        "Antojo $etiquetaDia quitado: ese día vuelve a usar todas las gastronomías."
                     nuevo.plan.dias <= 1 ->
-                        "Plan de hoy listo solo con cocina ${nuevo.plan.cocina}."
+                        "Plan de hoy listo solo con cocina $cocinaAplicada."
                     else ->
-                        "Antojo de hoy: ${nuevo.plan.cocina} (solo cambia el día de hoy; el resto del plan se conserva)."
+                        "Antojo $etiquetaDia: $cocinaAplicada (solo cambia ese día; el resto del plan se conserva)."
                 }
             } else {
+                val cuantos = recetasPermitidas.count { it1 -> cocinaLimpia != null && cocinaDeReceta(it1) == cocinaLimpia }
+                val comidasDia = (profile?.comidasPorDia ?: 3).coerceIn(2, 6)
                 aviso = when {
                     intento.isFailure -> "No se pudo aplicar el antojo (${intento.exceptionOrNull()?.message?.take(90) ?: "error inesperado"})."
                     target == null -> mensajeDatosFaltantes()
-                    cocinaLimpia != null && recetasPermitidas.none { cocinaDeReceta(it) == cocinaLimpia } ->
+                    cocinaLimpia != null && cuantos == 0 ->
                         "No hay recetas de cocina $cocinaLimpia compatibles con tus restricciones y alimentos evitados. Prueba otra cocina o «Todas»."
+                    cocinaLimpia != null && cuantos < comidasDia ->
+                        "La cocina $cocinaLimpia solo tiene $cuantos plato${if (cuantos == 1) "" else "s"} compatible${if (cuantos == 1) "" else "s"} y necesitas $comidasDia distintos para ese día sin repetir. Prueba otra cocina o «Todas»."
                     cocinaLimpia != null ->
-                        "No hay suficientes platos de cocina $cocinaLimpia que cuadren con tu objetivo para hoy. Prueba otra cocina o «Todas»."
-                    else -> "No se pudo actualizar el antojo de hoy."
+                        "No encontré una combinación sin repetir platos de cocina $cocinaLimpia que cuadre con tu objetivo. Prueba otra cocina o «Todas»."
+                    else -> "No se pudo actualizar el antojo de ese día."
                 }
             }
             generando = false
@@ -335,7 +344,13 @@ internal fun MealPlanDialog(
                                 plan = plan,
                                 recetas = recetas,
                                 diaSel = diaSel,
-                                onDia = { diaSel = it },
+                                onDia = { d ->
+                                    diaSel = d
+                                    cocinaSel = plan?.let { p ->
+                                        p.cocinaDelDia(d.coerceIn(0, p.plan.dias.coerceAtLeast(1) - 1))
+                                    }
+                                    antojo = ""
+                                },
                                 profile = profile,
                                 targetKcal = target?.kcal,
                                 targetProte = target?.proteinG,
@@ -358,7 +373,7 @@ internal fun MealPlanDialog(
                                         val objetivo = if (texto.isNotEmpty()) detectada else cocinaSel
                                         if (objetivo != null) cocinaSel = objetivo
                                         aviso = null
-                                        aplicarAntojoHoy(objetivo)
+                                        aplicarAntojoDia(diaSel, objetivo)
                                     }
                                 },
                                 generando = generando,
@@ -367,6 +382,7 @@ internal fun MealPlanDialog(
                                     scope.launch {
                                         runCatching { actions.deletePlan() }
                                         plan = null
+                                        cocinaSel = null
                                         undoIds = emptyList()
                                         aviso = "Plan borrado."
                                     }
@@ -571,6 +587,7 @@ private fun PlanTab(
                 generando = generando,
                 planExiste = false,
                 hayAntojo = false,
+                diaActual = null,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))
@@ -581,6 +598,7 @@ private fun PlanTab(
     val dias = plan.plan.dias.coerceAtLeast(1)
     val dia = diaSel.coerceIn(0, dias - 1)
     val comidas = plan.comidasDelDia(dia)
+    val antojoActual = plan.cocinaDelDia(dia)
     var mostrarGenerador by remember(plan.plan.id) { mutableStateOf(false) }
     var mostrarAntojo by remember(plan.plan.id) { mutableStateOf(false) }
     Column(
@@ -620,7 +638,7 @@ private fun PlanTab(
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 Text(
-                    "Antojo de hoy: ${plan.plan.cocina ?: "Todas las cocinas"}",
+                    "Antojo ${if (dia == 0) "de hoy" else "del día ${dia + 1}"}: ${antojoActual ?: "Todas las cocinas"}",
                     color = BrandGreen,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -650,7 +668,8 @@ private fun PlanTab(
                 onAntojoAplicar = onAntojoAplicar,
                 generando = generando,
                 planExiste = true,
-                hayAntojo = plan.plan.cocina != null,
+                hayAntojo = antojoActual != null,
+                diaActual = dia,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -714,8 +733,10 @@ private fun PlanTab(
                         .clickable { onDia(d) }
                         .padding(horizontal = 13.dp, vertical = 6.dp),
                 ) {
+                    val antojoDia = plan.cocinaDelDia(d)
                     Text(
-                        if (d == 0) "Hoy · día 1" else "Día ${d + 1}",
+                        (if (d == 0) "Hoy · día 1" else "Día ${d + 1}") +
+                            (antojoDia?.let { " · $it" } ?: ""),
                         color = if (selected) BrandGreen else TrenoMuted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -904,8 +925,11 @@ private fun TodayCravingsCard(
     generando: Boolean,
     planExiste: Boolean,
     hayAntojo: Boolean,
+    diaActual: Int? = null,
     modifier: Modifier = Modifier,
 ) {
+    val esHoy = diaActual == null || diaActual == 0
+    val diaTexto = if (esHoy) "hoy" else "día ${diaActual!! + 1}"
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
@@ -914,11 +938,16 @@ private fun TodayCravingsCard(
             .border(1.dp, TrenoBorder, shape)
             .padding(14.dp),
     ) {
-        Text("Antojo solo para hoy", color = TrenoText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(
+            if (esHoy) "Antojo para hoy" else "Antojo para el día ${diaActual!! + 1}",
+            color = TrenoText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+        )
         Spacer(Modifier.height(3.dp))
         Text(
             if (planExiste) {
-                "Elige otra cocina o escribe «hoy quiero comida mexicana». Solo se regenera el día de hoy; el resto de días del plan se conserva. «Todas» quita el antojo."
+                "Elige otra cocina o escribe «hoy quiero comida mexicana». Solo se regenera $diaTexto (sin repetir platos); el resto del plan se conserva. «Todas» quita el antojo."
             } else {
                 "Elige una cocina o escribe «hoy quiero comida mexicana» para crear un plan solo de hoy con esa gastronomía."
             },
@@ -978,8 +1007,8 @@ private fun TodayCravingsCard(
             Text(
                 when {
                     generando -> "Aplicando…"
-                    quitar -> "Quitar antojo de hoy"
-                    planExiste -> "Aplicar antojo a hoy (solo día 1)"
+                    quitar -> "Quitar antojo de $diaTexto"
+                    planExiste -> "Aplicar antojo a $diaTexto (solo ese día)"
                     else -> "Crear plan de hoy con antojo"
                 },
                 color = if (puede) BrandGreen else TrenoMuted,

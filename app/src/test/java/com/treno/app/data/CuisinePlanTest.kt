@@ -7,7 +7,10 @@ import com.treno.app.data.model.Sexo
 import com.treno.app.data.nutrition.RecipeBook
 import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.cocinaDeReceta
+import com.treno.app.data.nutrition.cocinaParaDia
 import com.treno.app.data.nutrition.cocinasPlanDisponibles
+import com.treno.app.data.nutrition.encodeAntojosPorDia
+import com.treno.app.data.nutrition.parseAntojosPorDia
 import com.treno.app.data.nutrition.cumpleObjetivo
 import com.treno.app.data.nutrition.datosFaltantesObjetivo
 import com.treno.app.data.nutrition.detectarCocina
@@ -104,6 +107,40 @@ class CuisinePlanTest {
     }
 
     @Test
+    fun antojosPorDiaSeCodificanYResuelvenPorDia() {
+        val mapa = mapOf(0 to "Mexicana", 2 to "Colombiana", 6 to "Italiana")
+        val raw = encodeAntojosPorDia(mapa)
+        assertEquals("0=Mexicana;2=Colombiana;6=Italiana", raw)
+        assertEquals(mapa, parseAntojosPorDia(raw))
+        assertNull(encodeAntojosPorDia(emptyMap()))
+        assertEquals(emptyMap<Int, String>(), parseAntojosPorDia(null))
+        // Días inválidos o entradas vacías se ignoran
+        assertEquals(mapOf(1 to "India"), parseAntojosPorDia("9=Mexicana;1=India;2=;bad;3"))
+        val plan = com.treno.app.data.entity.MealPlanEntity(dias = 7, objetivoKcal = 2000, objetivoProteG = 150, objetivoCarbG = 200, objetivoGrasG = 70, objetivoFibraG = 30, antojosPorDia = "0=Mexicana;4=Venezolana")
+        assertEquals("Mexicana", plan.cocinaParaDia(0))
+        assertNull(plan.cocinaParaDia(1))
+        assertEquals("Venezolana", plan.cocinaParaDia(4))
+        // Compatibilidad: plan antiguo con solo `cocina` = antojo del día 0
+        val antiguo = plan.copy(cocina = "Colombiana", antojosPorDia = null)
+        assertEquals("Colombiana", antiguo.cocinaParaDia(0))
+        assertNull(antiguo.cocinaParaDia(1))
+    }
+
+    @Test
+    fun cadaGastronomiaTieneVariedadSuficientePara3Comidas() {
+        val recetas = RecipeBook.recetas
+        val porCocina = recetas.groupBy { cocinaDeReceta(it) }
+        for (cocina in listOf("Colombiana", "Mexicana", "Española", "Italiana", "India", "Peruana", "Argentina", "Griega", "Francesa", "Asiática", "Venezolana")) {
+            val lista = porCocina[cocina].orEmpty()
+            assertTrue("Cocina $cocina tiene ${lista.size} recetas", lista.size >= 3)
+        }
+        // Cocinas concretas con recetas nuevas
+        assertTrue(porCocina["Venezolana"]!!.size >= 6)
+        assertTrue(porCocina["Italiana"]!!.size >= 4)
+        assertTrue(porCocina["India"]!!.size >= 4)
+    }
+
+    @Test
     fun datosFaltantesParaCalcularObjetivoYPlan() {
         assertEquals(emptyList<String>(), datosFaltantesObjetivo(perfil))
         val sinCuerpo = ProfileEntity(pesoKg = 78.0, pais = "CO", objetivoNutricion = ObjetivoNutricion.DEFICIT)
@@ -112,6 +149,27 @@ class CuisinePlanTest {
         // Con datos de nutrición pero sin datos corporales, target es null y el motivo es explícito
         assertNull(nutritionTargetFor(sinCuerpo))
         assertNull(nutritionTargetFor(perfil.copy(sexo = null)))
+    }
+
+    @Test
+    fun planVenezolanoDe3ComidasNoRepitePlatoEnElDia() {
+        val recetasVen = recetasDeCocina(RecipeBook.recetas, "Venezolana")
+        assertTrue("Recetas venezolanas: ${recetasVen.size}", recetasVen.size >= 6)
+        val platos = recetasVen.map { platoDesdeReceta(it) }
+        val target = nutritionTargetFor(perfil)!!
+        for (semilla in listOf(20_808L, 20_809L, 20_810L)) {
+            val plan = generarPlan(
+                objetivoKcal = target.kcal, objetivoProteG = target.proteinG,
+                objetivoCarbG = target.carbsG, objetivoGrasG = target.fatG, objetivoFibraG = target.fiberG,
+                comidasPorDia = 3, dias = 7, platos = platos, semilla = semilla,
+            )
+            assertEquals(7, plan.size)
+            plan.forEach { dia ->
+                val claves = dia.comidas.map { it.plato.clave }
+                assertEquals("Semilla $semilla día ${dia.dia}: $claves", 3, claves.distinct().size)
+                assertTrue("Semilla $semilla día ${dia.dia}", cumpleObjetivo(dia, target.kcal, target.proteinG, target.carbsG, target.fatG))
+            }
+        }
     }
 
     @Test

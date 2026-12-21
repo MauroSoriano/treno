@@ -2,6 +2,8 @@
 
 > Estado de partida: **Treno 1.0.0** (commit `a2aacad`). App Android local-first, en español, con entrenamiento (planificación, sesión en vivo, progreso corporal) y **Nutrición completa** (diario por texto/voz, objetivo, racha, promedios, recetas, plan de comidas, comidas guardadas, lista de la compra, código de barras, CSV, resumen semanal y recordatorios).
 >
+> **Sprint S1 (F1-Nutrición) implementado en BD v25**: plan general siempre con todas las gastronomías; antojo por día elegible para cualquier día del plan (editable o reversible después), sin repetir el mismo plato dentro de un día; recetario de 110 recetas con variedad por gastronomía; confirmación al reemplazar un plan general; registrar día completo, registro rápido al tocar platos y deshacer.
+>
 > Objetivo de esta hoja de ruta: ordenar la evolución para convertir Treno en una app más rápida, clara y útil a diario, **sin perder su ADN**: datos en el teléfono, sin cuentas, sin castigos, sin publicidad y con servicios externos solo cuando aportan (y siempre explicados).
 
 ---
@@ -38,18 +40,20 @@ Cada fase debe terminar con: tests unitarios en verde, migración de BD probada 
 **Objetivo**: que el plan de comidas se adapte al antojo del día y que registrar lo planificado sea inmediato, sin perder el control de los planes ya guardados.
 
 #### RF-NUT-01 · Elegir gastronomía o decir «hoy quiero comida mexicana»
-- En **Plan y compras → Plan** el plan general de 1 o 7 días usa siempre todas las gastronomías. El enfoque en una cocina se hace con el bloque **Antojo solo para hoy**:
+- En **Plan y compras → Plan** el plan general de 1 o 7 días usa siempre todas las gastronomías. El enfoque en una cocina se hace con el bloque **Antojo por día** (para hoy o para cualquier día del plan):
   - `Todas` (comportamiento actual), `Colombiana`, `Mexicana`, `Española`, `Italiana`, `India`, `Peruana`, `Argentina`, `Griega`, `Francesa`, `Asiática`, `Mediterránea`, `Venezolana`, `Internacional`, `Propia`, `Básica`.
   - Se muestran solo las cocinas con recetas disponibles en el recetario (incluidas las recetas propias del usuario).
-- Añadir un campo de texto libre (y opcionalmente dictado por voz reutilizando el micrófono existente) con ejemplo: **«hoy quiero comida mexicana»**, **«antojo de pasta italiana»**, **«algo colombiano»** y un botón **«Plan con antojo»**.
+- Añadir un campo de texto libre con ejemplo: **«hoy quiero comida mexicana»**, **«antojo de pasta italiana»**, **«algo colombiano»** y fichas de cocina.
   - Función pura `detectarCocina(texto)` que reconoce palabras clave (mexicana, tacos, pozole, italiana, pasta, colombiana, arepa, española, paella, india, curry, peruana, ceviche, argentina, milanesa, griega, francesa, asiática, mediterránea, venezolana, etc.).
   - Si no reconoce ninguna cocina, muestra un aviso y las opciones disponibles; no genera un plan al azar.
-- Al generar un plan de **1 o 7 días** con una cocina seleccionada:
-  - El generador recibe **solo recetas de esa gastronomía** que cumplan las restricciones, alergias y alimentos evitados del perfil.
-  - Se mantiene la variedad ya implementada (sin repetir platos en la semana con 2–4 comidas al día; platos distintos cada día con cualquier frecuencia) y el ajuste de kcal ±7 % / macros ±15 %.
-  - El plan guarda su gastronomía (`meal_plans.cocina`, BD v24) y la muestra en el título («Plan de 7 días · Mexicana») y en la cabecera.
-  - Si no hay suficientes platos de esa cocina que cuadren con el objetivo, aviso claro y opción de probar otra cocina o `Todas` (sin mezclar cocinas silenciosamente).
-- La gastronomía se conserva en **backup JSON**; los backups antiguos sin el campo se restauran como `cocina = null`.
+- El **antojo aplica al día seleccionado del plan** (hoy o día 2, 3…):
+  - Si no hay plan, crea un plan de hoy (1 día) con esa cocina.
+  - Si ya hay un plan de 1 o 7 días, regenera **solo ese día** con recetas de la gastronomía elegida que cumplan restricciones, alergias y alimentos evitados, conservando el resto de días.
+  - Se puede **cambiar o quitar** el antojo de cualquier día cuando el plan ya existe; «Todas» quita el antojo de ese día.
+  - **Nunca se repite el mismo plato dentro de un mismo día**. El generador prioriza no repetir en el día, después variar entre días, y mantiene kcal ±7 % / macros ±15 %; si una cocina no tiene platos distintos suficientes compatibles, avisa y no genera (sin mezclar cocinas silenciosamente).
+  - Los antojos por día se guardan en `meal_plans.antojosPorDia` (BD v25, p. ej. `2=Venezolana`) con compatibilidad para `meal_plans.cocina` del día 0.
+  - El recetario se amplía a **110 recetas** con variedad por gastronomía (Venezolana, Italiana, India, Peruana, Argentina, Griega, Francesa, Asiática…).
+- El mapa de antojos se conserva en **backup JSON**; los backups antiguos sin el campo se restauran sin antojos.
 
 #### RF-NUT-02 · Si ya existe un plan, el usuario decide
 - Si ya hay un plan guardado, **no se sustituye sin avisar**:
@@ -73,14 +77,15 @@ Cada fase debe terminar con: tests unitarios en verde, migración de BD probada 
 - Tras cualquier registro rápido: feedback inmediato, refresco de totales/racha/insights y actualización del botón/estado.
 
 #### Criterios de aceptación de F1-Nutrición
-- [x] Con perfil CO, 3 comidas y objetivo válido se puede generar un plan 7 días eligiendo `Mexicana` y todos los platos del plan pertenecen a recetas mexicanas permitidas.
-- [x] Frase «hoy quiero comida mexicana» selecciona Mexicana y genera el plan; una frase sin cocina reconocible muestra aviso y no rompe el plan actual.
-- [x] Con un plan existente, cancelar el diálogo de reemplazo conserva exactamente el plan anterior; confirmar crea el nuevo con la cocina elegida.
+- [x] El plan general de 7 días usa todas las gastronomías y el antojo se aplica al día seleccionado (no solo al día 0); se puede cambiar o quitar después y el resto de días permanece intacto.
+- [x] Frase «hoy quiero comida mexicana» selecciona Mexicana y crea un plan de hoy (o cambia el día elegido); una frase sin cocina reconocible muestra aviso y no rompe el plan actual.
+- [x] Ningún día del plan repite el mismo plato; la cocina venezolana tiene recetas suficientes y genera platos distintos en el día; si una cocina no tiene suficientes platos distintos se avisa.
+- [x] Con un plan existente, cancelar el diálogo de reemplazo general conserva exactamente el plan anterior; confirmar crea el nuevo general con todas las cocinas.
 - [x] «Registrar todo el día en el diario de hoy» añade todas las comidas del día seleccionado (p. ej. 3) a las comidas correspondientes y los totales del diario las reflejan; «Deshacer» revierte solo esa acción.
 - [x] Tocar un plato del plan lo añade al diario de hoy con su ración y tipo de comida correctos; tocar «Cambiar» o «Ver receta» no dispara el registro rápido.
 - [x] «＋ Añadir hoy» en Plato del día y en el recetario añade 1 ración a la comida por hora y refresca el diario.
-- [x] Migración BD v23 → v24 con `meal_plans.cocina` probada sobre datos existentes; backup/restore conserva la cocina y los backups sin cocina cargan igual.
-- [x] Tests unitarios de `cocinaDeReceta`, `detectarCocina`, filtrado por cocina y planes mexicanos/colombianos; tests existentes (188) siguen en verde.
+- [x] Migraciones BD v23 → v24 → v25 (`meal_plans.cocina` y `antojosPorDia`) probadas sobre datos existentes; backup/restore conserva los antojos y los backups antiguos cargan igual.
+- [x] Tests unitarios de `cocinaDeReceta`, `detectarCocina`, antojos por día, filtrado por cocina, plan venezolano sin repetir plato y planes mexicanos/colombianos; tests existentes siguen en verde.
 
 ### 3.2 Inicio «Hoy» y navegación
 - **Inicio renovado**:

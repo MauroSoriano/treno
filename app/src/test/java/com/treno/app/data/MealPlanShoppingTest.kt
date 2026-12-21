@@ -459,7 +459,7 @@ class MealPlanShoppingTest {
             id = 4, savedMealId = 3, foodId = 22, nombre = "Arepa con queso", cantidad = 2.0, unidad = "unidad",
             gramos = 200.0, kcal = 520.0, proteG = 19.0, carbG = 84.0, grasG = 14.0, fibraG = 3.0, createdAt = 6L,
         )
-        val plan = MealPlanEntity(id = 2, nombre = "Plan de 7 días · Mexicana", creadoMillis = 9L, dias = 7, objetivoKcal = 2200, objetivoProteG = 150, objetivoCarbG = 240, objetivoGrasG = 70, objetivoFibraG = 30, cocina = "Mexicana")
+        val plan = MealPlanEntity(id = 2, nombre = "Plan de 7 días", creadoMillis = 9L, dias = 7, objetivoKcal = 2200, objetivoProteG = 150, objetivoCarbG = 240, objetivoGrasG = 70, objetivoFibraG = 30, cocina = "Mexicana", antojosPorDia = "0=Mexicana;3=Venezolana")
         val planMeal = MealPlanMealEntity(
             id = 8, planId = 2, dia = 0, orden = 0, tipoComida = TipoComida.DESAYUNO, etiqueta = "Desayuno",
             recetaId = 23, savedMealId = null, nombre = "Avena con fruta", raciones = 1.5, kcal = 540.0,

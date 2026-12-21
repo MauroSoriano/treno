@@ -78,11 +78,12 @@ private val DESAYUNO_CLAVES = listOf(
     "huevo", "perico", "ranchero", "avena", "tortita", "yogur", "batido", "tostada", "cafe",
     "arepa", "bunuelo", "pandebono", "almojabana", "changua", "tamal", "empanada", "calentado",
     "chilaquiles", "omelette", "panqueque", "tortitas", "bol de yogur", "quesadilla",
+    "cachapa", "tequeno",
 )
 private val SNACK_CLAVES = listOf(
     "batido", "yogur", "hummus", "guacamole", "tostada", "cafe", "bunuelo", "churro", "flan",
     "tortita", "avena", "fruta", "crema catalana", "arroz con leche", "torrijas", "empanada",
-    "guacamole", "palomitas", "galleta", "panqueque",
+    "guacamole", "palomitas", "galleta", "panqueque", "cachapa", "tequeno",
 )
 private val NO_PRINCIPAL_CLAVES = listOf(
     "batido", "cafe con leche", "cafe solo", "flan", "churros con chocolate", "tortitas de avena",
@@ -360,9 +361,10 @@ fun generarPlan(
                 if (c.clave in usadosPorSlot[i] || ayerPorSlot[i] == c.clave) peso(i) else 0.0
             }
             val repetidosHoy = elegidos.size - elegidos.map { it.clave }.distinct().size
-            // Coste lexicográfico: cumplir objetivo > evitar repetidos > mejor encaje.
+            // Coste lexicográfico: cumplir objetivo > no repetir plato en el mismo día >
+            // evitar repetir platos de días anteriores > mejor encaje.
             val costo = (if (cumple) 0.0 else 1_000_000.0) +
-                repetidosSemana * 100.0 + repetidosSlot * 10.0 + repetidosHoy * 150.0 +
+                repetidosHoy * 10_000.0 + repetidosSemana * 100.0 + repetidosSlot * 10.0 +
                 combo.score
             val cero = cumple && repetidosSemana == 0.0 && repetidosSlot == 0.0 && repetidosHoy == 0
             return EvaluacionPlan(costo, diaPlan, cero)
@@ -397,20 +399,20 @@ fun generarPlan(
                         }
                         return null
                     }
-                    val sinRepetirHoy: (PlatoPlan) -> Boolean = { c ->
-                        c.clave !in usadosHoy && ayerPorSlot[idx] != c.clave
-                    }
+                    // Evitar repetir plato dentro del mismo día es prioritario; repetir un
+                    // plato de ayer en la misma franja solo se penaliza en el coste (así una
+                    // cocina con pocos platos puede usar el mismo desayuno otro día sin
+                    // repetir el mismo plato en dos comidas del día).
+                    val sinRepetirHoy: (PlatoPlan) -> Boolean = { c -> c.clave !in usadosHoy }
                     val elegido = if (prefiereNuevos) {
                         buscar { c ->
                             sinRepetirHoy(c) && c.clave !in usadosSemana && c.clave !in usadosPorSlot[idx]
                         } ?: buscar { c ->
                             sinRepetirHoy(c) && c.clave !in usadosPorSlot[idx]
                         } ?: buscar(sinRepetirHoy)
-                            ?: buscar { c -> c.clave !in usadosHoy }
                             ?: ordenados[inicio]
                     } else {
                         buscar(sinRepetirHoy)
-                            ?: buscar { c -> c.clave !in usadosHoy }
                             ?: ordenados[inicio]
                     }
                     elegidos += elegido
@@ -532,6 +534,9 @@ data class PlanGuardado(
         comidas.filter { it.dia == dia }.sortedBy { it.orden }
 
     fun diasDisponibles(): List<Int> = comidas.map { it.dia }.distinct().sorted()
+
+    /** Antojo de gastronomía para un día concreto del plan (null = todas las cocinas). */
+    fun cocinaDelDia(dia: Int): String? = plan.cocinaParaDia(dia)
 
     fun totalesDelDia(dia: Int): MealTotals {
         val lista = comidasDelDia(dia)
