@@ -57,9 +57,12 @@ import com.treno.app.data.nutrition.CATEGORIAS_COMPRA
 import com.treno.app.data.nutrition.ComidaGuardada
 import com.treno.app.data.nutrition.PlanGuardado
 import com.treno.app.data.nutrition.Receta
+import com.treno.app.data.nutrition.cocinaDeReceta
 import com.treno.app.data.nutrition.cocinasPlanDisponibles
+import com.treno.app.data.nutrition.datosFaltantesObjetivo
 import com.treno.app.data.nutrition.detectarCocina
 import com.treno.app.data.nutrition.nutritionTargetFor
+import com.treno.app.data.nutrition.recetaPermitida
 import com.treno.app.ui.theme.Amber
 import com.treno.app.ui.theme.BrandGreen
 import com.treno.app.ui.theme.Danger
@@ -112,14 +115,33 @@ internal fun MealPlanDialog(
     var aviso by remember { mutableStateOf<String?>(null) }
     var cocinaSel by remember { mutableStateOf<String?>(null) }
     var antojo by remember { mutableStateOf("") }
-    var confirmarReemplazo by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    var confirmarReemplazo by remember { mutableStateOf<Int?>(null) }
     var undoIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     val target = remember(profile) { nutritionTargetFor(profile) }
     val cocinas = remember(recetas) { cocinasPlanDisponibles(recetas) }
+    val recetasPermitidas = remember(recetas, profile) {
+        recetas.filter {
+            recetaPermitida(
+                it,
+                profile?.restriccionesNutricion.orEmpty(),
+                profile?.alimentosEvitados.orEmpty(),
+            )
+        }
+    }
+
+    fun mensajeDatosFaltantes(): String {
+        if (profile == null) return "No se pudo leer tu perfil. Ábrelo desde Inicio y completa tus datos."
+        val faltan = datosFaltantesObjetivo(profile)
+        return if (faltan.isEmpty()) {
+            "No se pudo calcular tu objetivo diario. Revisa peso, altura, edad y sexo en Perfil → Datos corporales."
+        } else {
+            "Para generar el plan faltan datos en Perfil → Datos corporales: ${faltan.joinToString(", ")}."
+        }
+    }
 
     suspend fun recargar() {
         plan = runCatching { actions.loadPlan() }.getOrNull()
-        if (plan != null) cocinaSel = plan?.plan?.cocina
+        cocinaSel = plan?.plan?.cocina
         guardadas = runCatching { actions.loadSavedMeals() }.getOrElse { emptyList() }
         compra = runCatching { actions.loadShopping() }.getOrElse { emptyList() }
         if (plan == null) diaSel = 0
@@ -131,35 +153,74 @@ internal fun MealPlanDialog(
         cargando = false
     }
 
-    fun generarAhora(dias: Int, cocina: String?) {
+    /** Plan general: siempre tiene en cuenta todas las gastronomías del recetario. */
+    fun generarAhora(dias: Int) {
         if (generando) return
         scope.launch {
             generando = true
             undoIds = emptyList()
-            val cocinaLimpia = cocina?.takeIf { it.isNotBlank() }
-            val nuevo = runCatching { actions.generatePlan(dias, profile, cocinaLimpia) }.getOrNull()
+            val intento = runCatching { actions.generatePlan(dias, profile) }
+            val nuevo = intento.getOrNull()
             plan = nuevo
             if (nuevo != null) {
-                cocinaSel = nuevo.plan.cocina
+                cocinaSel = null
                 diaSel = 0
             }
             guardadas = runCatching { actions.loadSavedMeals() }.getOrElse { guardadas }
             generando = false
             tab = 0
             aviso = when {
-                nuevo != null -> "Plan de $dias día${if (dias == 1) "" else "s"}" +
-                    (nuevo.plan.cocina?.let { " · $it" } ?: "") + " generado."
-                target == null -> "No se pudo generar. Completa tus datos corporales en Perfil."
-                !cocinaLimpia.isNullOrBlank() ->
-                    "No hay suficientes platos de cocina $cocinaLimpia que cuadren con tu objetivo. Prueba otra cocina o «Todas»."
-                else -> "No se pudo generar el plan con tus restricciones y comidas guardadas."
+                nuevo != null -> "Plan general de $dias día${if (dias == 1) "" else "s"} generado con todas las gastronomías."
+                intento.isFailure -> "No se pudo generar el plan (${intento.exceptionOrNull()?.message?.take(90) ?: "error inesperado"})."
+                target == null -> mensajeDatosFaltantes()
+                recetasPermitidas.isEmpty() ->
+                    "Ninguna receta del recetario cumple tus restricciones y alimentos evitados. Revísalos en Perfil → Nutrición."
+                else -> "No se pudo generar el plan. Prueba de nuevo o revisa tus restricciones en Perfil → Nutrición."
             }
         }
     }
 
-    fun solicitarGenerar(dias: Int, cocina: String? = cocinaSel) {
+    fun solicitarGenerar(dias: Int) {
         undoIds = emptyList()
-        if (plan != null) confirmarReemplazo = dias to cocina else generarAhora(dias, cocina)
+        if (plan != null) confirmarReemplazo = dias else generarAhora(dias)
+    }
+
+    /** Antojo solo para hoy: crea un plan de hoy o reemplaza solo el día 0 del plan actual. */
+    fun aplicarAntojoHoy(cocina: String?) {
+        if (generando) return
+        scope.launch {
+            generando = true
+            undoIds = emptyList()
+            val cocinaLimpia = cocina?.trim()?.takeIf { it.isNotBlank() }
+            val intento = runCatching { actions.setTodayCravings(cocinaLimpia, profile) }
+            val nuevo = intento.getOrNull()
+            if (nuevo != null) {
+                plan = nuevo
+                cocinaSel = nuevo.plan.cocina
+                diaSel = 0
+                tab = 0
+                antojo = ""
+                aviso = when {
+                    nuevo.plan.cocina == null ->
+                        "Antojo de hoy quitado: hoy vuelve a usar todas las gastronomías."
+                    nuevo.plan.dias <= 1 ->
+                        "Plan de hoy listo solo con cocina ${nuevo.plan.cocina}."
+                    else ->
+                        "Antojo de hoy: ${nuevo.plan.cocina} (solo cambia el día de hoy; el resto del plan se conserva)."
+                }
+            } else {
+                aviso = when {
+                    intento.isFailure -> "No se pudo aplicar el antojo (${intento.exceptionOrNull()?.message?.take(90) ?: "error inesperado"})."
+                    target == null -> mensajeDatosFaltantes()
+                    cocinaLimpia != null && recetasPermitidas.none { cocinaDeReceta(it) == cocinaLimpia } ->
+                        "No hay recetas de cocina $cocinaLimpia compatibles con tus restricciones y alimentos evitados. Prueba otra cocina o «Todas»."
+                    cocinaLimpia != null ->
+                        "No hay suficientes platos de cocina $cocinaLimpia que cuadren con tu objetivo para hoy. Prueba otra cocina o «Todas»."
+                    else -> "No se pudo actualizar el antojo de hoy."
+                }
+            }
+            generando = false
+        }
     }
 
     Dialog(
@@ -289,17 +350,19 @@ internal fun MealPlanDialog(
                                 antojo = antojo,
                                 onAntojo = { antojo = it.take(120) },
                                 onAntojoAplicar = {
-                                    val detectada = detectarCocina(antojo)
-                                    if (detectada == null) {
-                                        aviso = "No reconocí una cocina en «${antojo.trim()}». Prueba con «comida mexicana», «italiana», «colombiana»… o elige una opción."
+                                    val texto = antojo.trim()
+                                    val detectada = if (texto.isNotEmpty()) detectarCocina(texto) else cocinaSel
+                                    if (texto.isNotEmpty() && detectada == null) {
+                                        aviso = "No reconocí una cocina en «${texto.take(60)}». Prueba con «hoy quiero comida mexicana», «italiana», «colombiana»… o elige una opción."
                                     } else {
-                                        cocinaSel = detectada
+                                        val objetivo = if (texto.isNotEmpty()) detectada else cocinaSel
+                                        if (objetivo != null) cocinaSel = objetivo
                                         aviso = null
-                                        solicitarGenerar(7, detectada)
+                                        aplicarAntojoHoy(objetivo)
                                     }
                                 },
                                 generando = generando,
-                                onGenerar = { dias, cocina -> solicitarGenerar(dias, cocina) },
+                                onGenerar = { dias -> solicitarGenerar(dias) },
                                 onBorrar = {
                                     scope.launch {
                                         runCatching { actions.deletePlan() }
@@ -412,16 +475,16 @@ internal fun MealPlanDialog(
         }
     }
 
-    confirmarReemplazo?.let { (dias, cocina) ->
+    confirmarReemplazo?.let { dias ->
         AlertDialog(
             onDismissRequest = { confirmarReemplazo = null },
             containerColor = TrenoSurface,
             title = { Text("Ya tienes un plan guardado", color = TrenoText, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Puedes conservar tu plan actual y registrarlo en el diario de hoy, o crear uno nuevo" +
-                        (cocina?.takeIf { it.isNotBlank() }?.let { " de cocina $it" } ?: "") +
-                        ". El plan actual solo se sustituirá si creas uno nuevo.",
+                    "Puedes conservar tu plan actual y registrarlo en el diario de hoy, o crear un plan nuevo " +
+                        "de $dias día${if (dias == 1) "" else "s"} con todas las gastronomías. " +
+                        "El plan actual solo se sustituirá si creas uno nuevo.",
                     color = TrenoMuted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -431,7 +494,7 @@ internal fun MealPlanDialog(
                 TextButton(
                     onClick = {
                         confirmarReemplazo = null
-                        generarAhora(dias, cocina)
+                        generarAhora(dias)
                     },
                 ) {
                     Text("Crear plan nuevo", color = BrandGreen, fontWeight = FontWeight.SemiBold)
@@ -469,16 +532,14 @@ private fun PlanTab(
     onAntojo: (String) -> Unit,
     onAntojoAplicar: () -> Unit,
     generando: Boolean,
-    onGenerar: (Int, String?) -> Unit,
+    onGenerar: (Int) -> Unit,
     onBorrar: () -> Unit,
     onCambiar: (MealPlanMealEntity) -> Unit,
     onAlDiario: (MealPlanMealEntity) -> Unit,
     onRegistrarDia: (Int) -> Unit,
     onVerReceta: (MealPlanMealEntity) -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
     val cocinas = remember(recetas) { cocinasPlanDisponibles(recetas) }
-    var mostrarGenerador by remember(plan?.plan?.id) { mutableStateOf(false) }
     if (plan == null) {
         Column(
             modifier = Modifier
@@ -486,13 +547,21 @@ private fun PlanTab(
                 .verticalScroll(rememberScrollState()),
         ) {
             Spacer(Modifier.height(8.dp))
-            PlanGeneratorCard(
+            GeneralPlanCard(
                 profile = profile,
                 targetKcal = targetKcal,
                 targetProte = targetProte,
                 targetCarb = targetCarb,
                 targetGras = targetGras,
                 targetFibra = targetFibra,
+                generando = generando,
+                onGenerar = onGenerar,
+                title = "Crea tu plan de comidas",
+                subtitle = "El plan general usa siempre todas las gastronomías del recetario. Solo se enfoca en una cocina si pides un antojo para hoy.",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            TodayCravingsCard(
                 cocinas = cocinas,
                 cocinaSel = cocinaSel,
                 onCocina = onCocina,
@@ -500,7 +569,8 @@ private fun PlanTab(
                 onAntojo = onAntojo,
                 onAntojoAplicar = onAntojoAplicar,
                 generando = generando,
-                onGenerar = onGenerar,
+                planExiste = false,
+                hayAntojo = false,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))
@@ -511,6 +581,8 @@ private fun PlanTab(
     val dias = plan.plan.dias.coerceAtLeast(1)
     val dia = diaSel.coerceIn(0, dias - 1)
     val comidas = plan.comidasDelDia(dia)
+    var mostrarGenerador by remember(plan.plan.id) { mutableStateOf(false) }
+    var mostrarAntojo by remember(plan.plan.id) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -548,7 +620,7 @@ private fun PlanTab(
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 Text(
-                    "Cocina: ${plan.plan.cocina ?: "Todas"}",
+                    "Antojo de hoy: ${plan.plan.cocina ?: "Todas las cocinas"}",
                     color = BrandGreen,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -556,18 +628,47 @@ private fun PlanTab(
             }
             Spacer(Modifier.weight(1f))
             TextButton(
-                onClick = { mostrarGenerador = !mostrarGenerador },
+                onClick = { mostrarAntojo = !mostrarAntojo },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
             ) {
                 Text(
-                    if (mostrarGenerador) "Ocultar opciones" else "Otro plan",
+                    if (mostrarAntojo) "Ocultar antojo" else "Cambiar antojo",
                     color = BrandGreen,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+        }
+        if (mostrarAntojo) {
+            Spacer(Modifier.height(4.dp))
+            TodayCravingsCard(
+                cocinas = cocinas,
+                cocinaSel = cocinaSel,
+                onCocina = onCocina,
+                antojo = antojo,
+                onAntojo = onAntojo,
+                onAntojoAplicar = onAntojoAplicar,
+                generando = generando,
+                planExiste = true,
+                hayAntojo = plan.plan.cocina != null,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
-                onClick = { onGenerar(plan.plan.dias, plan.plan.cocina) },
+                onClick = { mostrarGenerador = !mostrarGenerador },
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    if (mostrarGenerador) "Ocultar plan nuevo" else "Otro plan completo",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(
+                onClick = { onGenerar(plan.plan.dias) },
                 enabled = !generando,
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
             ) {
@@ -580,24 +681,19 @@ private fun PlanTab(
             }
         }
         if (mostrarGenerador) {
-            Spacer(Modifier.height(6.dp))
-            PlanGeneratorCard(
+            Spacer(Modifier.height(4.dp))
+            GeneralPlanCard(
                 profile = profile,
                 targetKcal = targetKcal,
                 targetProte = targetProte,
                 targetCarb = targetCarb,
                 targetGras = targetGras,
                 targetFibra = targetFibra,
-                cocinas = cocinas,
-                cocinaSel = cocinaSel,
-                onCocina = onCocina,
-                antojo = antojo,
-                onAntojo = onAntojo,
-                onAntojoAplicar = onAntojoAplicar,
                 generando = generando,
                 onGenerar = onGenerar,
+                title = "Nuevo plan general",
+                subtitle = "Reemplaza todo el plan actual y vuelve a usar todas las gastronomías. El antojo de hoy se puede cambiar aparte.",
                 modifier = Modifier.fillMaxWidth(),
-                compact = true,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -619,7 +715,7 @@ private fun PlanTab(
                         .padding(horizontal = 13.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        "Día ${d + 1}",
+                        if (d == 0) "Hoy · día 1" else "Día ${d + 1}",
                         color = if (selected) BrandGreen else TrenoMuted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -676,7 +772,11 @@ private fun PlanTab(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Text(
-                "Registrar todo el día ${dia + 1} en el diario de hoy",
+                if (dia == 0) {
+                    "Registrar todo el día de hoy en el diario"
+                } else {
+                    "Registrar todo el día ${dia + 1} en el diario de hoy"
+                },
                 color = if (comidas.isNotEmpty()) Color(0xFF182108) else TrenoMuted,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -714,25 +814,19 @@ private fun PlanTab(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlanGeneratorCard(
+private fun GeneralPlanCard(
     profile: ProfileEntity?,
     targetKcal: Int?,
     targetProte: Int?,
     targetCarb: Int?,
     targetGras: Int?,
     targetFibra: Int?,
-    cocinas: List<String>,
-    cocinaSel: String?,
-    onCocina: (String?) -> Unit,
-    antojo: String,
-    onAntojo: (String) -> Unit,
-    onAntojoAplicar: () -> Unit,
     generando: Boolean,
-    onGenerar: (Int, String?) -> Unit,
+    onGenerar: (Int) -> Unit,
+    title: String,
+    subtitle: String,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -742,33 +836,97 @@ private fun PlanGeneratorCard(
             .border(1.dp, TrenoBorder, shape)
             .padding(14.dp),
     ) {
-        Text(
-            if (compact) "Cambia de cocina o pide un antojo" else "Genera tu plan de comidas",
-            color = TrenoText,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Text(title, color = TrenoText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+        Spacer(Modifier.height(6.dp))
         Text(
             if (targetKcal != null) {
-                "Ajustado a tu objetivo (${kcalEntera(targetKcal.toDouble())} kcal · P $targetProte g · C $targetCarb g · G $targetGras g · Fibra $targetFibra g), " +
-                    "a tus ${profile?.comidasPorDia ?: 3} comidas al día y a tus preferencias."
+                "Objetivo: ${kcalEntera(targetKcal.toDouble())} kcal · P $targetProte g · C $targetCarb g · G $targetGras g · Fibra $targetFibra g · " +
+                    "${profile?.comidasPorDia ?: 3} comidas al día · respeta tus restricciones y alimentos evitados."
             } else {
-                "Completa tus datos corporales en Perfil para calcular tu objetivo y generar el plan."
+                "Para calcular el objetivo diario completa peso, altura, edad y sexo en Perfil → Datos corporales."
             },
             color = TrenoMuted,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
         )
         Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val b1 = RoundedCornerShape(13.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(b1)
+                    .background(TrenoSurface2)
+                    .border(1.dp, BrandGreen.copy(alpha = 0.55f), b1)
+                    .clickable(enabled = targetKcal != null && !generando) { onGenerar(1) }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Plan de 1 día",
+                    color = if (targetKcal != null && !generando) BrandGreen else TrenoMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            val b2 = RoundedCornerShape(13.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(b2)
+                    .background(if (targetKcal != null && !generando) BrandGreen else TrenoSurface2)
+                    .clickable(enabled = targetKcal != null && !generando) { onGenerar(7) }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (generando) "Generando…" else "Plan de 7 días",
+                    color = if (targetKcal != null && !generando) Color(0xFF182108) else TrenoMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TodayCravingsCard(
+    cocinas: List<String>,
+    cocinaSel: String?,
+    onCocina: (String?) -> Unit,
+    antojo: String,
+    onAntojo: (String) -> Unit,
+    onAntojoAplicar: () -> Unit,
+    generando: Boolean,
+    planExiste: Boolean,
+    hayAntojo: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(TrenoSurface)
+            .border(1.dp, TrenoBorder, shape)
+            .padding(14.dp),
+    ) {
+        Text("Antojo solo para hoy", color = TrenoText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(3.dp))
         Text(
-            "COCINA O GASTRONOMÍA",
+            if (planExiste) {
+                "Elige otra cocina o escribe «hoy quiero comida mexicana». Solo se regenera el día de hoy; el resto de días del plan se conserva. «Todas» quita el antojo."
+            } else {
+                "Elige una cocina o escribe «hoy quiero comida mexicana» para crear un plan solo de hoy con esa gastronomía."
+            },
             color = TrenoMuted,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(8.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -794,7 +952,7 @@ private fun PlanGeneratorCard(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = antojo,
             onValueChange = onAntojo,
@@ -804,81 +962,31 @@ private fun PlanGeneratorCard(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
-        val antojoShape = RoundedCornerShape(13.dp)
+        val quitar = planExiste && hayAntojo && cocinaSel == null && antojo.isBlank()
+        val puede = !generando && (cocinaSel != null || antojo.isNotBlank() || (planExiste && hayAntojo))
+        val botonShape = RoundedCornerShape(13.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(antojoShape)
-                .background(
-                    if (antojo.isNotBlank() && !generando) BrandGreen.copy(alpha = 0.20f) else TrenoSurface2,
-                )
-                .border(
-                    1.dp,
-                    if (antojo.isNotBlank() && !generando) BrandGreen else TrenoBorder,
-                    antojoShape,
-                )
-                .clickable(enabled = antojo.isNotBlank() && !generando, onClick = onAntojoAplicar)
+                .clip(botonShape)
+                .background(if (puede) BrandGreen.copy(alpha = 0.20f) else TrenoSurface2)
+                .border(1.dp, if (puede) BrandGreen else TrenoBorder, botonShape)
+                .clickable(enabled = puede, onClick = onAntojoAplicar)
                 .padding(vertical = 11.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (generando) "Generando…" else "Plan con antojo (7 días)",
-                color = if (antojo.isNotBlank() && !generando) BrandGreen else TrenoMuted,
+                when {
+                    generando -> "Aplicando…"
+                    quitar -> "Quitar antojo de hoy"
+                    planExiste -> "Aplicar antojo a hoy (solo día 1)"
+                    else -> "Crear plan de hoy con antojo"
+                },
+                color = if (puede) BrandGreen else TrenoMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "O elige duración con ${cocinaSel ?: "cualquier cocina"}:",
-            color = TrenoMuted,
-            fontSize = 10.sp,
-        )
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val b1 = RoundedCornerShape(13.dp)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(b1)
-                    .background(TrenoSurface2)
-                    .border(1.dp, BrandGreen.copy(alpha = 0.55f), b1)
-                    .clickable(enabled = targetKcal != null && !generando) { onGenerar(1, cocinaSel) }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "Plan de 1 día",
-                    color = if (targetKcal != null && !generando) BrandGreen else TrenoMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            val b2 = RoundedCornerShape(13.dp)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(b2)
-                    .background(if (targetKcal != null && !generando) BrandGreen else TrenoSurface2)
-                    .clickable(enabled = targetKcal != null && !generando) { onGenerar(7, cocinaSel) }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (generando) "Generando…" else "Plan de 7 días",
-                    color = if (targetKcal != null && !generando) Color(0xFF182108) else TrenoMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Usa recetas de la cocina elegida que respeten tus restricciones y alimentos evitados. Puedes cambiar cualquier comida y añadirla al diario.",
-            color = TrenoMuted,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-        )
     }
 }
 

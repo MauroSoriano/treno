@@ -69,6 +69,7 @@ import com.treno.app.data.nutrition.OpenFoodFactsSource
 import com.treno.app.data.nutrition.ParsedFood
 import com.treno.app.data.nutrition.PeriodoPromedio
 import com.treno.app.data.nutrition.PlanGuardado
+import com.treno.app.data.nutrition.PlanDia
 import com.treno.app.data.nutrition.PlatoPlan
 import com.treno.app.data.nutrition.RecipeBook
 import com.treno.app.data.nutrition.Receta
@@ -993,18 +994,38 @@ class TrenoRepository(
         PlanGuardado(plan, dao.mealPlanMeals(plan.id))
     }
 
+    private fun filasPlanDesdeDia(planId: Long, diaPlan: PlanDia): List<MealPlanMealEntity> =
+        diaPlan.comidas.mapIndexed { orden, comida ->
+            MealPlanMealEntity(
+                planId = planId,
+                dia = diaPlan.dia,
+                orden = orden,
+                tipoComida = comida.tipoComida,
+                etiqueta = comida.etiqueta,
+                recetaId = comida.plato.recetaId,
+                savedMealId = comida.plato.savedMealId,
+                nombre = comida.plato.nombre,
+                raciones = redondear1(comida.raciones),
+                kcal = redondear1(comida.kcal),
+                proteG = redondear1(comida.proteG),
+                carbG = redondear1(comida.carbG),
+                grasG = redondear1(comida.grasG),
+                fibraG = redondear1(comida.fibraG),
+                imagen = comida.plato.imagen,
+            )
+        }
+
     /**
-     * Genera (y guarda, sustituyendo el anterior) un plan de 1 o 7 días según el perfil y,
-     * opcionalmente, una gastronomía concreta (Mexicana, Colombiana, Italiana…).
+     * Genera (y guarda, sustituyendo el anterior) un plan general de 1 o 7 días según el perfil.
+     * Siempre tiene en cuenta TODAS las gastronomías del recetario; el enfoque en una cocina
+     * concreta es solo para el antojo de hoy ([setTodayCravings]).
      */
     suspend fun generateMealPlan(
         dias: Int,
         profile: ProfileEntity?,
-        cocina: String? = null,
     ): PlanGuardado? = database.withTransaction {
         val target = nutritionTargetFor(profile) ?: return@withTransaction null
-        val cocinaLimpia = cocina?.trim()?.takeIf { it.isNotBlank() }
-        val platos = platosDisponibles(profile, cocinaLimpia)
+        val platos = platosDisponibles(profile)
         if (platos.isEmpty()) return@withTransaction null
         val nDias = if (dias <= 1) 1 else 7
         val generado = generarPlan(
@@ -1021,10 +1042,9 @@ class TrenoRepository(
         if (generado.isEmpty()) return@withTransaction null
         dao.deleteAllMealPlans()
         val ahora = System.currentTimeMillis()
-        val nombreBase = if (nDias == 1) "Plan de 1 día" else "Plan de 7 días"
         val planId = dao.insertMealPlan(
             MealPlanEntity(
-                nombre = if (cocinaLimpia == null) nombreBase else "$nombreBase · $cocinaLimpia",
+                nombre = if (nDias == 1) "Plan de 1 día" else "Plan de 7 días",
                 creadoMillis = ahora,
                 dias = nDias,
                 objetivoKcal = target.kcal,
@@ -1032,35 +1052,70 @@ class TrenoRepository(
                 objetivoCarbG = target.carbsG,
                 objetivoGrasG = target.fatG,
                 objetivoFibraG = target.fiberG,
-                cocina = cocinaLimpia,
+                cocina = null,
             )
         )
-        val filas = mutableListOf<MealPlanMealEntity>()
-        for (dia in generado) {
-            dia.comidas.forEachIndexed { orden, comida ->
-                filas += MealPlanMealEntity(
-                    planId = planId,
-                    dia = dia.dia,
-                    orden = orden,
-                    tipoComida = comida.tipoComida,
-                    etiqueta = comida.etiqueta,
-                    recetaId = comida.plato.recetaId,
-                    savedMealId = comida.plato.savedMealId,
-                    nombre = comida.plato.nombre,
-                    raciones = redondear1(comida.raciones),
-                    kcal = redondear1(comida.kcal),
-                    proteG = redondear1(comida.proteG),
-                    carbG = redondear1(comida.carbG),
-                    grasG = redondear1(comida.grasG),
-                    fibraG = redondear1(comida.fibraG),
-                    imagen = comida.plato.imagen,
-                )
-            }
-        }
+        val filas = generado.flatMap { dia -> filasPlanDesdeDia(planId, dia) }
         dao.insertMealPlanMeals(filas)
         val plan = dao.currentMealPlan()!!
         PlanGuardado(plan, dao.mealPlanMeals(plan.id))
     }
+
+    /**
+     * Antojo solo para hoy: si no hay plan, crea uno de 1 día enfocado en [cocina]; si ya hay
+     * un plan (de 1 o 7 días), sustituye únicamente el día de hoy (día 0) usando las recetas
+     * de esa gastronomía, conservando el resto de días. Con [cocina] null se quita el antojo y
+     * el día de hoy vuelve a usar todas las gastronomías. Devuelve null si no se pudo generar.
+     */
+    suspend fun setTodayCravings(cocina: String?, profile: ProfileEntity?): PlanGuardado? =
+        database.withTransaction {
+            val target = nutritionTargetFor(profile) ?: return@withTransaction null
+            val antojo = cocina?.trim()?.takeIf { it.isNotBlank() }
+            val actual = dao.currentMealPlan()
+            if (actual == null && antojo == null) return@withTransaction null
+            val platos = platosDisponibles(profile, antojo)
+            if (platos.isEmpty()) return@withTransaction null
+            val generado = generarPlan(
+                objetivoKcal = target.kcal,
+                objetivoProteG = target.proteinG,
+                objetivoCarbG = target.carbsG,
+                objetivoGrasG = target.fatG,
+                objetivoFibraG = target.fiberG,
+                comidasPorDia = profile?.comidasPorDia ?: 3,
+                dias = 1,
+                platos = platos,
+                semilla = java.time.LocalDate.now().toEpochDay(),
+            )
+            val diaHoy = generado.firstOrNull() ?: return@withTransaction null
+            if (actual == null) {
+                val ahora = System.currentTimeMillis()
+                val planId = dao.insertMealPlan(
+                    MealPlanEntity(
+                        nombre = "Plan de hoy · $antojo",
+                        creadoMillis = ahora,
+                        dias = 1,
+                        objetivoKcal = target.kcal,
+                        objetivoProteG = target.proteinG,
+                        objetivoCarbG = target.carbsG,
+                        objetivoGrasG = target.fatG,
+                        objetivoFibraG = target.fiberG,
+                        cocina = antojo,
+                    )
+                )
+                dao.insertMealPlanMeals(filasPlanDesdeDia(planId, diaHoy))
+            } else {
+                dao.deleteMealPlanMealsForDay(actual.id, 0)
+                dao.insertMealPlanMeals(filasPlanDesdeDia(actual.id, diaHoy))
+                val nombre = if (actual.dias <= 1) {
+                    if (antojo != null) "Plan de hoy · $antojo" else "Plan de 1 día"
+                } else {
+                    "Plan de 7 días"
+                }
+                dao.updateMealPlan(actual.copy(nombre = nombre, cocina = antojo))
+            }
+            val plan = dao.currentMealPlan()!!
+            PlanGuardado(plan, dao.mealPlanMeals(plan.id))
+        }
 
     suspend fun deleteCurrentPlan() = database.withTransaction { dao.deleteAllMealPlans() }
 
@@ -1068,7 +1123,8 @@ class TrenoRepository(
     suspend fun swapPlanMeal(mealId: Long, profile: ProfileEntity?): Boolean = database.withTransaction {
         val meal = dao.mealPlanMeal(mealId) ?: return@withTransaction false
         val plan = dao.currentMealPlan() ?: return@withTransaction false
-        val platos = platosDisponibles(profile, plan.cocina)
+        // El antojo solo afecta al día de hoy (día 0); el resto de días usa todas las cocinas.
+        val platos = platosDisponibles(profile, if (meal.dia == 0) plan.cocina else null)
         val usadosHoy = dao.mealPlanMeals(plan.id)
             .filter { it.dia == meal.dia && it.id != meal.id }
             .map { claveDeComida(it) }

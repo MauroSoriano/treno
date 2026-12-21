@@ -231,6 +231,12 @@ interface TrenoDao {
     @Update
     suspend fun updateMealPlanMeal(meal: MealPlanMealEntity)
 
+    @Update
+    suspend fun updateMealPlan(plan: MealPlanEntity)
+
+    @Query("DELETE FROM meal_plan_meals WHERE planId = :planId AND dia = :dia")
+    suspend fun deleteMealPlanMealsForDay(planId: Long, dia: Int)
+
     @Query("DELETE FROM meal_plans WHERE id = :id")
     suspend fun deleteMealPlan(id: Long)
 

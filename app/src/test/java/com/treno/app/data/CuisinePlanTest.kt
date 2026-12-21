@@ -9,6 +9,7 @@ import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.cocinaDeReceta
 import com.treno.app.data.nutrition.cocinasPlanDisponibles
 import com.treno.app.data.nutrition.cumpleObjetivo
+import com.treno.app.data.nutrition.datosFaltantesObjetivo
 import com.treno.app.data.nutrition.detectarCocina
 import com.treno.app.data.nutrition.generarPlan
 import com.treno.app.data.nutrition.nutritionTargetFor
@@ -100,6 +101,17 @@ class CuisinePlanTest {
             )
         }
         assertTrue(plan.map { d -> d.comidas.map { it.plato.clave } }.distinct().size >= 2)
+    }
+
+    @Test
+    fun datosFaltantesParaCalcularObjetivoYPlan() {
+        assertEquals(emptyList<String>(), datosFaltantesObjetivo(perfil))
+        val sinCuerpo = ProfileEntity(pesoKg = 78.0, pais = "CO", objetivoNutricion = ObjetivoNutricion.DEFICIT)
+        assertEquals(listOf("altura", "edad", "sexo"), datosFaltantesObjetivo(sinCuerpo))
+        assertEquals(listOf("perfil"), datosFaltantesObjetivo(null))
+        // Con datos de nutrición pero sin datos corporales, target es null y el motivo es explícito
+        assertNull(nutritionTargetFor(sinCuerpo))
+        assertNull(nutritionTargetFor(perfil.copy(sexo = null)))
     }
 
     @Test

@@ -38,7 +38,7 @@ Cada fase debe terminar con: tests unitarios en verde, migración de BD probada 
 **Objetivo**: que el plan de comidas se adapte al antojo del día y que registrar lo planificado sea inmediato, sin perder el control de los planes ya guardados.
 
 #### RF-NUT-01 · Elegir gastronomía o decir «hoy quiero comida mexicana»
-- En **Plan y compras → Plan** añadir un selector visible de **cocina/gastronomía**:
+- En **Plan y compras → Plan** el plan general de 1 o 7 días usa siempre todas las gastronomías. El enfoque en una cocina se hace con el bloque **Antojo solo para hoy**:
   - `Todas` (comportamiento actual), `Colombiana`, `Mexicana`, `Española`, `Italiana`, `India`, `Peruana`, `Argentina`, `Griega`, `Francesa`, `Asiática`, `Mediterránea`, `Venezolana`, `Internacional`, `Propia`, `Básica`.
   - Se muestran solo las cocinas con recetas disponibles en el recetario (incluidas las recetas propias del usuario).
 - Añadir un campo de texto libre (y opcionalmente dictado por voz reutilizando el micrófono existente) con ejemplo: **«hoy quiero comida mexicana»**, **«antojo de pasta italiana»**, **«algo colombiano»** y un botón **«Plan con antojo»**.

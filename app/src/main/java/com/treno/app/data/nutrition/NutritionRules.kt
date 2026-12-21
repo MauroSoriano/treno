@@ -73,6 +73,20 @@ fun nutritionProfileComplete(profile: ProfileEntity?): Boolean =
     profile != null && esPaisValido(profile.pais) && profile.objetivoNutricion != null
 
 /**
+ * Datos que faltan para poder calcular el objetivo diario y generar planes de comida:
+ * peso, altura, edad y sexo (sección Datos corporales de Perfil).
+ */
+fun datosFaltantesObjetivo(profile: ProfileEntity?): List<String> {
+    if (profile == null) return listOf("perfil")
+    val faltan = mutableListOf<String>()
+    if ((profile.pesoKg ?: 0.0) <= 0.0) faltan += "peso"
+    if ((profile.alturaCm ?: 0) < 50) faltan += "altura"
+    if ((profile.edad ?: 0) <= 0) faltan += "edad"
+    if (profile.sexo == null) faltan += "sexo"
+    return faltan
+}
+
+/**
  * Objetivo diario estimado de calorías, macros y fibra a partir del perfil corporal
  * (Mifflin-St Jeor + nivel de actividad) y del objetivo/ritmo elegidos.
  *
