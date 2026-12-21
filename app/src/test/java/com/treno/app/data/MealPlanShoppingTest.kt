@@ -297,8 +297,8 @@ class MealPlanShoppingTest {
 
         val arepas = parsearIngrediente("2 arepas de maíz (160 g)")!!
         assertEquals("Arepas de maíz", arepas.nombre)
-        assertEquals(2.0, arepas.cantidad!!, 0.0001)
-        assertEquals("uds", arepas.unidad)
+        assertEquals(160.0, arepas.cantidad!!, 0.0001)
+        assertEquals("g", arepas.unidad)
         assertEquals("Cereales y pan", arepas.categoria)
 
         val leche = parsearIngrediente("1/2 taza de leche")!!
@@ -386,14 +386,16 @@ class MealPlanShoppingTest {
                 "200 g de algo" to 0.0, // factor 0: se ignora
             )
         )
-        val tomate = items.first { it.nombre.startsWith("Tomate") }
-        assertEquals("3 uds", tomate.cantidadTexto)
+        val tomate = items.first { it.nombre == "Tomate" }
+        assertEquals("360 g", tomate.cantidadTexto)
         assertEquals("Verduras y frutas", tomate.categoria)
-        val huevos = items.first { it.nombre == "Huevos" }
-        assertEquals("5 uds", huevos.cantidadTexto)
-        assertEquals("Lácteos y huevos", huevos.categoria)
-        val sal = items.first { it.nombre == "Sal y pimienta" }
+        val huevo = items.first { it.nombre == "Huevo" }
+        assertEquals("5 uds", huevo.cantidadTexto)
+        assertEquals("Lácteos y huevos", huevo.categoria)
+        val sal = items.first { it.nombre == "Sal" }
         assertEquals("al gusto", sal.cantidadTexto)
+        val pimienta = items.first { it.nombre == "Pimienta" }
+        assertEquals("al gusto", pimienta.cantidadTexto)
         val arroz = items.first { it.nombre == "Arroz" }
         assertEquals("150 g", arroz.cantidadTexto)
         assertEquals("Cereales y pan", arroz.categoria)
@@ -403,9 +405,55 @@ class MealPlanShoppingTest {
         assertEquals(orden.sorted(), orden)
         // También acepta líneas de recetas reales
         val recetaItems = agregarIngredientes(RecipeBook.porId(30)!!.ingredientes.map { it to 1.0 })
-        assertTrue(recetaItems.any { it.nombre == "Tomates" || it.nombre == "Tomate" })
-        assertTrue(recetaItems.any { it.nombre == "Queso feta" })
+        assertTrue(recetaItems.any { it.nombre == "Tomate" })
+        assertTrue(recetaItems.any { it.nombre == "Queso" })
         assertTrue(agregarIngredientes(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun unificaPresentacionesDelMismoIngredienteYSazonadores() {
+        val items = agregarIngredientes(
+            listOf(
+                "200 g de pechuga de pollo en cubos" to 1.0,
+                "300 g de pollo desmenuzado" to 1.0,
+                "1 cucharadita de sal" to 1.0,
+                "Sal y pimienta al gusto" to 1.0,
+                "1/2 cucharadita de pimienta" to 1.0,
+                "Ajo, pimentón y sal" to 1.0,
+                "2 dientes de ajo" to 1.0,
+                "100 g de queso fresco" to 1.0,
+                "80 g de queso parmesano" to 1.0,
+                "100 g de tomate triturado" to 1.0,
+                "2 tomates triturados" to 1.0,
+                "200 g de tomate" to 1.0,
+                "150 g de pechuga de pollo" to 1.0,
+                "1 kg de papa" to 1.0,
+                "2 papas medianas" to 1.0,
+                "Aceite de oliva y sal" to 1.0,
+                "2 cucharadas de aceite" to 1.0,
+                "Zumo de 4 limones" to 1.0,
+                "Zumo de 1 limón" to 1.0,
+            )
+        )
+        // Pollo de distintas presentaciones en una sola línea con el peso total.
+        assertEquals("650 g", items.first { it.nombre == "Pollo" }.cantidadTexto)
+        // Quesos distintos se unifican por peso.
+        assertEquals("180 g", items.first { it.nombre == "Queso" }.cantidadTexto)
+        // Tomate fresco aparte del tomate triturado/salsa de tomate.
+        assertEquals("200 g", items.first { it.nombre == "Tomate" }.cantidadTexto)
+        assertEquals("340 g", items.first { it.nombre == "Tomate triturado" }.cantidadTexto)
+        // Papas en una sola línea.
+        assertTrue(items.first { it.nombre == "Patata" }.cantidadTexto.contains("kg") || items.first { it.nombre == "Patata" }.cantidadTexto.contains("g"))
+        // Limones de varios zumos y no líneas separadas.
+        assertTrue(items.none { it.nombre.startsWith("Zumo") })
+        assertEquals("500 g", items.first { it.nombre == "Limón" }.cantidadTexto)
+        // Sazonadores agrupados (sin entradas duplicadas tipo «Sal y pimienta» o «Sal y pimienta al gusto»).
+        assertEquals(1, items.count { it.nombre == "Sal" })
+        assertEquals(1, items.count { it.nombre == "Pimienta" })
+        assertEquals(1, items.count { it.nombre == "Ajo" })
+        assertEquals(1, items.count { it.nombre == "Pimentón" })
+        assertEquals(1, items.count { it.nombre == "Aceite de oliva" })
+        assertTrue(items.none { it.nombre.contains(" y ") && !it.nombre.startsWith("Hojas") })
     }
 
     // ------------------------------------------------------------ recetas propias
