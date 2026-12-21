@@ -102,6 +102,7 @@ enum class OrigenComida(val label: String) {
 enum class FuenteAlimento(val label: String) {
     LOCAL("Local"),
     OPEN_FOOD_FACTS("Open Food Facts"),
+    USDA("Aprox. internet"),
     USUARIO("Propio"),
     RECETA("Receta"),
 }

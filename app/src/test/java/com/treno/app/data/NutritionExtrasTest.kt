@@ -10,8 +10,12 @@ import com.treno.app.data.nutrition.DiaNutricion
 import com.treno.app.data.nutrition.generarCsvNutricion
 import com.treno.app.data.nutrition.normalizarCodigoBarras
 import com.treno.app.data.nutrition.parseOpenFoodFactsBarcode
+import com.treno.app.data.nutrition.parseUsdaFoods
 import com.treno.app.data.nutrition.productUrl
 import com.treno.app.data.nutrition.resumenNutricionSemanal
+import com.treno.app.data.nutrition.usdaSearchUrl
+import com.treno.app.data.nutrition.UsdaFoodSource
+import kotlinx.coroutines.runBlocking
 import com.treno.app.data.nutrition.weeklyNutritionSummaryNotificationText
 import java.time.Instant
 import java.time.LocalDate
@@ -146,6 +150,87 @@ class NutritionExtrasTest {
             ),
         )
         assertNull(parseOpenFoodFactsBarcode("no es json", 1L))
+    }
+
+    // ------------------------------------------------------------ aproximado de internet (USDA)
+
+    @Test
+    fun usdaAproximaUnPlatoDesconocidoYPrefiereLosRelacionados() {
+        val json = """
+            {
+              "foods": [
+                {
+                  "description": "Dulce de Leche",
+                  "dataType": "SR Legacy",
+                  "foodNutrients": [
+                    {"nutrientId": 1008, "nutrientNumber": "208", "value": 315},
+                    {"nutrientId": 1003, "nutrientNumber": "203", "value": 7},
+                    {"nutrientId": 1005, "nutrientNumber": "205", "value": 57},
+                    {"nutrientId": 1004, "nutrientNumber": "204", "value": 7}
+                  ]
+                },
+                {
+                  "description": "CORN AREPA WITH CHEESE AREPA DE MAIZ CON QUESO",
+                  "dataType": "Branded",
+                  "brandName": "LA NUESTRA",
+                  "foodNutrients": [
+                    {"nutrientId": 1003, "nutrientNumber": "203", "value": 5},
+                    {"nutrientId": 1004, "nutrientNumber": "204", "value": 7.5},
+                    {"nutrientId": 1005, "nutrientNumber": "205", "value": 35},
+                    {"nutrientId": 1008, "nutrientNumber": "208", "value": 225},
+                    {"nutrientId": 1079, "nutrientNumber": "291", "value": 5},
+                    {"nutrientId": 2000, "nutrientNumber": "269", "value": 0}
+                  ]
+                },
+                {
+                  "description": "AREPA DE QUESO SIN CALORIAS",
+                  "foodNutrients": [{"nutrientId": 1003, "nutrientNumber": "203", "value": 8}]
+                }
+              ]
+            }
+        """.trimIndent()
+        val res = parseUsdaFoods(json, "arepa con queso", nowMillis = 55L, limit = 4)
+        assertEquals(1, res.size) // sin kcal y sin relación con el plato se descartan
+        val food = res.first()
+        assertTrue(food.nombre.startsWith("arepa con queso", ignoreCase = true))
+        assertTrue(food.nombre.contains("aprox.", ignoreCase = true))
+        assertEquals(FuenteAlimento.USDA, food.fuente)
+        assertEquals(225.0, food.kcal100, 0.001)
+        assertEquals(5.0, food.prote100, 0.001)
+        assertEquals(35.0, food.carb100, 0.001)
+        assertEquals(7.5, food.grasa100, 0.001)
+        assertEquals(5.0, food.fibra100, 0.001)
+        assertEquals("arepa con queso (aprox. Corn arepa with cheese arepa de maiz con queso · LA NUESTRA)", food.nombre)
+
+        // Sin coincidencias relevantes no se inventa un aproximado
+        assertTrue(parseUsdaFoods(json, "cazuela de mariscos", 1L).isEmpty())
+        assertTrue(parseUsdaFoods("no es json", "arepa", 1L).isEmpty())
+
+        // URL de USDA con el plato codificado y clave de demostración
+        val url = usdaSearchUrl("sancocho de pollo", 4)
+        assertTrue(url.startsWith("https://api.nal.usda.gov/fdc/v1/foods/search?"))
+        assertTrue(url.contains("api_key=DEMO_KEY"))
+        assertTrue(url.contains("query=sancocho+de+pollo"))
+        assertTrue(url.contains("pageSize=4"))
+        assertTrue(url.contains("SR%20Legacy"))
+
+        // La fuente USDA llama a la URL y devuelve los alimentos aproximados
+        var urlUsada = ""
+        val fuente = UsdaFoodSource(
+            httpGet = { url ->
+                urlUsada = url
+                """{"foods":[{"description":"CORN AREPA WITH CHEESE","foodNutrients":[
+                    {"nutrientId":1008,"value":225},{"nutrientId":1003,"value":5},
+                    {"nutrientId":1005,"value":35},{"nutrientId":1004,"value":7}]}]}"""
+            },
+            nowMillis = { 99L },
+        )
+        val obtenidos = runBlocking { fuente.search("arepa con queso", limit = 3) }
+        assertEquals(1, obtenidos.size)
+        assertTrue(urlUsada.contains("query=arepa+con+queso"))
+        assertTrue(urlUsada.contains("pageSize=3"))
+        assertEquals(FuenteAlimento.USDA, obtenidos.first().fuente)
+        assertEquals(225.0, obtenidos.first().kcal100, 0.001)
     }
 
     // ------------------------------------------------------------ resumen semanal de nutrición

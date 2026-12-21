@@ -697,6 +697,7 @@ private fun nombreEquivale(entendido: String, normalizado: String): Boolean {
 
 private fun origenAlimento(item: FoodItemEntity): String = when {
     item.fuente == FuenteAlimento.OPEN_FOOD_FACTS -> "Open Food Facts"
+    item.fuente == FuenteAlimento.USDA -> "Aprox. internet (USDA)"
     item.fuente == FuenteAlimento.USUARIO -> "Propio"
     item.fuente == FuenteAlimento.RECETA -> "Receta"
     item.pais != null -> "Local · ${nombrePais(item.pais) ?: item.pais}"

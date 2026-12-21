@@ -169,8 +169,8 @@ class MealPlanShoppingTest {
                     )
                 }
             }
-            // Con 3 o 4 comidas al día hay platos suficientes para no repetir ninguno en la semana
-            if (comidas in 3..4) {
+            // Con 2 a 4 comidas al día hay platos suficientes para no repetir ninguno en la semana
+            if (comidas in 2..4) {
                 val claves = firmas.flatten()
                 assertEquals(
                     "comidas=$comidas: platos repetidos en la semana",
@@ -178,19 +178,16 @@ class MealPlanShoppingTest {
                     claves.distinct().size,
                 )
             }
-            // Desde 3 comidas al día, desayunos y comidas principales no se repiten en la semana
-            // (con 2 comidas hay pocos platos que sumen el objetivo con raciones de hasta 2)
-            if (comidas >= 3) {
-                val slots = slotsDelDia(comidas)
-                slots.forEachIndexed { idx, slot ->
-                    if (slot.aptitud != AptitudPlan.SNACK) {
-                        val usados = plan.map { it.comidas[idx].plato.clave }
-                        assertEquals(
-                            "comidas=$comidas, ${slot.etiqueta} repetida en la semana",
-                            usados.size,
-                            usados.distinct().size,
-                        )
-                    }
+            // Desayunos y comidas principales no se repiten en la semana (cualquier frecuencia)
+            val slots = slotsDelDia(comidas)
+            slots.forEachIndexed { idx, slot ->
+                if (slot.aptitud != AptitudPlan.SNACK) {
+                    val usados = plan.map { it.comidas[idx].plato.clave }
+                    assertEquals(
+                        "comidas=$comidas, ${slot.etiqueta} repetida en la semana",
+                        usados.size,
+                        usados.distinct().size,
+                    )
                 }
             }
         }

@@ -8,6 +8,8 @@ import com.treno.app.data.model.FuenteAlimento
 data class FoodSearchResult(
     val items: List<FoodItemEntity> = emptyList(),
     val fromNetwork: Boolean = false,
+    /** true si los resultados son valores aproximados de internet (USDA) para un plato desconocido. */
+    val aproximado: Boolean = false,
     /** Aviso para mostrar (sin conexión, fallo del servicio, sin resultados…). */
     val aviso: String? = null,
 )
@@ -74,6 +76,7 @@ fun rankFoodsScored(
             FuenteAlimento.USUARIO -> 48
             FuenteAlimento.LOCAL -> 45
             FuenteAlimento.RECETA -> 40
+            FuenteAlimento.USDA -> 15
             FuenteAlimento.OPEN_FOOD_FACTS -> 0
         }
         if (item.esFavorito) puntos += 50
@@ -101,6 +104,7 @@ fun kcalForGrams(item: FoodItemEntity, gramos: Double): Double =
 /** Etiqueta corta de origen/detalle para mostrar en la lista de resultados. */
 fun foodItemPaisLabel(item: FoodItemEntity): String = when {
     item.fuente == FuenteAlimento.OPEN_FOOD_FACTS -> item.pais?.let { nombrePais(it) } ?: "Open Food Facts"
+    item.fuente == FuenteAlimento.USDA -> "Aprox. internet (USDA)"
     item.pais != null -> nombrePais(item.pais) ?: item.pais
     else -> "Básico"
 }

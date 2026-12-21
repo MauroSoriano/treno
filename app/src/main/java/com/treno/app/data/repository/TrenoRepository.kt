@@ -46,6 +46,7 @@ import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.normalizeWorkoutTypes
 import java.time.Instant
+import com.treno.app.data.nutrition.ApproxFoodSource
 import com.treno.app.data.nutrition.AssistantConfirmItem
 import com.treno.app.data.nutrition.AssistantFoodItem
 import com.treno.app.data.nutrition.BarcodeLookupResult
@@ -72,6 +73,7 @@ import com.treno.app.data.nutrition.PlatoPlan
 import com.treno.app.data.nutrition.RecipeBook
 import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.UserRecipeInput
+import com.treno.app.data.nutrition.UsdaFoodSource
 import com.treno.app.data.nutrition.aReceta
 import com.treno.app.data.nutrition.agregarIngredientes
 import com.treno.app.data.nutrition.buildDayDiary
@@ -141,6 +143,7 @@ import kotlinx.coroutines.withContext
 class TrenoRepository(
     private val database: TrenoDatabase,
     private val foodRemote: FoodDataSource = OpenFoodFactsSource(),
+    private val foodApprox: ApproxFoodSource = UsdaFoodSource(),
 ) {
     private val dao = database.dao()
 
@@ -192,12 +195,42 @@ class TrenoRepository(
         var remotos = emptyList<FoodItemEntity>()
         var errorRed: Throwable? = null
         var exitoRed = false
+        var aproximado = false
+        var falloAproximado = false
         if (useNetwork && texto.length >= 2) {
             try {
                 remotos = foodRemote.search(texto, pais, limit = 20)
                 exitoRed = true
+                // Si no está en la biblioteca/recetario ni en Open Food Facts, se busca un
+                // valor aproximado de internet (USDA FoodData Central) para el plato.
+                if (remotos.isEmpty()) {
+                    try {
+                        val aprox = foodApprox.search(texto, limit = 5)
+                        if (aprox.isNotEmpty()) {
+                            remotos = aprox
+                            aproximado = true
+                        }
+                    } catch (_: Exception) {
+                        falloAproximado = true
+                    }
+                }
             } catch (e: Exception) {
-                errorRed = e
+                // Si Open Food Facts no responde, se intenta igualmente el aproximado de
+                // internet (USDA); con el móvil sin conexión ambos fallan enseguida.
+                try {
+                    val aprox = foodApprox.search(texto, limit = 5)
+                    if (aprox.isNotEmpty()) {
+                        remotos = aprox
+                        aproximado = true
+                        exitoRed = true
+                    } else {
+                        errorRed = e
+                        falloAproximado = true
+                    }
+                } catch (_: Exception) {
+                    errorRed = e
+                    falloAproximado = true
+                }
             }
         }
         val biblioteca = cacheados.toMutableList()
@@ -207,7 +240,10 @@ class TrenoRepository(
                     (actual.fuente == FuenteAlimento.OPEN_FOOD_FACTS &&
                         remoto.fuente == FuenteAlimento.OPEN_FOOD_FACTS &&
                         actual.nombreNormalizado == remoto.nombreNormalizado &&
-                        actual.pais == remoto.pais)
+                        actual.pais == remoto.pais) ||
+                    (actual.fuente == FuenteAlimento.USDA &&
+                        remoto.fuente == FuenteAlimento.USDA &&
+                        actual.nombreNormalizado == remoto.nombreNormalizado)
             }
             if (existente != null) {
                 val actualizado = remoto.copy(
@@ -225,17 +261,22 @@ class TrenoRepository(
         }
         val ordenados = rankFoods(biblioteca, texto, pais)
         val aviso = when {
+            ordenados.isNotEmpty() && aproximado ->
+                "Resultado aproximado de internet (USDA FoodData Central): «$texto» no está en tu biblioteca ni en Open Food Facts. Ajusta la porción a tu plato."
             ordenados.isNotEmpty() && errorRed != null && !exitoRed ->
                 "Sin conexión con Open Food Facts: se muestran resultados guardados en el teléfono."
             ordenados.isEmpty() && errorRed != null ->
                 "No se pudo conectar con Open Food Facts y no hay resultados guardados para «$texto»."
+            ordenados.isEmpty() && exitoRed && falloAproximado ->
+                "Sin resultados para «$texto» y no se pudo consultar el aproximado de internet. Prueba más tarde o con otro nombre."
             ordenados.isEmpty() && exitoRed ->
-                "Sin resultados para «$texto». Prueba con otro nombre o revisa tu país en Perfil."
+                "Sin resultados para «$texto» en la biblioteca, Open Food Facts ni el aproximado de internet. Prueba con otro nombre, revisa tu país o créalo como alimento propio."
             else -> null
         }
         FoodSearchResult(
             items = ordenados,
             fromNetwork = remotos.isNotEmpty(),
+            aproximado = aproximado && ordenados.isNotEmpty(),
             aviso = aviso,
         )
     }

@@ -623,7 +623,11 @@ fun NutritionScreen(
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 "${res.items.size} resultado${if (res.items.size == 1) "" else "s"} · " +
-                                    if (res.fromNetwork) "con Open Food Facts" else "guardados en el teléfono",
+                                    when {
+                                        res.aproximado -> "aproximado de internet (USDA)"
+                                        res.fromNetwork -> "con Open Food Facts"
+                                        else -> "guardados en el teléfono"
+                                    },
                                 color = TrenoMuted,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1341,6 +1345,7 @@ private fun FoodResultRow(
     val origen = when {
         item.fuente == FuenteAlimento.OPEN_FOOD_FACTS ->
             "Open Food Facts" + (item.pais?.let { p -> " · ${nombrePais(p) ?: p}" } ?: "")
+        item.fuente == FuenteAlimento.USDA -> "Aprox. internet (USDA)"
         item.fuente == FuenteAlimento.USUARIO -> "Propio"
         item.fuente == FuenteAlimento.RECETA -> "Receta"
         item.pais != null -> "Local · ${nombrePais(item.pais) ?: item.pais}"
@@ -1807,6 +1812,7 @@ private fun MyFoodsDialog(
                                                 FuenteAlimento.USUARIO -> "Propio"
                                                 FuenteAlimento.RECETA -> "Receta"
                                                 FuenteAlimento.OPEN_FOOD_FACTS -> "Open Food Facts"
+                                                FuenteAlimento.USDA -> "Aprox. internet (USDA)"
                                             },
                                         color = TrenoMuted,
                                         fontSize = 10.sp,
