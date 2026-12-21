@@ -139,7 +139,16 @@ fun ProfileScreen(
         restriccionesNutricion: List<RestriccionNutricion>,
         alimentosEvitados: List<String>,
         actividadDiaria: NivelActividad?,
-    ) -> Unit = { _, _, _, _, _, _, _ -> },
+        macrosPorTipoDia: Boolean,
+        objetivoEntrenoKcal: Int?,
+        objetivoEntrenoProteG: Int?,
+        objetivoEntrenoCarbG: Int?,
+        objetivoEntrenoGrasG: Int?,
+        objetivoDescansoKcal: Int?,
+        objetivoDescansoProteG: Int?,
+        objetivoDescansoCarbG: Int?,
+        objetivoDescansoGrasG: Int?,
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val unidad = profile?.weightUnit ?: WeightUnit.KG
@@ -726,6 +735,15 @@ private fun NutritionProfileSection(
         List<RestriccionNutricion>,
         List<String>,
         NivelActividad?,
+        Boolean,
+        Int?,
+        Int?,
+        Int?,
+        Int?,
+        Int?,
+        Int?,
+        Int?,
+        Int?,
     ) -> Unit,
 ) {
     var pais by remember(profile?.pais) { mutableStateOf(profile?.pais) }
@@ -747,6 +765,17 @@ private fun NutritionProfileSection(
     var nuevoEvitado by remember { mutableStateOf("") }
     var mostrarPaises by remember { mutableStateOf(false) }
     var guardado by remember { mutableStateOf(false) }
+    var macrosPorTipoDia by remember(profile?.macrosPorTipoDia) {
+        mutableStateOf(profile?.macrosPorTipoDia ?: false)
+    }
+    var entrenoKcal by remember(profile?.objetivoEntrenoKcal) { mutableStateOf(profile?.objetivoEntrenoKcal?.toString().orEmpty()) }
+    var entrenoProte by remember(profile?.objetivoEntrenoProteG) { mutableStateOf(profile?.objetivoEntrenoProteG?.toString().orEmpty()) }
+    var entrenoCarb by remember(profile?.objetivoEntrenoCarbG) { mutableStateOf(profile?.objetivoEntrenoCarbG?.toString().orEmpty()) }
+    var entrenoGras by remember(profile?.objetivoEntrenoGrasG) { mutableStateOf(profile?.objetivoEntrenoGrasG?.toString().orEmpty()) }
+    var descansoKcal by remember(profile?.objetivoDescansoKcal) { mutableStateOf(profile?.objetivoDescansoKcal?.toString().orEmpty()) }
+    var descansoProte by remember(profile?.objetivoDescansoProteG) { mutableStateOf(profile?.objetivoDescansoProteG?.toString().orEmpty()) }
+    var descansoCarb by remember(profile?.objetivoDescansoCarbG) { mutableStateOf(profile?.objetivoDescansoCarbG?.toString().orEmpty()) }
+    var descansoGras by remember(profile?.objetivoDescansoGrasG) { mutableStateOf(profile?.objetivoDescansoGrasG?.toString().orEmpty()) }
 
     val opcionesRitmo = remember(objetivo) { objetivo?.let { ritmoOpciones(it) }.orEmpty() }
     val ritmoSeleccionado = if (opcionesRitmo.any { it.kcal == ritmo }) {
@@ -907,6 +936,92 @@ private fun NutritionProfileSection(
         }
         Spacer(Modifier.height(4.dp))
         Text(actividadEfectiva.descripcion, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Objetivos por tipo de día", color = TrenoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Distintos macros para días de entrenamiento y de descanso.",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+            Switch(
+                checked = macrosPorTipoDia,
+                onCheckedChange = { activar ->
+                    if (activar) {
+                        val base = target
+                        if (base != null && entrenoKcal.isBlank() && descansoKcal.isBlank()) {
+                            entrenoKcal = base.kcal.toString()
+                            entrenoProte = base.proteinG.toString()
+                            entrenoCarb = base.carbsG.toString()
+                            entrenoGras = base.fatG.toString()
+                            descansoKcal = base.kcal.toString()
+                            descansoProte = base.proteinG.toString()
+                            descansoCarb = base.carbsG.toString()
+                            descansoGras = base.fatG.toString()
+                        }
+                    }
+                    macrosPorTipoDia = activar
+                    guardado = false
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF182108),
+                    checkedTrackColor = BrandGreen,
+                    uncheckedThumbColor = TrenoMuted,
+                    uncheckedTrackColor = TrenoSurface2,
+                    uncheckedBorderColor = TrenoBorder,
+                ),
+            )
+        }
+        if (macrosPorTipoDia) {
+            Spacer(Modifier.height(10.dp))
+            if (target == null) {
+                Text(
+                    "Completa primero tu objetivo general para prellenar los macros; puedes escribirlos a mano.",
+                    color = TrenoMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+            MacroDiaFields(
+                titulo = "DÍA DE ENTRENAMIENTO",
+                kcal = entrenoKcal,
+                prote = entrenoProte,
+                carb = entrenoCarb,
+                gras = entrenoGras,
+                onKcal = { entrenoKcal = it; guardado = false },
+                onProte = { entrenoProte = it; guardado = false },
+                onCarb = { entrenoCarb = it; guardado = false },
+                onGras = { entrenoGras = it; guardado = false },
+            )
+            Spacer(Modifier.height(10.dp))
+            MacroDiaFields(
+                titulo = "DÍA DE DESCANSO",
+                kcal = descansoKcal,
+                prote = descansoProte,
+                carb = descansoCarb,
+                gras = descansoGras,
+                onKcal = { descansoKcal = it; guardado = false },
+                onProte = { descansoProte = it; guardado = false },
+                onCarb = { descansoCarb = it; guardado = false },
+                onGras = { descansoGras = it; guardado = false },
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Se usan en el diario cuando el día está planificado como entrenamiento o descanso. " +
+                    "La fibra se calcula a partir de las kcal. Si falta algún dato se usa el objetivo general.",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
         Text(
@@ -1097,6 +1212,15 @@ private fun NutritionProfileSection(
                         restricciones.toList(),
                         evitados,
                         actividad,
+                        macrosPorTipoDia,
+                        entrenoKcal.trim().toIntOrNull(),
+                        entrenoProte.trim().toIntOrNull(),
+                        entrenoCarb.trim().toIntOrNull(),
+                        entrenoGras.trim().toIntOrNull(),
+                        descansoKcal.trim().toIntOrNull(),
+                        descansoProte.trim().toIntOrNull(),
+                        descansoCarb.trim().toIntOrNull(),
+                        descansoGras.trim().toIntOrNull(),
                     )
                     guardado = true
                 }
@@ -1181,6 +1305,66 @@ private fun NutritionProfileSection(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun MacroDiaFields(
+    titulo: String,
+    kcal: String,
+    prote: String,
+    carb: String,
+    gras: String,
+    onKcal: (String) -> Unit,
+    onProte: (String) -> Unit,
+    onCarb: (String) -> Unit,
+    onGras: (String) -> Unit,
+) {
+    val labelStyle = 10.sp
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            titulo,
+            color = TrenoMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = kcal,
+                onValueChange = { onKcal(it.filter(Char::isDigit).take(5)) },
+                label = { Text("Kcal", fontSize = labelStyle) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = prote,
+                onValueChange = { onProte(it.filter(Char::isDigit).take(4)) },
+                label = { Text("Proteína g", fontSize = labelStyle) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = carb,
+                onValueChange = { onCarb(it.filter(Char::isDigit).take(4)) },
+                label = { Text("Carbos g", fontSize = labelStyle) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = gras,
+                onValueChange = { onGras(it.filter(Char::isDigit).take(4)) },
+                label = { Text("Grasa g", fontSize = labelStyle) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

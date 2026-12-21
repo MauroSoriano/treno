@@ -4,6 +4,7 @@ import com.treno.app.data.entity.ProfileEntity
 import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.progress.bmrMifflin
 import kotlin.math.roundToInt
 
@@ -107,6 +108,63 @@ data class NutritionTarget(
     val ajustado: Boolean,
     val nota: String? = null,
 )
+
+/** Tipo de día del plan para aplicar un objetivo de macros distinto. */
+enum class TipoDiaEntreno(val label: String) {
+    ENTRENO("Entrenamiento"),
+    DESCANSO("Descanso"),
+}
+
+/**
+ * Clasifica los tipos de entrenamiento planificados para una fecha:
+ * - [TipoDiaEntreno.DESCANSO] si el día está planificado solo como descanso.
+ * - [TipoDiaEntreno.ENTRENO] si hay al menos un entrenamiento activo.
+ * - null si no hay plan para esa fecha (se usa el objetivo general).
+ */
+fun tipoDiaEntreno(tipos: List<WorkoutType>?): TipoDiaEntreno? {
+    if (tipos.isNullOrEmpty()) return null
+    val activos = tipos.filter { it != WorkoutType.DESCANSO }
+    return if (activos.isEmpty()) TipoDiaEntreno.DESCANSO else TipoDiaEntreno.ENTRENO
+}
+
+/**
+ * Objetivo diario según el tipo de día (entrenamiento o descanso). Si el perfil no
+ * activó objetivos por tipo de día, o el día no tiene plan, devuelve el objetivo general.
+ */
+fun nutritionTargetForDay(
+    profile: ProfileEntity?,
+    tipoDia: TipoDiaEntreno?,
+): NutritionTarget? {
+    val base = nutritionTargetFor(profile) ?: return null
+    if (profile == null || !profile.macrosPorTipoDia || tipoDia == null) return base
+    val kcal = when (tipoDia) {
+        TipoDiaEntreno.ENTRENO -> profile.objetivoEntrenoKcal
+        TipoDiaEntreno.DESCANSO -> profile.objetivoDescansoKcal
+    } ?: return base
+    if (kcal <= 0) return base
+    val prote = when (tipoDia) {
+        TipoDiaEntreno.ENTRENO -> profile.objetivoEntrenoProteG
+        TipoDiaEntreno.DESCANSO -> profile.objetivoDescansoProteG
+    }?.takeIf { it >= 0 } ?: base.proteinG
+    val carb = when (tipoDia) {
+        TipoDiaEntreno.ENTRENO -> profile.objetivoEntrenoCarbG
+        TipoDiaEntreno.DESCANSO -> profile.objetivoDescansoCarbG
+    }?.takeIf { it >= 0 } ?: base.carbsG
+    val gras = when (tipoDia) {
+        TipoDiaEntreno.ENTRENO -> profile.objetivoEntrenoGrasG
+        TipoDiaEntreno.DESCANSO -> profile.objetivoDescansoGrasG
+    }?.takeIf { it >= 0 } ?: base.fatG
+    val fibra = ((kcal / 1000.0) * 14.0).roundToInt().coerceIn(25, 35)
+    return base.copy(
+        kcal = kcal,
+        proteinG = prote,
+        carbsG = carb,
+        fatG = gras,
+        fiberG = fibra,
+        ajustado = false,
+        nota = "Objetivo personalizado para día de ${tipoDia.label.lowercase()}.",
+    )
+}
 
 fun nutritionTargetFor(
     profile: ProfileEntity?,

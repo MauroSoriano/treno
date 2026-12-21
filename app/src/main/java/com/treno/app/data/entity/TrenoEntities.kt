@@ -87,6 +87,18 @@ data class ProfileEntity(
     val resumenSemanalNutricion: Boolean = false,
     @ColumnInfo(defaultValue = "0")
     val nutricionOnboardingDone: Boolean = false,
+    // ---- Objetivos por tipo de día (v26) ----
+    /** true si el usuario definió macros objetivo distintos para día de entrenamiento y de descanso. */
+    @ColumnInfo(defaultValue = "0")
+    val macrosPorTipoDia: Boolean = false,
+    val objetivoEntrenoKcal: Int? = null,
+    val objetivoEntrenoProteG: Int? = null,
+    val objetivoEntrenoCarbG: Int? = null,
+    val objetivoEntrenoGrasG: Int? = null,
+    val objetivoDescansoKcal: Int? = null,
+    val objetivoDescansoProteG: Int? = null,
+    val objetivoDescansoCarbG: Int? = null,
+    val objetivoDescansoGrasG: Int? = null,
 )
 
 /**

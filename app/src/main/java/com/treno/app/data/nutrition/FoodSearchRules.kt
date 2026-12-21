@@ -97,6 +97,42 @@ fun rankFoodsScored(
         .take(limit.coerceAtLeast(1))
 }
 
+/** Sugerencias para el registro rápido: favoritos primero y después lo que se comió ayer. */
+data class SugerenciasRegistroRapido(
+    val favoritos: List<FoodItemEntity> = emptyList(),
+    val loDeAyer: List<FoodItemEntity> = emptyList(),
+) {
+    val hayAlgo: Boolean get() = favoritos.isNotEmpty() || loDeAyer.isNotEmpty()
+}
+
+/**
+ * Construye las sugerencias de registro rápido a partir de la biblioteca y de los
+ * alimentos registrados ayer: favoritos (por uso y nombre) primero, luego lo de ayer
+ * en el orden recibido (más reciente primero), sin duplicados dentro de cada grupo.
+ */
+fun sugerenciasRegistroRapido(
+    foods: List<FoodItemEntity>,
+    idsAyer: List<Long>,
+    limit: Int = 6,
+): SugerenciasRegistroRapido {
+    val tope = limit.coerceAtLeast(1)
+    val favoritos = foods.filter { it.esFavorito }
+        .sortedWith(
+            compareByDescending<FoodItemEntity> { it.vecesUsado }
+                .thenByDescending { it.ultimoUsoMillis ?: 0L }
+                .thenBy { it.nombreNormalizado }
+        )
+        .take(tope)
+    val porId = foods.associateBy { it.id }
+    val ayer = idsAyer.asSequence()
+        .filter { it > 0L }
+        .distinct()
+        .mapNotNull { porId[it] }
+        .take(tope)
+        .toList()
+    return SugerenciasRegistroRapido(favoritos = favoritos, loDeAyer = ayer)
+}
+
 /** kcal y macros para una cantidad en gramos (redondeo a 1 decimal en kcal y enteros en macros para mostrar). */
 fun kcalForGrams(item: FoodItemEntity, gramos: Double): Double =
     if (gramos <= 0.0) 0.0 else item.kcal100 * gramos / item.porcionBaseGramos.coerceAtLeast(1.0)

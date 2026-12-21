@@ -7,11 +7,15 @@ import com.treno.app.data.model.NivelActividad
 import com.treno.app.data.model.ObjetivoNutricion
 import com.treno.app.data.model.RestriccionNutricion
 import com.treno.app.data.model.Sexo
+import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.nutrition.PAISES_NUTRICION
+import com.treno.app.data.nutrition.TipoDiaEntreno
 import com.treno.app.data.nutrition.esPaisValido
 import com.treno.app.data.nutrition.nombrePais
 import com.treno.app.data.nutrition.nutritionProfileComplete
 import com.treno.app.data.nutrition.nutritionTargetFor
+import com.treno.app.data.nutrition.nutritionTargetForDay
+import com.treno.app.data.nutrition.tipoDiaEntreno
 import com.treno.app.data.nutrition.paisSugeridoPorRegion
 import com.treno.app.data.nutrition.ritmoOpciones
 import com.treno.app.data.nutrition.ritmoPorDefecto
@@ -205,6 +209,15 @@ class NutritionRulesTest {
                 recordatorioComidaMinuto = 30,
                 resumenSemanalNutricion = true,
                 nutricionOnboardingDone = true,
+                macrosPorTipoDia = true,
+                objetivoEntrenoKcal = 2500,
+                objetivoEntrenoProteG = 160,
+                objetivoEntrenoCarbG = 300,
+                objetivoEntrenoGrasG = 75,
+                objetivoDescansoKcal = 2000,
+                objetivoDescansoProteG = 150,
+                objetivoDescansoCarbG = 200,
+                objetivoDescansoGrasG = 70,
             ),
         )
         val decodificado = BackupCodec.decode(BackupCodec.encode(data))!!
@@ -223,5 +236,72 @@ class NutritionRulesTest {
         assertEquals(12, perfil.recordatorioComidaHora)
         assertEquals(30, perfil.recordatorioComidaMinuto)
         assertTrue(perfil.nutricionOnboardingDone)
+        assertTrue(perfil.macrosPorTipoDia)
+        assertEquals(2500, perfil.objetivoEntrenoKcal)
+        assertEquals(160, perfil.objetivoEntrenoProteG)
+        assertEquals(300, perfil.objetivoEntrenoCarbG)
+        assertEquals(75, perfil.objetivoEntrenoGrasG)
+        assertEquals(2000, perfil.objetivoDescansoKcal)
+        assertEquals(150, perfil.objetivoDescansoProteG)
+        assertEquals(200, perfil.objetivoDescansoCarbG)
+        assertEquals(70, perfil.objetivoDescansoGrasG)
+    }
+
+    @Test
+    fun objetivosPorTipoDeDiaSeAplicanSoloCuandoCorresponde() {
+        val base = perfil()
+        val general = nutritionTargetFor(base)!!
+        // Sin la opción activada siempre se usa el objetivo general
+        assertEquals(general, nutritionTargetForDay(base, TipoDiaEntreno.ENTRENO))
+        assertEquals(general, nutritionTargetForDay(base, null))
+
+        val personalizado = base.copy(
+            macrosPorTipoDia = true,
+            objetivoEntrenoKcal = 2600,
+            objetivoEntrenoProteG = 170,
+            objetivoEntrenoCarbG = 310,
+            objetivoEntrenoGrasG = 80,
+            objetivoDescansoKcal = 2100,
+            objetivoDescansoProteG = 150,
+            objetivoDescansoCarbG = 210,
+            objetivoDescansoGrasG = 70,
+        )
+        val entreno = nutritionTargetForDay(personalizado, TipoDiaEntreno.ENTRENO)!!
+        assertEquals(2600, entreno.kcal)
+        assertEquals(170, entreno.proteinG)
+        assertEquals(310, entreno.carbsG)
+        assertEquals(80, entreno.fatG)
+        assertEquals(35, entreno.fiberG)
+        assertTrue(entreno.nota!!.contains("entrenamiento"))
+
+        val descanso = nutritionTargetForDay(personalizado, TipoDiaEntreno.DESCANSO)!!
+        assertEquals(2100, descanso.kcal)
+        assertEquals(150, descanso.proteinG)
+        assertEquals(210, descanso.carbsG)
+        assertEquals(70, descanso.fatG)
+        assertEquals(29, descanso.fiberG)
+        assertTrue(descanso.nota!!.contains("descanso"))
+
+        // Sin plan para el día o sin kcal propias se vuelve al objetivo general
+        assertEquals(general, nutritionTargetForDay(personalizado, null))
+        val sinKcalEntreno = personalizado.copy(objetivoEntrenoKcal = null)
+        assertEquals(general, nutritionTargetForDay(sinKcalEntreno, TipoDiaEntreno.ENTRENO))
+        // Macros que falten usan los del objetivo general
+        val soloKcal = personalizado.copy(objetivoDescansoProteG = null)
+        val descansoSoloKcal = nutritionTargetForDay(soloKcal, TipoDiaEntreno.DESCANSO)!!
+        assertEquals(general.proteinG, descansoSoloKcal.proteinG)
+        assertNull(nutritionTargetForDay(null, TipoDiaEntreno.ENTRENO))
+    }
+
+    @Test
+    fun tipoDeDiaSeClasificaPorElPlanSemanal() {
+        assertNull(tipoDiaEntreno(null))
+        assertNull(tipoDiaEntreno(emptyList()))
+        assertEquals(TipoDiaEntreno.DESCANSO, tipoDiaEntreno(listOf(WorkoutType.DESCANSO)))
+        assertEquals(TipoDiaEntreno.ENTRENO, tipoDiaEntreno(listOf(WorkoutType.PIERNAS)))
+        assertEquals(
+            TipoDiaEntreno.ENTRENO,
+            tipoDiaEntreno(listOf(WorkoutType.CARDIO, WorkoutType.DESCANSO)),
+        )
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,7 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Restaurant
@@ -99,7 +103,10 @@ import com.treno.app.data.nutrition.kcalForGrams
 import com.treno.app.data.nutrition.macroPorGramos
 import com.treno.app.data.nutrition.nutritionProfileComplete
 import com.treno.app.data.nutrition.nutritionTargetFor
+import com.treno.app.data.nutrition.nutritionTargetForDay
 import com.treno.app.data.nutrition.nombrePais
+import com.treno.app.data.nutrition.SugerenciasRegistroRapido
+import com.treno.app.data.nutrition.TipoDiaEntreno
 import com.treno.app.data.nutrition.porcionPorDefecto
 import com.treno.app.data.nutrition.tipoComidaPorHora
 import com.treno.app.data.nutrition.unidadesPorcion
@@ -171,14 +178,24 @@ fun NutritionScreen(
     onOpenCompra: (() -> Unit)? = null,
     onOpenRecetario: ((Long?) -> Unit)? = null,
     onOpenRecordatorios: (() -> Unit)? = null,
+    onLoadDayType: suspend (Long) -> TipoDiaEntreno? = { null },
+    onLoadQuickSuggestions: suspend (Long) -> SugerenciasRegistroRapido = { SugerenciasRegistroRapido() },
+    onCopyMeal: suspend (Long, TipoComida, Long, TipoComida) -> List<Long> = { _, _, _, _ -> emptyList() },
+    onCopyDay: suspend (Long, Long) -> List<Long> = { _, _ -> emptyList() },
+    onMoveMealItem: suspend (Long, TipoComida) -> Boolean = { _, _ -> false },
     scrollToTopSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val completa = nutritionProfileComplete(profile)
-    val target = remember(profile) { nutritionTargetFor(profile) }
     val esLocale = remember { Locale.forLanguageTag("es-ES") }
     val hoyEpochDay = remember { LocalDate.now().toEpochDay() }
     val scope = rememberCoroutineScope()
+
+    var tipoDia by remember { mutableStateOf<TipoDiaEntreno?>(null) }
+    var sugerencias by remember { mutableStateOf(SugerenciasRegistroRapido()) }
+    var copiarComida by remember { mutableStateOf<MealBlock?>(null) }
+    var copiarDia by remember { mutableStateOf(false) }
+    val target = remember(profile, tipoDia) { nutritionTargetForDay(profile, tipoDia) }
 
     var fechaSel by remember { mutableStateOf(hoyEpochDay) }
     var diary by remember { mutableStateOf<DayDiary?>(null) }
@@ -193,6 +210,7 @@ fun NutritionScreen(
     // Diálogos
     var alimentoParaAnadir by remember { mutableStateOf<FoodItemEntity?>(null) }
     var itemParaEditar by remember { mutableStateOf<MealItemEntity?>(null) }
+    var tipoComidaEditar by remember { mutableStateOf<TipoComida?>(null) }
     var mostrarMisAlimentos by remember { mutableStateOf(false) }
     var mostrarNuevoAlimento by remember { mutableStateOf(false) }
     var mostrarEscaner by remember { mutableStateOf(false) }
@@ -247,6 +265,15 @@ fun NutritionScreen(
 
     LaunchedEffect(fechaSel, refreshKey) {
         diary = runCatching { onLoadDay(fechaSel) }.getOrElse { DayDiary(fechaSel) }
+    }
+
+    LaunchedEffect(fechaSel, refreshKey, profile) {
+        tipoDia = runCatching { onLoadDayType(fechaSel) }.getOrNull()
+    }
+
+    LaunchedEffect(refreshKey, hoyEpochDay) {
+        sugerencias = runCatching { onLoadQuickSuggestions(hoyEpochDay - 1) }
+            .getOrElse { SugerenciasRegistroRapido() }
     }
 
     LaunchedEffect(refreshKey) {
@@ -554,6 +581,9 @@ fun NutritionScreen(
                     val sub = listOfNotNull(
                         nombrePais(profile?.pais),
                         profile?.objetivoNutricion?.label,
+                        tipoDia?.takeIf { profile?.macrosPorTipoDia == true }?.let {
+                            "Día de ${it.label.lowercase(esLocale)}"
+                        },
                     ).joinToString(" · ")
                     Text(sub, color = BrandGreen, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -583,6 +613,32 @@ fun NutritionScreen(
                         tint = if (fechaSel < hoyEpochDay) TrenoMuted else TrenoSurface2,
                         modifier = Modifier.size(20.dp),
                     )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                val copiarShape = RoundedCornerShape(999.dp)
+                Row(
+                    modifier = Modifier
+                        .clip(copiarShape)
+                        .background(TrenoSurface)
+                        .border(1.dp, TrenoBorder, copiarShape)
+                        .clickable { copiarDia = true }
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        tint = BrandGreen,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Copiar día", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -625,6 +681,14 @@ fun NutritionScreen(
                 target = target,
                 cargando = diary == null,
             )
+
+            if (sugerencias.hayAlgo) {
+                Spacer(Modifier.height(12.dp))
+                QuickSuggestionsCard(
+                    sugerencias = sugerencias,
+                    onAddFood = { food -> alimentoParaAnadir = food },
+                )
+            }
 
             Spacer(Modifier.height(12.dp))
             // ---- Registro por texto y voz (N2) ----
@@ -827,7 +891,11 @@ fun NutritionScreen(
                     dia.comidas.forEach { bloque ->
                         MealBlockCard(
                             bloque = bloque,
-                            onEdit = { itemParaEditar = it },
+                            onEdit = { item ->
+                                itemParaEditar = item
+                                tipoComidaEditar = bloque.meal.tipoComida
+                            },
+                            onCopyMeal = { copiarComida = bloque },
                             onSaveAsFrequent = { comidaAGuardar = bloque.meal.tipoComida },
                             onDelete = { item ->
                                 scope.launch {
@@ -934,13 +1002,19 @@ fun NutritionScreen(
     }
 
     itemParaEditar?.let { item ->
+        val tipoActual = tipoComidaEditar ?: TipoComida.DESAYUNO
         EditMealItemDialog(
             item = item,
-            onDismiss = { itemParaEditar = null },
+            tipoActual = tipoActual,
+            onDismiss = {
+                itemParaEditar = null
+                tipoComidaEditar = null
+            },
             onSave = { gramos ->
                 scope.launch {
                     val ok = runCatching { onUpdateMealItem(item.id, gramos) }.getOrElse { false }
                     itemParaEditar = null
+                    tipoComidaEditar = null
                     if (ok) {
                         refreshKey += 1
                         feedback = "Porción de «${item.nombre}» actualizada."
@@ -949,12 +1023,90 @@ fun NutritionScreen(
                     }
                 }
             },
+            onMove = { tipoDestino ->
+                itemParaEditar = null
+                tipoComidaEditar = null
+                scope.launch {
+                    val ok = runCatching { onMoveMealItem(item.id, tipoDestino) }.getOrElse { false }
+                    refreshKey += 1
+                    feedback = if (ok) {
+                        "«${item.nombre}» movido a ${tipoDestino.label.lowercase(esLocale)}."
+                    } else {
+                        "No se pudo mover «${item.nombre}»."
+                    }
+                }
+            },
             onDelete = {
                 scope.launch {
                     runCatching { onDeleteMealItem(item.id) }
                     itemParaEditar = null
+                    tipoComidaEditar = null
                     refreshKey += 1
                     feedback = "«${item.nombre}» eliminado del diario."
+                }
+            },
+        )
+    }
+
+    if (copiarDia) {
+        val origen = fechaSel
+        CopyDiaryDialog(
+            titulo = "Copiar día",
+            descripcion = "Se copiarán todas las comidas de ${fechaLarga(origen, esLocale)} en la fecha de destino. Se suman a lo que ya exista.",
+            fechaOrigen = origen,
+            hoyEpochDay = hoyEpochDay,
+            tipoOrigen = null,
+            onDismiss = { copiarDia = false },
+            onConfirm = { destino, _ ->
+                copiarDia = false
+                scope.launch {
+                    val ids = runCatching { onCopyDay(origen, destino) }.getOrElse { emptyList() }
+                    if (ids.isNotEmpty()) {
+                        undoItemIds = ids
+                        refreshKey += 1
+                        feedback = "Se copió el día a ${fechaLarga(destino, esLocale).lowercase(esLocale)} " +
+                            "(${ids.size} alimento${if (ids.size == 1) "" else "s"})."
+                    } else {
+                        feedback = if (origen == destino) {
+                            "Elige una fecha distinta para copiar."
+                        } else {
+                            "No hay comidas que copiar en ese día."
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    copiarComida?.let { bloque ->
+        val origen = fechaSel
+        CopyDiaryDialog(
+            titulo = "Copiar ${bloque.meal.tipoComida.label.lowercase(esLocale)}",
+            descripcion = "Se copiarán ${bloque.items.size} alimento${if (bloque.items.size == 1) "" else "s"} " +
+                "de ${fechaLarga(origen, esLocale)} en la fecha y comida de destino.",
+            fechaOrigen = origen,
+            hoyEpochDay = hoyEpochDay,
+            tipoOrigen = bloque.meal.tipoComida,
+            onDismiss = { copiarComida = null },
+            onConfirm = { destino, tipoDestino ->
+                val tipo = tipoDestino ?: bloque.meal.tipoComida
+                copiarComida = null
+                scope.launch {
+                    val ids = runCatching {
+                        onCopyMeal(origen, bloque.meal.tipoComida, destino, tipo)
+                    }.getOrElse { emptyList() }
+                    if (ids.isNotEmpty()) {
+                        undoItemIds = ids
+                        refreshKey += 1
+                        feedback = "«${bloque.meal.tipoComida.label}» copiado a ${tipo.label.lowercase(esLocale)} " +
+                            "del ${fechaLarga(destino, esLocale).lowercase(esLocale)}."
+                    } else {
+                        feedback = if (origen == destino && bloque.meal.tipoComida == tipo) {
+                            "Elige otra fecha o comida de destino."
+                        } else {
+                            "No hay alimentos que copiar en esta comida."
+                        }
+                    }
                 }
             },
         )
@@ -1185,6 +1337,11 @@ private fun DaySummaryCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                 )
+                val nota = target.nota
+                if (!nota.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(nota, color = Amber, fontSize = 10.sp, lineHeight = 14.sp)
+                }
             } else {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -1307,10 +1464,292 @@ private fun ActionTile(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickSuggestionsCard(
+    sugerencias: SugerenciasRegistroRapido,
+    onAddFood: (FoodItemEntity) -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        color = TrenoSurface,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, TrenoBorder, shape),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "REGISTRO RÁPIDO",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Toca un alimento para añadirlo al día seleccionado.",
+                color = TrenoMuted,
+                fontSize = 10.sp,
+            )
+            if (sugerencias.favoritos.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = Amber,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Favoritos", color = TrenoText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    sugerencias.favoritos.forEach { food ->
+                        QuickSuggestionPill(food = food, onClick = { onAddFood(food) })
+                    }
+                }
+            }
+            if (sugerencias.loDeAyer.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Restaurant,
+                        contentDescription = null,
+                        tint = BrandGreen,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Lo de ayer", color = TrenoText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    sugerencias.loDeAyer.forEach { food ->
+                        QuickSuggestionPill(food = food, onClick = { onAddFood(food) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickSuggestionPill(
+    food: FoodItemEntity,
+    onClick: () -> Unit,
+) {
+    val pill = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .clip(pill)
+            .background(TrenoSurface2)
+            .border(1.dp, TrenoBorder, pill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("＋", color = BrandGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(5.dp))
+        Text(
+            food.nombre,
+            color = TrenoText,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 190.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CopyDiaryDialog(
+    titulo: String,
+    descripcion: String,
+    fechaOrigen: Long,
+    hoyEpochDay: Long,
+    tipoOrigen: TipoComida?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, TipoComida?) -> Unit,
+) {
+    val esLocale = remember { Locale.forLanguageTag("es-ES") }
+    var destino by remember(fechaOrigen, hoyEpochDay) {
+        mutableStateOf(if (fechaOrigen == hoyEpochDay) hoyEpochDay + 1 else hoyEpochDay)
+    }
+    var tipoDestino by remember(tipoOrigen) {
+        mutableStateOf(tipoOrigen ?: TipoComida.ALMUERZO)
+    }
+    val mismoDia = destino == fechaOrigen
+    val mismaComida = tipoOrigen == null || tipoDestino == tipoOrigen
+    val valido = !(mismoDia && mismaComida)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TrenoSurface,
+        title = { Text(titulo, color = TrenoText, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(descripcion, color = TrenoMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "FECHA DE DESTINO",
+                    color = TrenoMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val arrowShape = RoundedCornerShape(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(arrowShape)
+                            .background(TrenoSurface2)
+                            .border(1.dp, TrenoBorder, arrowShape)
+                            .clickable { destino -= 1 },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            contentDescription = "Día anterior",
+                            tint = TrenoMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        fechaLarga(destino, esLocale),
+                        color = TrenoText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(arrowShape)
+                            .background(TrenoSurface2)
+                            .border(1.dp, TrenoBorder, arrowShape)
+                            .clickable { destino += 1 },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = "Día siguiente",
+                            tint = TrenoMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(
+                        "Ayer" to (hoyEpochDay - 1),
+                        "Hoy" to hoyEpochDay,
+                        "Mañana" to (hoyEpochDay + 1),
+                    ).forEach { (label, fecha) ->
+                        val selected = destino == fecha
+                        val chip = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(chip)
+                                .background(if (selected) BrandGreen.copy(alpha = 0.20f) else TrenoSurface2)
+                                .border(1.dp, if (selected) BrandGreen else TrenoBorder, chip)
+                                .clickable { destino = fecha }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                label,
+                                color = if (selected) BrandGreen else TrenoMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                if (tipoOrigen != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "COMIDA DE DESTINO",
+                        color = TrenoMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        TipoComida.entries.forEach { tipo ->
+                            val selected = tipoDestino == tipo
+                            val chip = RoundedCornerShape(999.dp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(chip)
+                                    .background(if (selected) BrandGreen.copy(alpha = 0.20f) else TrenoSurface2)
+                                    .border(1.dp, if (selected) BrandGreen else TrenoBorder, chip)
+                                    .clickable { tipoDestino = tipo }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    tipo.label,
+                                    color = if (selected) BrandGreen else TrenoMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!valido) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Elige una fecha o comida distinta a la de origen.",
+                        color = Amber,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(destino, if (tipoOrigen != null) tipoDestino else null) },
+                enabled = valido,
+            ) {
+                Text(
+                    "Copiar",
+                    color = if (valido) BrandGreen else TrenoMuted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = TrenoMuted)
+            }
+        },
+    )
+}
+
 @Composable
 private fun MealBlockCard(
     bloque: MealBlock,
     onEdit: (MealItemEntity) -> Unit,
+    onCopyMeal: () -> Unit,
     onSaveAsFrequent: () -> Unit,
     onDelete: (MealItemEntity) -> Unit,
 ) {
@@ -1332,6 +1771,21 @@ private fun MealBlockCard(
                     letterSpacing = 1.1.sp,
                     modifier = Modifier.weight(1f),
                 )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(onClick = onCopyMeal),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.ContentCopy,
+                        contentDescription = "Copiar ${bloque.meal.tipoComida.label} a otra fecha",
+                        tint = TrenoMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
                 Box(
                     modifier = Modifier
                         .size(30.dp)
@@ -1715,11 +2169,14 @@ private fun AddMealItemDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditMealItemDialog(
     item: MealItemEntity,
+    tipoActual: TipoComida,
     onDismiss: () -> Unit,
     onSave: (Double) -> Unit,
+    onMove: (TipoComida) -> Unit,
     onDelete: () -> Unit,
 ) {
     var gramosTexto by remember(item.id) {
@@ -1783,6 +2240,33 @@ private fun EditMealItemDialog(
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
                     )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "MOVER A OTRA COMIDA",
+                    color = TrenoMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    TipoComida.entries.filter { it != tipoActual }.forEach { tipo ->
+                        val pill = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(pill)
+                                .background(TrenoSurface2)
+                                .border(1.dp, TrenoBorder, pill)
+                                .clickable { onMove(tipo) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(tipo.label, color = TrenoText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
         },

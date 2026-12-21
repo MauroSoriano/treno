@@ -100,6 +100,9 @@ interface TrenoDao {
     @Query("SELECT * FROM meal_entries")
     suspend fun allMealEntries(): List<MealEntryEntity>
 
+    @Query("SELECT * FROM meal_entries WHERE id = :id LIMIT 1")
+    suspend fun mealEntry(id: Long): MealEntryEntity?
+
     @Insert
     suspend fun insertMealEntry(entry: MealEntryEntity): Long
 

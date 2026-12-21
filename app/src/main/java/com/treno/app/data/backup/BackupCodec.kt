@@ -495,6 +495,15 @@ object BackupCodec {
         put("recordatorioComidaMinuto", p.recordatorioComidaMinuto)
         put("resumenSemanalNutricion", p.resumenSemanalNutricion)
         put("nutricionOnboardingDone", p.nutricionOnboardingDone)
+        put("macrosPorTipoDia", p.macrosPorTipoDia)
+        put("objetivoEntrenoKcal", p.objetivoEntrenoKcal ?: JSONObject.NULL)
+        put("objetivoEntrenoProteG", p.objetivoEntrenoProteG ?: JSONObject.NULL)
+        put("objetivoEntrenoCarbG", p.objetivoEntrenoCarbG ?: JSONObject.NULL)
+        put("objetivoEntrenoGrasG", p.objetivoEntrenoGrasG ?: JSONObject.NULL)
+        put("objetivoDescansoKcal", p.objetivoDescansoKcal ?: JSONObject.NULL)
+        put("objetivoDescansoProteG", p.objetivoDescansoProteG ?: JSONObject.NULL)
+        put("objetivoDescansoCarbG", p.objetivoDescansoCarbG ?: JSONObject.NULL)
+        put("objetivoDescansoGrasG", p.objetivoDescansoGrasG ?: JSONObject.NULL)
     }
 
     private fun JSONObject.stringList(key: String): List<String> {
@@ -727,6 +736,15 @@ object BackupCodec {
         recordatorioComidaMinuto = o.optInt("recordatorioComidaMinuto", 0).coerceIn(0, 59),
         resumenSemanalNutricion = o.optBoolean("resumenSemanalNutricion", false),
         nutricionOnboardingDone = o.optBoolean("nutricionOnboardingDone", false),
+        macrosPorTipoDia = o.optBoolean("macrosPorTipoDia", false),
+        objetivoEntrenoKcal = o.nullableInt("objetivoEntrenoKcal"),
+        objetivoEntrenoProteG = o.nullableInt("objetivoEntrenoProteG"),
+        objetivoEntrenoCarbG = o.nullableInt("objetivoEntrenoCarbG"),
+        objetivoEntrenoGrasG = o.nullableInt("objetivoEntrenoGrasG"),
+        objetivoDescansoKcal = o.nullableInt("objetivoDescansoKcal"),
+        objetivoDescansoProteG = o.nullableInt("objetivoDescansoProteG"),
+        objetivoDescansoCarbG = o.nullableInt("objetivoDescansoCarbG"),
+        objetivoDescansoGrasG = o.nullableInt("objetivoDescansoGrasG"),
     )
 
     private fun decodeExercise(o: JSONObject): ExerciseEntity {

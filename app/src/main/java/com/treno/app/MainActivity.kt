@@ -742,7 +742,9 @@ fun TrenoApp(
                     },
                     onClearManualComposition = { viewModel.clearManualComposition() },
                     onSaveName = { nombre -> viewModel.updateName(nombre) },
-                    onSaveNutrition = { pais, objetivo, ritmo, comidas, restricciones, evitados, actividad ->
+                    onSaveNutrition = { pais, objetivo, ritmo, comidas, restricciones, evitados, actividad,
+                        macrosPorTipoDia, entrenoKcal, entrenoProte, entrenoCarb, entrenoGras,
+                        descansoKcal, descansoProte, descansoCarb, descansoGras ->
                         viewModel.saveNutritionProfile(
                             pais = pais,
                             objetivoNutricion = objetivo,
@@ -751,6 +753,15 @@ fun TrenoApp(
                             restriccionesNutricion = restricciones,
                             alimentosEvitados = evitados,
                             actividadDiaria = actividad,
+                            macrosPorTipoDia = macrosPorTipoDia,
+                            objetivoEntrenoKcal = entrenoKcal,
+                            objetivoEntrenoProteG = entrenoProte,
+                            objetivoEntrenoCarbG = entrenoCarb,
+                            objetivoEntrenoGrasG = entrenoGras,
+                            objetivoDescansoKcal = descansoKcal,
+                            objetivoDescansoProteG = descansoProte,
+                            objetivoDescansoCarbG = descansoCarb,
+                            objetivoDescansoGrasG = descansoGras,
                         )
                     },
                     onChangeReminder = { activo, hora, minuto ->
@@ -810,6 +821,15 @@ fun TrenoApp(
                         abrirNutricionSubruta(NUTRICION_RECETARIO_ROUTE)
                     },
                     onOpenRecordatorios = { abrirNutricionSubruta(NUTRICION_RECORDATORIOS_ROUTE) },
+                    onLoadDayType = { fecha -> viewModel.tipoDiaEntreno(fecha) },
+                    onLoadQuickSuggestions = { ayer -> viewModel.quickFoodSuggestions(ayer) },
+                    onCopyMeal = { origenFecha, origenTipo, destinoFecha, destinoTipo ->
+                        viewModel.copyMeal(origenFecha, origenTipo, destinoFecha, destinoTipo)
+                    },
+                    onCopyDay = { origenFecha, destinoFecha ->
+                        viewModel.copyDay(origenFecha, destinoFecha)
+                    },
+                    onMoveMealItem = { itemId, tipoDestino -> viewModel.moveMealItem(itemId, tipoDestino) },
                     scrollToTopSignal = nutritionScrollSignal,
                 )
             }

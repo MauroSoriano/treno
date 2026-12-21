@@ -86,6 +86,9 @@ import com.treno.app.data.nutrition.cocinaParaDia
 import com.treno.app.data.nutrition.encodeAntojosPorDia
 import com.treno.app.data.nutrition.parseAntojosPorDia
 import com.treno.app.data.nutrition.recetasDeCocina
+import com.treno.app.data.nutrition.SugerenciasRegistroRapido
+import com.treno.app.data.nutrition.TipoDiaEntreno
+import com.treno.app.data.nutrition.sugerenciasRegistroRapido
 import com.treno.app.data.nutrition.filtrarMisAlimentos
 import com.treno.app.data.nutrition.generarPlan
 import com.treno.app.data.nutrition.gramosPara
@@ -404,6 +407,93 @@ class TrenoRepository(
         val item = dao.mealItem(itemId) ?: return@withTransaction
         dao.deleteMealItem(itemId)
         if (dao.mealItemsForMeal(item.mealId).isEmpty()) dao.deleteMealEntry(item.mealId)
+    }
+
+    /** Tipo de día (entrenamiento o descanso) según el plan; null si no hay plan para esa fecha. */
+    suspend fun tipoDiaEntreno(fecha: Long): TipoDiaEntreno? = withContext(Dispatchers.IO) {
+        val dia = dao.planDay(fecha) ?: return@withContext null
+        com.treno.app.data.nutrition.tipoDiaEntreno(dia.tipos)
+    }
+
+    /** Favoritos y alimentos registrados ayer para el registro rápido del diario. */
+    suspend fun quickFoodSuggestions(ayerFecha: Long): SugerenciasRegistroRapido = withContext(Dispatchers.IO) {
+        val foods = dao.allFoodItems()
+        val idsAyer = dao.mealItemsForDate(ayerFecha)
+            .sortedByDescending { it.createdAt }
+            .mapNotNull { it.foodId }
+        sugerenciasRegistroRapido(foods, idsAyer)
+    }
+
+    private suspend fun copiarComidaEnTransaccion(
+        origenFecha: Long,
+        origenTipo: TipoComida,
+        destinoFecha: Long,
+        destinoTipo: TipoComida,
+    ): List<Long> {
+        val origen = dao.mealEntryFor(origenFecha, origenTipo) ?: return emptyList()
+        val items = dao.mealItemsForMeal(origen.id)
+        if (items.isEmpty()) return emptyList()
+        val ahora = System.currentTimeMillis()
+        val destino = insertarOActualizarComidaDia(
+            destinoFecha, destinoTipo, origen.origen, origen.descripcion, ahora,
+        )
+        val ids = mutableListOf<Long>()
+        for (item in items) {
+            val nuevoId = dao.insertMealItem(
+                item.copy(
+                    id = 0L,
+                    mealId = destino.id,
+                    createdAt = ahora,
+                )
+            )
+            item.foodId?.let { fid -> dao.markFoodUsed(fid, ahora) }
+            ids += nuevoId
+        }
+        return ids
+    }
+
+    /** Copia todos los alimentos de una comida a otra fecha/comida (sumándose a lo que ya haya). */
+    suspend fun copyMeal(
+        origenFecha: Long,
+        origenTipo: TipoComida,
+        destinoFecha: Long,
+        destinoTipo: TipoComida,
+    ): List<Long> = database.withTransaction {
+        if (origenFecha == destinoFecha && origenTipo == destinoTipo) return@withTransaction emptyList()
+        copiarComidaEnTransaccion(origenFecha, origenTipo, destinoFecha, destinoTipo)
+    }
+
+    /** Copia un día completo del diario a otra fecha (cada comida mantiene su tipo). */
+    suspend fun copyDay(origenFecha: Long, destinoFecha: Long): List<Long> = database.withTransaction {
+        if (origenFecha == destinoFecha) return@withTransaction emptyList()
+        val comidas = dao.mealEntriesForDate(origenFecha).sortedBy { it.tipoComida.ordinal }
+        val ids = mutableListOf<Long>()
+        for (comida in comidas) {
+            ids += copiarComidaEnTransaccion(origenFecha, comida.tipoComida, destinoFecha, comida.tipoComida)
+        }
+        ids
+    }
+
+    /**
+     * Mueve un alimento registrado a otra comida del mismo día (reutiliza la comida de
+     * destino si existe). Si la comida de origen queda vacía, se elimina su cabecera.
+     */
+    suspend fun moveMealItem(itemId: Long, tipoDestino: TipoComida): Boolean = database.withTransaction {
+        val item = dao.mealItem(itemId) ?: return@withTransaction false
+        val origen = dao.mealEntry(item.mealId) ?: return@withTransaction false
+        if (origen.tipoComida == tipoDestino) return@withTransaction false
+        val ahora = System.currentTimeMillis()
+        val destino = dao.mealEntryFor(origen.fecha, tipoDestino) ?: MealEntryEntity(
+            fecha = origen.fecha,
+            tipoComida = tipoDestino,
+            horaMillis = ahora,
+            descripcion = "",
+            origen = OrigenComida.MANUAL,
+            createdAt = ahora,
+        ).let { it.copy(id = dao.insertMealEntry(it)) }
+        dao.upsertMealItem(item.copy(mealId = destino.id))
+        if (dao.mealItemsForMeal(origen.id).isEmpty()) dao.deleteMealEntry(origen.id)
+        true
     }
 
     /** Marca o desmarca un alimento como favorito; devuelve el estado nuevo. */
@@ -1383,6 +1473,15 @@ class TrenoRepository(
         restriccionesNutricion: List<RestriccionNutricion>,
         alimentosEvitados: List<String>,
         actividadDiaria: NivelActividad?,
+        macrosPorTipoDia: Boolean = false,
+        objetivoEntrenoKcal: Int? = null,
+        objetivoEntrenoProteG: Int? = null,
+        objetivoEntrenoCarbG: Int? = null,
+        objetivoEntrenoGrasG: Int? = null,
+        objetivoDescansoKcal: Int? = null,
+        objetivoDescansoProteG: Int? = null,
+        objetivoDescansoCarbG: Int? = null,
+        objetivoDescansoGrasG: Int? = null,
     ) {
         val current = dao.profile() ?: ProfileEntity()
         val paisLimpio = pais?.takeIf { it.isNotBlank() }
@@ -1390,6 +1489,11 @@ class TrenoRepository(
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
+        fun positivo(v: Int?): Int? = v?.takeIf { it > 0 }
+        fun noNegativo(v: Int?): Int? = v?.takeIf { it >= 0 }
+        val entrenoKcal = positivo(objetivoEntrenoKcal)
+        val descansoKcal = positivo(objetivoDescansoKcal)
+        val usarPorTipo = macrosPorTipoDia && entrenoKcal != null && descansoKcal != null
         dao.upsertProfile(
             current.copy(
                 pais = paisLimpio,
@@ -1400,6 +1504,15 @@ class TrenoRepository(
                 alimentosEvitados = evitados,
                 actividadDiaria = actividadDiaria,
                 nutricionOnboardingDone = paisLimpio != null && objetivoNutricion != null,
+                macrosPorTipoDia = usarPorTipo,
+                objetivoEntrenoKcal = if (usarPorTipo) entrenoKcal else null,
+                objetivoEntrenoProteG = if (usarPorTipo) noNegativo(objetivoEntrenoProteG) else null,
+                objetivoEntrenoCarbG = if (usarPorTipo) noNegativo(objetivoEntrenoCarbG) else null,
+                objetivoEntrenoGrasG = if (usarPorTipo) noNegativo(objetivoEntrenoGrasG) else null,
+                objetivoDescansoKcal = if (usarPorTipo) descansoKcal else null,
+                objetivoDescansoProteG = if (usarPorTipo) noNegativo(objetivoDescansoProteG) else null,
+                objetivoDescansoCarbG = if (usarPorTipo) noNegativo(objetivoDescansoCarbG) else null,
+                objetivoDescansoGrasG = if (usarPorTipo) noNegativo(objetivoDescansoGrasG) else null,
             )
         )
         // Si cambió el número de comidas al día, regenera las franjas de recordatorio.

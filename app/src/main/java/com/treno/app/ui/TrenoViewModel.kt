@@ -42,6 +42,8 @@ import com.treno.app.data.nutrition.NutritionInsights
 import com.treno.app.data.nutrition.PlanGuardado
 import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.ComidaGuardada
+import com.treno.app.data.nutrition.SugerenciasRegistroRapido
+import com.treno.app.data.nutrition.TipoDiaEntreno
 import com.treno.app.data.nutrition.UserRecipeInput
 import com.treno.app.data.entity.ShoppingItemEntity
 import com.treno.app.data.reminder.MealReminderConfig
@@ -323,6 +325,31 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         repository.deleteMealItem(itemId)
     }
 
+    suspend fun copyMeal(
+        origenFecha: Long,
+        origenTipo: TipoComida,
+        destinoFecha: Long,
+        destinoTipo: TipoComida,
+    ): List<Long> = withContext(Dispatchers.IO) {
+        repository.copyMeal(origenFecha, origenTipo, destinoFecha, destinoTipo)
+    }
+
+    suspend fun copyDay(origenFecha: Long, destinoFecha: Long): List<Long> = withContext(Dispatchers.IO) {
+        repository.copyDay(origenFecha, destinoFecha)
+    }
+
+    suspend fun moveMealItem(itemId: Long, tipoDestino: TipoComida): Boolean = withContext(Dispatchers.IO) {
+        repository.moveMealItem(itemId, tipoDestino)
+    }
+
+    suspend fun tipoDiaEntreno(fecha: Long): TipoDiaEntreno? = withContext(Dispatchers.IO) {
+        repository.tipoDiaEntreno(fecha)
+    }
+
+    suspend fun quickFoodSuggestions(ayerFecha: Long): SugerenciasRegistroRapido = withContext(Dispatchers.IO) {
+        repository.quickFoodSuggestions(ayerFecha)
+    }
+
     suspend fun toggleFoodFavorite(foodId: Long): Boolean? = withContext(Dispatchers.IO) {
         repository.toggleFoodFavorite(foodId)
     }
@@ -478,6 +505,15 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
         restriccionesNutricion: List<RestriccionNutricion>,
         alimentosEvitados: List<String>,
         actividadDiaria: NivelActividad?,
+        macrosPorTipoDia: Boolean = false,
+        objetivoEntrenoKcal: Int? = null,
+        objetivoEntrenoProteG: Int? = null,
+        objetivoEntrenoCarbG: Int? = null,
+        objetivoEntrenoGrasG: Int? = null,
+        objetivoDescansoKcal: Int? = null,
+        objetivoDescansoProteG: Int? = null,
+        objetivoDescansoCarbG: Int? = null,
+        objetivoDescansoGrasG: Int? = null,
     ) = viewModelScope.launch {
         repository.saveNutritionProfile(
             pais = pais,
@@ -487,6 +523,15 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
             restriccionesNutricion = restriccionesNutricion,
             alimentosEvitados = alimentosEvitados,
             actividadDiaria = actividadDiaria,
+            macrosPorTipoDia = macrosPorTipoDia,
+            objetivoEntrenoKcal = objetivoEntrenoKcal,
+            objetivoEntrenoProteG = objetivoEntrenoProteG,
+            objetivoEntrenoCarbG = objetivoEntrenoCarbG,
+            objetivoEntrenoGrasG = objetivoEntrenoGrasG,
+            objetivoDescansoKcal = objetivoDescansoKcal,
+            objetivoDescansoProteG = objetivoDescansoProteG,
+            objetivoDescansoCarbG = objetivoDescansoCarbG,
+            objetivoDescansoGrasG = objetivoDescansoGrasG,
         )
         // Si cambió el número de comidas al día, las franjas de recordatorio se han regenerado.
         runCatching { syncMealReminders() }
