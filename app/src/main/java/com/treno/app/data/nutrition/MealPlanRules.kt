@@ -581,6 +581,111 @@ fun siguienteAlternativa(
     return ordenados.firstOrNull { it.clave != claveDeComida(actual) }
 }
 
+/** Propuesta de cambio de una comida del día (antojo de cocina para esa comida). */
+data class PropuestaComidaDia(
+    val comida: PlanComida,
+    val dia: PlanDia,
+    val kcalObjetivoComida: Double,
+    val cumpleObjetivoDia: Boolean,
+    val dentroCaloriasDia: Boolean,
+)
+
+/**
+ * Sustituye una sola comida del día ([ordenComida]) por uno de los [platos] candidatos
+ * (ya filtrados por cocina, restricciones y alimentos evitados) y la ración (0,5/1/1,5/2)
+ * que mejor mantiene las calorías de esa franja y el objetivo total del día.
+ *
+ * - Nunca repite un plato que ya esté en otra comida del mismo día.
+ * - Intenta además que el día siga dentro de kcal ±7 % y macros ±15 %.
+ * - Cada franja usa su fracción del objetivo diario (p. ej. Cena 35 % con 3 comidas).
+ */
+fun sustituirComidaDelDia(
+    diaActual: PlanDia,
+    ordenComida: Int,
+    objetivoKcal: Int,
+    objetivoProteG: Int,
+    objetivoCarbG: Int,
+    objetivoGrasG: Int,
+    objetivoFibraG: Int,
+    comidasPorDia: Int,
+    platos: List<PlatoPlan>,
+): PropuestaComidaDia? {
+    if (objetivoKcal <= 0 || platos.isEmpty()) return null
+    val actual = diaActual.comidas.getOrNull(ordenComida) ?: return null
+    val slots = slotsDelDia(comidasPorDia)
+    val slot = slots.firstOrNull { it.etiqueta.equals(actual.etiqueta, ignoreCase = true) }
+        ?: slots.firstOrNull { it.tipoComida == actual.tipoComida }
+        ?: return null
+    val objetivoComida = objetivoKcal * slot.fraccion
+
+    val otrosClaves = diaActual.comidas.filterIndexed { index, _ -> index != ordenComida }
+        .map { it.plato.clave }.toSet()
+    val disponibles = platos.distinctBy { it.clave }.filter { it.clave !in otrosClaves }
+    if (disponibles.isEmpty()) return null
+    val aptos = disponibles.filter { it.aptoPara(slot.aptitud) }
+    val candidatosBase = aptos.ifEmpty { disponibles }
+    val distintosAlActual = candidatosBase.filter { it.clave != actual.plato.clave }
+    val candidatos = distintosAlActual.ifEmpty { candidatosBase }
+
+    fun desvio(real: Double, objetivo: Int): Double =
+        if (objetivo <= 0) 0.0 else abs(real - objetivo) / objetivo.toDouble()
+
+    var mejor: PropuestaComidaDia? = null
+    var mejorCosto = Double.MAX_VALUE
+    val comidasNuevas = diaActual.comidas.toMutableList()
+    for (plato in candidatos) {
+        for (m in RACIONES_PLAN) {
+            val comida = PlanComida(
+                tipoComida = actual.tipoComida,
+                etiqueta = actual.etiqueta,
+                plato = plato,
+                raciones = m,
+                kcal = plato.kcal * m,
+                proteG = plato.proteG * m,
+                carbG = plato.carbG * m,
+                grasG = plato.grasG * m,
+                fibraG = plato.fibraG * m,
+            )
+            comidasNuevas[ordenComida] = comida
+            val diaNuevo = diaActual.copy(comidas = comidasNuevas.toList())
+            val diffKcal = diaNuevo.totalKcal - objetivoKcal
+            val dentroKcal = abs(diffKcal) <= objetivoKcal * 0.07
+            val cumple = cumpleObjetivo(diaNuevo, objetivoKcal, objetivoProteG, objetivoCarbG, objetivoGrasG)
+            val macrosFuera = listOf(
+                desvio(diaNuevo.totalProteG, objetivoProteG) > 0.15,
+                desvio(diaNuevo.totalCarbG, objetivoCarbG) > 0.15,
+                desvio(diaNuevo.totalGrasG, objetivoGrasG) > 0.15,
+            ).count { it }
+            val desvioComida = abs(comida.kcal - objetivoComida) / objetivoComida.coerceAtLeast(1.0)
+            var costo = 0.0
+            // Prioridad: calorías del día dentro de ±7 %, luego macros del día, luego
+            // encaje de la comida con su franja (kcal de la cena, comida, etc.).
+            if (!dentroKcal) costo += 1_000_000.0 + abs(diffKcal) * 100.0
+            if (!cumple) costo += macrosFuera * 20_000.0
+            costo += desvioComida * 5_000.0
+            costo += abs(diffKcal) * 5.0
+            costo += (
+                desvio(diaNuevo.totalProteG, objetivoProteG) +
+                    desvio(diaNuevo.totalCarbG, objetivoCarbG) +
+                    desvio(diaNuevo.totalGrasG, objetivoGrasG)
+                ) * 30.0
+            costo += desvio(diaNuevo.totalFibraG, objetivoFibraG) * 5.0
+            if (m == 0.5) costo += 0.1 // leve preferencia por raciones enteras ante empate
+            if (costo < mejorCosto - 1e-9) {
+                mejorCosto = costo
+                mejor = PropuestaComidaDia(
+                    comida = comida,
+                    dia = diaNuevo,
+                    kcalObjetivoComida = objetivoComida,
+                    cumpleObjetivoDia = cumple,
+                    dentroCaloriasDia = dentroKcal,
+                )
+            }
+        }
+    }
+    return mejor
+}
+
 /** Clave de un plato guardado en una comida del plan. */
 fun claveDeComida(meal: MealPlanMealEntity): String = when {
     meal.recetaId != null -> "r:${meal.recetaId}"

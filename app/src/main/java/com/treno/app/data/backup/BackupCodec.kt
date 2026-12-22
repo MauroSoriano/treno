@@ -183,6 +183,7 @@ object BackupCodec {
         put("grasG", m.grasG)
         put("fibraG", m.fibraG)
         put("imagen", m.imagen)
+        if (m.cocina != null) put("cocina", m.cocina)
     }
 
     private fun encodeShoppingItem(i: ShoppingItemEntity) = JSONObject().apply {
@@ -329,6 +330,7 @@ object BackupCodec {
         grasG = o.optDouble("grasG", 0.0),
         fibraG = o.optDouble("fibraG", 0.0),
         imagen = o.optString("imagen", ""),
+        cocina = o.optString("cocina", "").takeIf { it.isNotBlank() },
     )
 
     private fun decodeShoppingItem(o: JSONObject) = ShoppingItemEntity(

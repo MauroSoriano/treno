@@ -567,6 +567,8 @@ data class MealPlanMealEntity(
     val grasG: Double,
     val fibraG: Double,
     val imagen: String = "",
+    /** Antojo de gastronomía aplicado solo a esta comida (null = hereda el del día). */
+    val cocina: String? = null,
 )
 
 /** Ítem de la lista de la compra (agrupado por categoría, con casilla para marcar). */

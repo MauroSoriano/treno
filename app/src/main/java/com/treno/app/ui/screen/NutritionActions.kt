@@ -32,6 +32,7 @@ data class PlanActions(
     val loadPlan: suspend () -> PlanGuardado? = { null },
     val generatePlan: suspend (Int, ProfileEntity?) -> PlanGuardado? = { _, _ -> null },
     val setCravingsForDay: suspend (Int, String?, ProfileEntity?) -> PlanGuardado? = { _, _, _ -> null },
+    val setMealCravings: suspend (Int, Long, String?, ProfileEntity?) -> PlanGuardado? = { _, _, _, _ -> null },
     val deletePlan: suspend () -> Unit = {},
     val swapMeal: suspend (Long, ProfileEntity?) -> Boolean = { _, _ -> false },
     val addPlanMealToDiary: suspend (Long, Long) -> Long = { _, _ -> 0L },

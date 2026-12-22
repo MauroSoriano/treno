@@ -18,10 +18,13 @@ import com.treno.app.data.nutrition.generarPlan
 import com.treno.app.data.nutrition.nutritionTargetFor
 import com.treno.app.data.nutrition.platoDesdeReceta
 import com.treno.app.data.nutrition.recetasDeCocina
+import com.treno.app.data.nutrition.sustituirComidaDelDia
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class CuisinePlanTest {
 
@@ -173,6 +176,70 @@ class CuisinePlanTest {
                 assertTrue("Semilla $semilla día ${dia.dia}", cumpleObjetivo(dia, target.kcal, target.proteinG, target.carbsG, target.fatG))
             }
         }
+    }
+
+    @Test
+    fun antojoDeCocinaParaUnaComidaMantieneCaloriasDelDia() {
+        val target = nutritionTargetFor(perfil)!!
+        val platosTodos = RecipeBook.recetas.map { platoDesdeReceta(it) }
+        val planGeneral = generarPlan(
+            objetivoKcal = target.kcal, objetivoProteG = target.proteinG,
+            objetivoCarbG = target.carbsG, objetivoGrasG = target.fatG, objetivoFibraG = target.fiberG,
+            comidasPorDia = 3, dias = 1, platos = platosTodos, semilla = 20_808L,
+        )
+        assertEquals(1, planGeneral.size)
+        val dia = planGeneral.first()
+        val cenaIdx = dia.comidas.indexOfFirst { it.tipoComida == com.treno.app.data.model.TipoComida.CENA }
+        assertTrue(cenaIdx >= 0)
+        val cenaAntes = dia.comidas[cenaIdx]
+        val recetasMex = recetasDeCocina(RecipeBook.recetas, "Mexicana")
+        val platosMex = recetasMex.map { platoDesdeReceta(it) }
+        val propuesta = sustituirComidaDelDia(
+            diaActual = dia,
+            ordenComida = cenaIdx,
+            objetivoKcal = target.kcal,
+            objetivoProteG = target.proteinG,
+            objetivoCarbG = target.carbsG,
+            objetivoGrasG = target.fatG,
+            objetivoFibraG = target.fiberG,
+            comidasPorDia = 3,
+            platos = platosMex,
+        )
+        assertNotNull(propuesta)
+        val p = propuesta!!
+        assertEquals("Cena", p.comida.etiqueta)
+        assertEquals(cenaAntes.tipoComida, p.comida.tipoComida)
+        assertTrue("Plato no mexicano: ${p.comida.plato.nombre}", p.comida.plato.nombre in recetasMex.map { it.nombre }.toSet())
+        // El resto de comidas no se toca
+        dia.comidas.forEachIndexed { i, comida ->
+            if (i != cenaIdx) assertEquals(comida, p.dia.comidas[i])
+        }
+        // Sin repetir plato dentro del mismo día
+        assertEquals(3, p.dia.comidas.map { it.plato.clave }.distinct().size)
+        // La comida encaja en su franja (35 % del objetivo con 3 comidas) y el día sigue en kcal ±7 %
+        assertEquals(target.kcal * 0.35, p.kcalObjetivoComida, 0.001)
+        assertTrue(p.dentroCaloriasDia)
+        assertTrue(abs(p.dia.totalKcal - target.kcal) <= target.kcal * 0.07)
+        assertTrue(
+            "Diferencia de la cena: ${p.comida.kcal} vs ${p.kcalObjetivoComida}",
+            abs(p.comida.kcal - p.kcalObjetivoComida) <= p.kcalObjetivoComida * 0.35,
+        )
+        // La suma del día cambia solo por la diferencia de la cena
+        assertEquals(
+            dia.totalKcal - cenaAntes.kcal + p.comida.kcal,
+            p.dia.totalKcal,
+            0.001,
+        )
+        // Nunca repite un plato de otra comida del día
+        val otrasClaves = dia.comidas.filterIndexed { i, _ -> i != cenaIdx }.map { it.plato.clave }.toSet()
+        assertTrue(p.comida.plato.clave !in otrasClaves)
+        // Si no hay platos candidatos, no inventa nada
+        assertNull(
+            sustituirComidaDelDia(
+                dia, cenaIdx, target.kcal, target.proteinG, target.carbsG, target.fatG,
+                target.fiberG, 3, emptyList(),
+            )
+        )
     }
 
     @Test

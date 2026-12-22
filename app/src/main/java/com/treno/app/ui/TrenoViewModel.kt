@@ -454,6 +454,15 @@ class TrenoViewModel(app: Application) : AndroidViewModel(app) {
             repository.setCravingsForDay(dia, cocina, profile)
         }
 
+    suspend fun setMealCravingsForDay(
+        dia: Int,
+        mealId: Long,
+        cocina: String?,
+        profile: ProfileEntity?,
+    ): PlanGuardado? = withContext(Dispatchers.IO) {
+        repository.setMealCravingsForDay(dia, mealId, cocina, profile)
+    }
+
     suspend fun deleteCurrentPlan() = withContext(Dispatchers.IO) { repository.deleteCurrentPlan() }
 
     suspend fun swapPlanMeal(mealId: Long, profile: ProfileEntity?): Boolean =

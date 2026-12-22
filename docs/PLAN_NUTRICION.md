@@ -272,6 +272,8 @@ Total orientativo: **9–11 semanas** por fases, con producto utilizable desde N
 > **Avance F1/S1 (v1.1):** plan general de comidas siempre con todas las gastronomías, antojo por día (selector de cocina o frase tipo «hoy quiero comida mexicana») que crea un plan de hoy o cambia solo el día seleccionado de un plan de 7 días conservando el resto, se puede cambiar/quitar después y nunca repite plato dentro del día, BD v25 con meal_plans.antojosPorDia y backup, confirmación antes de reemplazar un plan general existente, «Registrar todo el día en el diario de hoy» con Deshacer, registro rápido al tocar platos del plan y botones «＋ Hoy» en recetario y Plato del día; tests de cocina/planes mexicanos, 192 tests OK.
 >
 > **Avance F1/S3 (v1.1, BD v26):** copiar comida o día completo a otra fecha con Deshacer, mover alimentos entre comidas desde «Editar porción», editar gramos sin borrar, objetivos de macros distintos para día de entrenamiento y de descanso (Perfil → Nutrición, backup JSON y migración v25→v26) y «Registro rápido» en el diario con Favoritos primero y «Lo de ayer».
+>
+> **Avance antojo por comida (BD v27):** botón Antojo en cada comida del plan (p. ej. cena mexicana) que cambia solo esa comida por un plato de la cocina pedida, ajusta la ración a las calorías de la franja y mantiene el objetivo diario (±7 % kcal / ±15 % macros) sin repetir plato en el día; `meal_plan_meals.cocina` con migración v26→v27, backup JSON y «Cambiar» dentro de la misma cocina.
 
 ---
 

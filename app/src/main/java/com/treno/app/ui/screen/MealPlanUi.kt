@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -120,6 +121,7 @@ internal fun MealPlanDialog(
     var cocinaSel by remember { mutableStateOf<String?>(null) }
     var antojo by remember { mutableStateOf("") }
     var confirmarReemplazo by remember { mutableStateOf<Int?>(null) }
+    var antojoComida by remember { mutableStateOf<MealPlanMealEntity?>(null) }
     var undoIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     val target = remember(profile) { nutritionTargetFor(profile) }
     val cocinas = remember(recetas) { cocinasPlanDisponibles(recetas) }
@@ -189,6 +191,39 @@ internal fun MealPlanDialog(
     fun solicitarGenerar(dias: Int) {
         undoIds = emptyList()
         if (plan != null) confirmarReemplazo = dias else generarAhora(dias)
+    }
+
+    /** Antojo de gastronomía para UNA comida concreta: cambia solo esa comida y ajusta sus kcal. */
+    fun aplicarAntojoComida(meal: MealPlanMealEntity, cocina: String?) {
+        if (generando) return
+        scope.launch {
+            generando = true
+            undoIds = emptyList()
+            val intento = runCatching { actions.setMealCravings(meal.dia, meal.id, cocina, profile) }
+            val nuevo = intento.getOrNull()
+            val etiqueta = meal.etiqueta.ifBlank { meal.tipoComida.label }.lowercase(esLocalePlan)
+            if (nuevo != null) {
+                plan = nuevo
+                val actualizado = nuevo.comidas.firstOrNull { it.id == meal.id }
+                aviso = if (cocina == null) {
+                    "Antojo de $etiqueta quitado: plato automático ajustado a sus calorías."
+                } else {
+                    "$etiqueta de $cocina: «${actualizado?.nombre ?: "plato"}» " +
+                        "(${kcalEntera(actualizado?.kcal ?: 0.0)} kcal; se mantiene el resto del día)."
+                }
+            } else {
+                val cuantos = cocina?.let { c -> recetasPermitidas.count { cocinaDeReceta(it) == c } } ?: 0
+                aviso = when {
+                    intento.isFailure -> "No se pudo aplicar el antojo (${intento.exceptionOrNull()?.message?.take(90) ?: "error inesperado"})."
+                    cocina != null && cuantos == 0 ->
+                        "No hay recetas de cocina $cocina compatibles con tus restricciones y alimentos evitados. Prueba otra cocina."
+                    cocina != null ->
+                        "No encontré un plato de $cocina que cuadre con las calorías de $etiqueta sin repetir plato ese día. Prueba otra cocina."
+                    else -> "No se pudo quitar el antojo de esa comida."
+                }
+            }
+            generando = false
+        }
     }
 
     /** Antojo de gastronomía para el día seleccionado: sustituye solo ese día del plan. */
@@ -404,6 +439,7 @@ internal fun MealPlanDialog(
                                         }
                                     }
                                 },
+                                onAntojoComida = { meal -> antojoComida = meal },
                                 onAlDiario = { meal ->
                                     scope.launch {
                                         val id = runCatching { actions.addPlanMealToDiary(fechaHoy, meal.id) }.getOrElse { 0L }
@@ -545,6 +581,19 @@ internal fun MealPlanDialog(
             },
         )
     }
+
+    antojoComida?.let { meal ->
+        MealCravingsDialog(
+            meal = meal,
+            cocinas = cocinas,
+            aplicando = generando,
+            onDismiss = { if (!generando) antojoComida = null },
+            onAplicar = { cocina ->
+                antojoComida = null
+                aplicarAntojoComida(meal, cocina)
+            },
+        )
+    }
 }
 
 @Composable
@@ -568,6 +617,7 @@ private fun PlanTab(
     onGenerar: (Int) -> Unit,
     onBorrar: () -> Unit,
     onCambiar: (MealPlanMealEntity) -> Unit,
+    onAntojoComida: (MealPlanMealEntity) -> Unit,
     onAlDiario: (MealPlanMealEntity) -> Unit,
     onRegistrarDia: (Int) -> Unit,
     onVerReceta: (MealPlanMealEntity) -> Unit,
@@ -843,6 +893,7 @@ private fun PlanTab(
                 PlanMealCard(
                     meal = meal,
                     onCambiar = { onCambiar(meal) },
+                    onAntojoComida = { onAntojoComida(meal) },
                     onAlDiario = { onAlDiario(meal) },
                     onVerReceta = { onVerReceta(meal) },
                 )
@@ -1036,10 +1087,149 @@ private fun TodayCravingsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MealCravingsDialog(
+    meal: MealPlanMealEntity,
+    cocinas: List<String>,
+    aplicando: Boolean,
+    onDismiss: () -> Unit,
+    onAplicar: (String?) -> Unit,
+) {
+    var cocinaSel by remember(meal.id) { mutableStateOf(meal.cocina) }
+    var texto by remember(meal.id) { mutableStateOf("") }
+    val etiqueta = meal.etiqueta.ifBlank { meal.tipoComida.label }
+    val frase = texto.trim()
+    val detectada = if (frase.isNotEmpty()) detectarCocina(frase) else null
+    val noReconocida = frase.isNotEmpty() && detectada == null
+    val objetivo = when {
+        noReconocida -> null
+        frase.isNotEmpty() -> detectada
+        else -> cocinaSel
+    }
+    val quitar = frase.isEmpty() && cocinaSel == null && meal.cocina != null
+    val puede = !aplicando && !noReconocida && (frase.isNotEmpty() || cocinaSel != null || meal.cocina != null)
+
+    AlertDialog(
+        onDismissRequest = { if (!aplicando) onDismiss() },
+        containerColor = TrenoSurface,
+        title = {
+            Column {
+                Text("Antojo para ${etiqueta.lowercase(esLocalePlan)}", color = TrenoText, fontWeight = FontWeight.Bold)
+                Text(
+                    meal.nombre,
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    "Solo cambia esta comida. Ajustamos la ración para respetar las calorías de " +
+                        "${etiqueta.lowercase(esLocalePlan)} y mantener el total del día; el resto de comidas se conserva.",
+                    color = TrenoMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val opciones: List<Pair<String?, String>> =
+                        (listOf(null to "Automático") + cocinas.map { it to it })
+                    opciones.forEach { (valor, label) ->
+                        val selected = frase.isEmpty() && cocinaSel == valor
+                        val chipShape = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(chipShape)
+                                .background(if (selected) BrandGreen.copy(alpha = 0.20f) else TrenoSurface2)
+                                .border(1.dp, if (selected) BrandGreen else TrenoBorder, chipShape)
+                                .clickable(enabled = !aplicando) {
+                                    cocinaSel = valor
+                                    texto = ""
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                label,
+                                color = if (selected) BrandGreen else TrenoMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = texto,
+                    onValueChange = { texto = it.take(100) },
+                    placeholder = { Text("Ej. cena mexicana, quiero tacos…", fontSize = 12.sp) },
+                    singleLine = true,
+                    enabled = !aplicando,
+                    isError = noReconocida,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (noReconocida) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "No reconocí una cocina en ese texto. Escribe por ejemplo «cena mexicana», «italiana» o elige una ficha.",
+                        color = Amber,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                val botonShape = RoundedCornerShape(13.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(botonShape)
+                        .background(if (puede) BrandGreen.copy(alpha = 0.20f) else TrenoSurface2)
+                        .border(1.dp, if (puede) BrandGreen else TrenoBorder, botonShape)
+                        .clickable(enabled = puede) {
+                            val cocinaFinal = if (frase.isEmpty() && cocinaSel == null) null else objetivo
+                            onAplicar(cocinaFinal)
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when {
+                            aplicando -> "Aplicando…"
+                            frase.isNotEmpty() -> "Aplicar antojo a esta comida"
+                            quitar -> "Quitar antojo de esta comida"
+                            cocinaSel != null -> "Aplicar $cocinaSel a esta comida"
+                            else -> "Elige una cocina"
+                        },
+                        color = if (puede) BrandGreen else TrenoMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = !aplicando) {
+                Text("Cancelar", color = TrenoMuted)
+            }
+        },
+    )
+}
+
 @Composable
 private fun PlanMealCard(
     meal: MealPlanMealEntity,
     onCambiar: () -> Unit,
+    onAntojoComida: () -> Unit,
     onAlDiario: () -> Unit,
     onVerReceta: () -> Unit,
 ) {
@@ -1083,6 +1273,10 @@ private fun PlanMealCard(
                     if (meal.savedMealId != null) {
                         Text(" · Guardada", color = Amber, fontSize = 9.sp, maxLines = 1)
                     }
+                    val antojoComida = meal.cocina
+                    if (!antojoComida.isNullOrBlank()) {
+                        Text(" · Antojo: $antojoComida", color = BrandGreen, fontSize = 9.sp, maxLines = 1)
+                    }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -1105,6 +1299,9 @@ private fun PlanMealCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onCambiar, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
                 Text("Cambiar", color = TrenoMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = onAntojoComida, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                Text("Antojo", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onAlDiario, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
                 Text("＋ Añadir hoy", color = BrandGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)

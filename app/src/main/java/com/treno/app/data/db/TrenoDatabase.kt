@@ -60,7 +60,7 @@ import com.treno.app.data.entity.UnexpectedEventEntity
         ShoppingItemEntity::class,
         UserRecipeEntity::class,
     ],
-    version = 26,
+    version = 27,
     exportSchema = false,
 )
 @TypeConverters(TrenoConverters::class)
@@ -660,6 +660,13 @@ abstract class TrenoDatabase : RoomDatabase() {
             }
         }
 
+        /** v27: antojo de gastronomía por comida concreta del plan (p. ej. cena mexicana). */
+        private val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `meal_plan_meals` ADD COLUMN `cocina` TEXT")
+            }
+        }
+
         fun get(context: Context): TrenoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
@@ -673,7 +680,7 @@ abstract class TrenoDatabase : RoomDatabase() {
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
                     MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
                     MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
-                    MIGRATION_25_26,
+                    MIGRATION_25_26, MIGRATION_26_27,
                 )
                 .build()
                 .also { instance = it }

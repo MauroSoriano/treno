@@ -69,8 +69,10 @@ import com.treno.app.data.nutrition.OpenFoodFactsSource
 import com.treno.app.data.nutrition.ParsedFood
 import com.treno.app.data.nutrition.PeriodoPromedio
 import com.treno.app.data.nutrition.PlanGuardado
+import com.treno.app.data.nutrition.PlanComida
 import com.treno.app.data.nutrition.PlanDia
 import com.treno.app.data.nutrition.PlatoPlan
+import com.treno.app.data.nutrition.sustituirComidaDelDia
 import com.treno.app.data.nutrition.RecipeBook
 import com.treno.app.data.nutrition.Receta
 import com.treno.app.data.nutrition.UserRecipeInput
@@ -1268,14 +1270,97 @@ class TrenoRepository(
             PlanGuardado(plan, dao.mealPlanMeals(plan.id))
         }
 
+    /**
+     * Antojo de gastronomía para UNA comida concreta del día (p. ej. cena mexicana):
+     * sustituye solo esa comida por un plato de esa cocina, ajustando su ración a las
+     * calorías de la franja y manteniendo el objetivo del día y las demás comidas.
+     * Con [cocina] null se quita el antojo de esa comida y se vuelve a la cocina del día
+     * (o a todas si el día no tiene antojo).
+     */
+    suspend fun setMealCravingsForDay(
+        dia: Int,
+        mealId: Long,
+        cocina: String?,
+        profile: ProfileEntity?,
+    ): PlanGuardado? = database.withTransaction {
+        val plan = dao.currentMealPlan() ?: return@withTransaction null
+        if (dia !in 0 until plan.dias) return@withTransaction null
+        val comidas = dao.mealPlanMeals(plan.id)
+            .filter { it.dia == dia }
+            .sortedBy { it.orden }
+        val orden = comidas.indexOfFirst { it.id == mealId }
+        if (orden < 0) return@withTransaction null
+        val meal = comidas[orden]
+        val antojo = cocina?.trim()?.takeIf { it.isNotBlank() }
+        val platos = platosDisponibles(profile, antojo ?: plan.cocinaParaDia(dia))
+        if (platos.isEmpty()) return@withTransaction null
+        fun platoDe(m: MealPlanMealEntity): PlatoPlan = PlatoPlan(
+            clave = claveDeComida(m),
+            recetaId = m.recetaId,
+            savedMealId = m.savedMealId,
+            nombre = m.nombre,
+            kcal = m.kcal.roundToInt(),
+            proteG = m.proteG.roundToInt(),
+            carbG = m.carbG.roundToInt(),
+            grasG = m.grasG.roundToInt(),
+            fibraG = m.fibraG.roundToInt(),
+            imagen = m.imagen,
+        )
+        val diaActual = PlanDia(
+            dia = dia,
+            comidas = comidas.map { m ->
+                PlanComida(
+                    tipoComida = m.tipoComida,
+                    etiqueta = m.etiqueta,
+                    plato = platoDe(m),
+                    raciones = m.raciones,
+                    kcal = m.kcal,
+                    proteG = m.proteG,
+                    carbG = m.carbG,
+                    grasG = m.grasG,
+                    fibraG = m.fibraG,
+                )
+            },
+        )
+        val propuesta = sustituirComidaDelDia(
+            diaActual = diaActual,
+            ordenComida = orden,
+            objetivoKcal = plan.objetivoKcal,
+            objetivoProteG = plan.objetivoProteG,
+            objetivoCarbG = plan.objetivoCarbG,
+            objetivoGrasG = plan.objetivoGrasG,
+            objetivoFibraG = plan.objetivoFibraG,
+            comidasPorDia = comidas.size.coerceIn(2, 6),
+            platos = platos,
+        ) ?: return@withTransaction null
+        val nueva = propuesta.comida
+        dao.updateMealPlanMeal(
+            meal.copy(
+                recetaId = nueva.plato.recetaId,
+                savedMealId = nueva.plato.savedMealId,
+                nombre = nueva.plato.nombre,
+                raciones = redondear1(nueva.raciones),
+                kcal = redondear1(nueva.kcal),
+                proteG = redondear1(nueva.proteG),
+                carbG = redondear1(nueva.carbG),
+                grasG = redondear1(nueva.grasG),
+                fibraG = redondear1(nueva.fibraG),
+                imagen = nueva.plato.imagen,
+                cocina = antojo,
+            )
+        )
+        val actualizado = dao.currentMealPlan()!!
+        PlanGuardado(actualizado, dao.mealPlanMeals(actualizado.id))
+    }
+
     suspend fun deleteCurrentPlan() = database.withTransaction { dao.deleteAllMealPlans() }
 
     /** Cambia una comida del plan por otra alternativa del mismo tipo y recalcula su ración. */
     suspend fun swapPlanMeal(mealId: Long, profile: ProfileEntity?): Boolean = database.withTransaction {
         val meal = dao.mealPlanMeal(mealId) ?: return@withTransaction false
         val plan = dao.currentMealPlan() ?: return@withTransaction false
-        // Cada día usa su propio antojo de gastronomía (o todas las cocinas si no tiene).
-        val platos = platosDisponibles(profile, plan.cocinaParaDia(meal.dia))
+        // Cada comida usa su antojo propio si lo tiene; si no, el antojo de su día.
+        val platos = platosDisponibles(profile, meal.cocina ?: plan.cocinaParaDia(meal.dia))
         val usadosHoy = dao.mealPlanMeals(plan.id)
             .filter { it.dia == meal.dia && it.id != meal.id }
             .map { claveDeComida(it) }

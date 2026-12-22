@@ -512,6 +512,7 @@ class MealPlanShoppingTest {
             id = 8, planId = 2, dia = 0, orden = 0, tipoComida = TipoComida.DESAYUNO, etiqueta = "Desayuno",
             recetaId = 23, savedMealId = null, nombre = "Avena con fruta", raciones = 1.5, kcal = 540.0,
             proteG = 19.5, carbG = 90.0, grasG = 13.5, fibraG = 12.0, imagen = "food_avena",
+            cocina = "Mexicana",
         )
         val shop = ShoppingItemEntity(id = 5, nombre = "Tomate", categoria = "Verduras y frutas", cantidadTexto = "3 uds", marcado = true, createdAt = 10L)
         val userRecipe = UserRecipeEntity(

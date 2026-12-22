@@ -510,6 +510,9 @@ fun TrenoApp(
         loadPlan = { viewModel.currentPlan() },
         generatePlan = { dias, perfil -> viewModel.generateMealPlan(dias, perfil) },
         setCravingsForDay = { dia, cocina, perfil -> viewModel.setCravingsForDay(dia, cocina, perfil) },
+        setMealCravings = { dia, mealId, cocina, perfil ->
+            viewModel.setMealCravingsForDay(dia, mealId, cocina, perfil)
+        },
         deletePlan = { viewModel.deleteCurrentPlan() },
         swapMeal = { mealId, perfil -> viewModel.swapPlanMeal(mealId, perfil) },
         addPlanMealToDiary = { fecha, mealId -> viewModel.addPlanMealToDiary(fecha, mealId) },
