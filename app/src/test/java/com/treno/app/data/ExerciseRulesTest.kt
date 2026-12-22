@@ -30,6 +30,25 @@ class ExerciseRulesTest {
     }
 
     @Test
+    fun bibliotecaAmpliadaEncuentraAntebrazoTricepsEIsometricos() {
+        val antebrazo = filterExercises(seed, query = "antebrazo")
+        val triceps = filterExercises(seed, query = "triceps")
+        val isometricos = filterExercises(seed, query = "isometrico")
+        assertTrue("Antebrazo=${antebrazo.size}", antebrazo.size >= 15)
+        assertTrue("Tríceps=${triceps.size}", triceps.size >= 15)
+        assertTrue("Isométricos=${isometricos.size}", isometricos.size >= 15)
+        assertTrue(antebrazo.any { it.nombre == "Curl de muñeca con barra" })
+        assertTrue(antebrazo.any { it.nombre == "Paseo del granjero con mancuernas" })
+        assertTrue(triceps.any { it.nombre == "Press francés con barra" })
+        assertTrue(triceps.any { it.nombre == "Extensión de tríceps con cuerda en polea" })
+        assertTrue(isometricos.any { it.nombre == "Hollow hold" })
+        assertTrue(isometricos.any { it.nombre == "Plancha Copenhague" })
+        // Se pueden filtrar por mancuernas, máquina y peso corporal
+        assertTrue(filterExercises(seed, query = "antebrazo", equipo = Equipment.MANCUERNAS).isNotEmpty())
+        assertTrue(filterExercises(seed, tipo = WorkoutType.CORE, equipo = Equipment.PESO_CORPORAL).size >= 15)
+    }
+
+    @Test
     fun filtraPorTipoYEquipo() {
         val pecho = filterExercises(seed, tipo = WorkoutType.PECHO)
         assertTrue(pecho.isNotEmpty())
@@ -62,7 +81,7 @@ class ExerciseRulesTest {
         )
         assertEquals(
             ExerciseSaveResult.GUARDADO,
-            validateExerciseName("Press inclinado en máquina", seed.map { it.nombre }),
+            validateExerciseName("Press inclinado inventado", seed.map { it.nombre }),
         )
     }
 

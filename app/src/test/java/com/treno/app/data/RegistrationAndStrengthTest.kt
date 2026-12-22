@@ -81,16 +81,22 @@ class RegistrationAndStrengthTest {
     fun seedClasificaCardioMovilidadYPlanchasPorTiempo() {
         val seed = ExerciseSeed.seedList()
         val porTiempo = seed.filter { it.tipoRegistro == TipoRegistro.TIEMPO }
-        assertTrue(porTiempo.all { it.tipo == WorkoutType.CARDIO || it.tipo == WorkoutType.MOVILIDAD || it.nombre.startsWith("Plancha") })
-        assertEquals(6, seed.count { it.tipo == WorkoutType.CARDIO && it.tipoRegistro == TipoRegistro.TIEMPO })
-        assertEquals(6, seed.count { it.tipo == WorkoutType.MOVILIDAD && it.tipoRegistro == TipoRegistro.TIEMPO })
-        assertEquals(
-            setOf("Plancha", "Plancha lateral"),
-            seed.filter { it.tipo == WorkoutType.CORE && it.tipoRegistro == TipoRegistro.TIEMPO }.map { it.nombre }.toSet(),
+        assertTrue(
+            porTiempo.all {
+                it.tipo == WorkoutType.CARDIO || it.tipo == WorkoutType.MOVILIDAD ||
+                    it.nombre.startsWith("Plancha") || it.nombre.contains("Isométric", ignoreCase = true) ||
+                    it.nombre == "Hollow hold" || it.nombre.startsWith("L-sit") ||
+                    it.nombre == "Cuelgue en barra"
+            }
         )
+        assertEquals(18, seed.count { it.tipo == WorkoutType.CARDIO && it.tipoRegistro == TipoRegistro.TIEMPO })
+        assertEquals(22, seed.count { it.tipo == WorkoutType.MOVILIDAD && it.tipoRegistro == TipoRegistro.TIEMPO })
+        val corePorTiempo = seed.filter { it.tipo == WorkoutType.CORE && it.tipoRegistro == TipoRegistro.TIEMPO }
+        assertEquals(10, corePorTiempo.size)
+        assertTrue(corePorTiempo.map { it.nombre }.containsAll(listOf("Plancha", "Plancha lateral", "Hollow hold", "L-sit en paralelas")))
         // El resto de ejercicios (fuerza, core por reps, cuerpo completo) sigue por repeticiones
         val reps = seed.filter { it.tipoRegistro == TipoRegistro.REPETICIONES }
-        assertEquals(seed.size - 14, reps.size)
+        assertEquals(seed.size - porTiempo.size, reps.size)
         assertTrue(reps.none { it.tipo == WorkoutType.CARDIO || it.tipo == WorkoutType.MOVILIDAD })
         assertEquals(WorkoutType.PECHO, seed.first { it.nombre == "Press banca con barra" }.tipo)
         assertTrue(seed.all { it.tipoRegistro == defaultTipoRegistro(it.tipo, it.nombre) })

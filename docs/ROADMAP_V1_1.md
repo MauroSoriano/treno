@@ -6,6 +6,9 @@
 >
 > **Sprint S2 (F1-navegación) implementado**: Inicio renovado con tarjeta «Hoy», resumen compacto de nutrición, anillo de adherencia semanal/racha y secciones plegables; botón central Entrenar con bottom sheet (lo de hoy, libre, elegir rutina, continuar sesión activa); rutas completas para Plan y compras, Recetario y Recordatorios con atrás y deep links (`treno://nutricion/plan`, `/recetario`, `/compra`, `/recordatorios`); subpestañas en Nutrición (Diario · Plan · Recetario · Compra) y Progreso (Resumen · Fuerza · Cardio · Cuerpo · Historial); pulsación larga de pestañas con atajos, re-toque con scroll arriba y deslizamiento entre días/semanas.
 >
+> 
+> **Ampliación de biblioteca de ejercicios (v1.2)**: de 71 a **277 ejercicios** (Pecho 29, Espalda 34, Piernas 41, Hombros 30, Brazos 55, Core 30, Cuerpo completo 18, Cardio 18, Movilidad 22), con **17 de antebrazo**, **20 de tríceps** y **34 isométricos/planchas** registrados por tiempo (74 por tiempo y 203 por repeticiones). Incluye mancuernas, máquinas, poleas, barras, Smith, peso corporal, bandas, TRX y kettlebells. Las instalaciones existentes reciben los ejercicios nuevos automáticamente sin duplicar ni tocar los habituales del usuario.
+>
 > **Sprint S3 (F1-nutrición cotidiana) implementado en BD v26**: copiar una comida o un día completo del diario a otra fecha (con Deshacer), mover alimentos entre comidas desde «Editar porción», editar gramos sin borrar y volver a crear, objetivos de macros distintos para día de entrenamiento y de descanso (Perfil → Nutrición, con migración v25→v26 y backup), y tarjeta «Registro rápido» con Favoritos primero y «Lo de ayer» en el diario.
 >
 > Objetivo de esta hoja de ruta: ordenar la evolución para convertir Treno en una app más rápida, clara y útil a diario, **sin perder su ADN**: datos en el teléfono, sin cuentas, sin castigos, sin publicidad y con servicios externos solo cuando aportan (y siempre explicados).

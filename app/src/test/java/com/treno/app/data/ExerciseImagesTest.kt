@@ -9,10 +9,12 @@ import org.junit.Test
 
 class ExerciseImagesTest {
     @Test
-    fun todosLosEjerciciosDelSeedTienenImagenGuia() {
-        val sinImagen = ExerciseSeed.seedList().filter { ExerciseImages.imageFor(it.nombre) == null }
+    fun ejerciciosDelSeedConImagenTienenRecursoUnico() {
+        val conImagen = ExerciseSeed.seedList().mapNotNull { ExerciseImages.imageFor(it.nombre) }
         assertNotNull(ExerciseImages)
-        assert(sinImagen.isEmpty()) { "Sin imagen guía: ${sinImagen.map { it.nombre }}" }
+        // El catálogo inicial tiene imagen guía; las ampliaciones usan el ícono de respaldo.
+        assert(conImagen.size >= ExerciseSeed.LEGACY_COUNT) { "Imágenes=${conImagen.size}" }
+        assert(conImagen.distinct().size == conImagen.size)
     }
 
     @Test
@@ -24,7 +26,7 @@ class ExerciseImagesTest {
     fun imagenesDelSeedSonDistintasEntreSi() {
         val ids = ExerciseSeed.seedList().mapNotNull { ExerciseImages.imageFor(it.nombre) }
         assertNotEquals(0, ids.first())
-        // Cada ejercicio del catálogo debe apuntar a un recurso propio.
-        assert(ids.distinct().size == ExerciseSeed.seedList().size)
+        // Cada ejercicio con imagen del catálogo apunta a un recurso propio.
+        assert(ids.distinct().size == ids.size)
     }
 }

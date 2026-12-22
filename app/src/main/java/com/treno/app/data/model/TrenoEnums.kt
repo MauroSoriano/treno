@@ -138,7 +138,9 @@ enum class SensacionEntrenamiento(val label: String) {
 fun defaultTipoRegistro(tipo: WorkoutType, nombre: String = ""): TipoRegistro {
     if (tipo == WorkoutType.CARDIO || tipo == WorkoutType.MOVILIDAD) return TipoRegistro.TIEMPO
     val n = nombre.trim().lowercase(java.util.Locale.ROOT)
-    if (n == "plancha" || n == "plancha lateral") return TipoRegistro.TIEMPO
+    val esIsometrico = n.contains("plancha") || n.contains("isometric") || n.contains("isométric") ||
+        n.contains("hollow") || n.contains("l-sit") || n.contains("cuelgue")
+    if (esIsometrico) return TipoRegistro.TIEMPO
     return TipoRegistro.REPETICIONES
 }
 

@@ -32,7 +32,8 @@ fun filterExercises(
                     normalizeSearch(ex.nombre).contains(q) ||
                     normalizeSearch(ex.musculoPrincipal).contains(q) ||
                     normalizeSearch(ex.musculosSecundarios).contains(q) ||
-                    normalizeSearch(ex.equipo.label).contains(q)
+                    normalizeSearch(ex.equipo.label).contains(q) ||
+                    normalizeSearch(ex.notas).contains(q)
                 )
     }
 }

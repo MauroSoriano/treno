@@ -69,7 +69,7 @@ En Nutrición → **Código de barras** puedes escanear el envase de un producto
 
 ## Datos que quizá te sorprendan
 
-- **71 ejercicios** iniciales, cada uno con su imagen guía: **57 por repeticiones** y **14 por tiempo** (6 de cardio, 6 de movilidad y 2 planchas).
+- **277 ejercicios** en la biblioteca: **203 por repeticiones** y **74 por tiempo** (18 de cardio, 22 de movilidad y 34 isométricos/planchas), con mancuernas, máquinas, poleas, barras, peso corporal y más. Incluye **17 de antebrazo** y **20 de tríceps**. Los 71 ejercicios del catálogo inicial tienen imagen guía; las ampliaciones usan un ícono de respaldo.
 - **3 pilares y 4 niveles:** se sube con 1.500, 4.000 y 9.000 XP acumulados. Una serie de fuerza da entre **10 y 32 XP**; el cardio suma **5 XP/min**; la movilidad, las planchas y el enfoque **8 XP/min**.
 - **Racha justa:** los días de descanso y los imprevistos no cuentan como fallo; una semana cubierta por un evento es neutra.
 - **Fórmulas abiertas y explicables:** 1RM con **Epley**, grasa con **US Navy** (y Deurenberg como respaldo), metabolismo basal con **Mifflin-St Jeor**, calorías activas con **MET** y referencias de la **OMS** para fuerza y cardio.

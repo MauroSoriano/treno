@@ -1,6 +1,8 @@
 package com.treno.app.data
 
 import com.treno.app.data.model.AvailableUnits
+import com.treno.app.data.model.Equipment
+import com.treno.app.data.model.TipoRegistro
 import com.treno.app.data.model.WeightUnit
 import com.treno.app.data.model.WorkoutType
 import com.treno.app.data.model.fromUnitToKg
@@ -17,8 +19,33 @@ class ExerciseSeedTest {
     private val seed = ExerciseSeed.seedList()
 
     @Test
-    fun seedHasBetween60And100Exercises() {
-        assertTrue("Seed size=${seed.size}", seed.size in 60..100)
+    fun seedHasEnoughExercises() {
+        assertTrue("Seed size=${seed.size}", seed.size >= 250)
+        assertTrue("Nuevos ejercicios=${ExerciseSeed.addedList().size}", ExerciseSeed.addedList().size >= 180)
+    }
+
+    @Test
+    fun seedIncluyeAntebrazoTricepsEIsometricos() {
+        val antebrazo = seed.filter { it.musculoPrincipal == "Antebrazo" }
+        val triceps = seed.filter { it.musculoPrincipal == "Tríceps" }
+        val isometricos = seed.filter {
+            it.tipoRegistro == TipoRegistro.TIEMPO &&
+                (it.nombre.contains("Isométric", ignoreCase = true) ||
+                    it.nombre.contains("Plancha", ignoreCase = true) ||
+                    it.nombre == "Hollow hold" || it.nombre.startsWith("L-sit") ||
+                    it.nombre == "Cuelgue en barra")
+        }
+        assertTrue("Antebrazo=${antebrazo.size}", antebrazo.size >= 15)
+        assertTrue("Tríceps=${triceps.size}", triceps.size >= 15)
+        assertTrue("Isométricos=${isometricos.size}", isometricos.size >= 20)
+        assertTrue(antebrazo.all { it.tipo == WorkoutType.BRAZOS })
+        assertTrue(triceps.all { it.tipo == WorkoutType.BRAZOS })
+        // Variedad de equipos para registrar con mancuernas, máquinas, poleas, barras y peso corporal
+        assertTrue(seed.count { it.equipo == Equipment.MANCUERNAS } >= 30)
+        assertTrue(seed.count { it.equipo == Equipment.MAQUINA } >= 25)
+        assertTrue(seed.count { it.equipo == Equipment.PESO_CORPORAL } >= 40)
+        assertTrue(seed.count { it.equipo == Equipment.BARRA } >= 20)
+        assertTrue(seed.count { it.equipo == Equipment.POLEA } >= 20)
     }
 
     @Test

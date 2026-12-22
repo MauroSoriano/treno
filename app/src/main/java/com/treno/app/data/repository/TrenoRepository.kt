@@ -118,6 +118,7 @@ import com.treno.app.data.reminder.MealReminderSlot
 import com.treno.app.data.reminder.aEntidad
 import com.treno.app.data.reminder.aSlot
 import com.treno.app.data.reminder.asegurarSlots
+import com.treno.app.data.seed.ExerciseSeed
 import com.treno.app.data.seed.FoodSeed
 import com.treno.app.data.session.SetInput
 import com.treno.app.data.session.restOvertimeSeconds
@@ -169,8 +170,39 @@ class TrenoRepository(
 
     suspend fun initialize() = database.withTransaction {
         dao.ensureSeed()
+        ensureExerciseSeed()
         ensureFoodSeed()
         ensureMealReminderSlots()
+    }
+
+    /**
+     * Añade a instalaciones existentes los ejercicios nuevos del catálogo (sin tocar los
+     * que el usuario haya editado/eliminado ni duplicar por nombre) y los suma a los
+     * habituales de su tipo si ya había habituales configurados.
+     */
+    private suspend fun ensureExerciseSeed() {
+        val actuales = dao.exercises()
+        val existentes = actuales.map { it.nombre.trim().lowercase() }.toSet()
+        val faltan = ExerciseSeed.addedList().filter { it.nombre.trim().lowercase() !in existentes }
+        if (faltan.isEmpty()) return
+        val maxOrden = dao.maxExerciseOrder()
+        val nuevas = faltan.mapIndexed { index, exercise ->
+            exercise.copy(id = 0L, orden = maxOrden + index + 1)
+        }
+        dao.insertExercises(nuevas)
+        val hayHabituales = dao.typeExerciseCount() > 0
+        if (hayHabituales) {
+            val porNombreTipo = dao.exercises().associateBy {
+                it.nombre.trim().lowercase() + "|" + it.tipo.name
+            }
+            val guardadas = nuevas.mapNotNull { nueva ->
+                porNombreTipo[nueva.nombre.trim().lowercase() + "|" + nueva.tipo.name]
+            }
+            val mappings = guardadas
+                .filter { it.tipo != WorkoutType.DESCANSO }
+                .map { TypeExerciseEntity(tipo = it.tipo, exerciseId = it.id, orden = it.orden) }
+            if (mappings.isNotEmpty()) dao.insertTypeExercises(mappings)
+        }
     }
 
     suspend fun allExercises(): List<ExerciseEntity> = dao.exercises()
@@ -2307,6 +2339,7 @@ class TrenoRepository(
         if (data.shoppingItems.isNotEmpty()) dao.insertShoppingItemsRaw(data.shoppingItems)
         data.profile?.let { dao.insertProfiles(listOf(it)) }
         dao.ensureSeed()
+        ensureExerciseSeed()
         ensureFoodSeed()
         ensureMealReminderSlots()
     }
@@ -2315,6 +2348,7 @@ class TrenoRepository(
     suspend fun deleteAllData() = database.withTransaction {
         deleteAllTables()
         dao.ensureSeed()
+        ensureExerciseSeed()
         ensureFoodSeed()
     }
 
